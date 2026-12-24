@@ -1,7 +1,7 @@
 .sidebar {
-  width: 268px;
+  width: 248px;
   min-height: 100vh;
-  background: linear-gradient(180deg, #0f2922 0%, #091a15 100%);
+  background: #102f32;
   border-right: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   flex-direction: column;
@@ -28,7 +28,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 24px 20px 20px;
+  padding: 22px 15px;
   border-bottom: 1px solid rgba(255,255,255,0.12);
   background: rgba(255,255,255,0.04);
 }
@@ -38,7 +38,7 @@
   height: 44px;
   border-radius: 10px;
   object-fit: contain;
-  background: rgba(255,255,255,0.18);
+  background: white;
   padding: 4px;
   flex-shrink: 0;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,0.10);
@@ -80,7 +80,7 @@
   width: 100%;
   padding: 12px 14px;
   border: none;
-  border-radius: 12px;
+  border-radius: 8px;
   background: transparent;
   color: rgba(255,255,255,0.78);
   font-size: 14px;
@@ -99,10 +99,10 @@
 }
 
 .navActive {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  background: #126357 !important;
   color: #ffffff !important;
   font-weight: 600;
-  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.28), inset 0 0 0 1px rgba(255,255,255,0.16);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.16);
 }
 
 .navIcon {
@@ -216,7 +216,7 @@
 }
 
 .pageTitle {
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 700;
   color: #0f172a;
   margin: 0;
@@ -231,7 +231,7 @@
 
 /* ── Main layout ── */
 .mainArea {
-  margin-left: 268px;
+  margin-left: 248px;
   min-height: 100vh;
   background: #f4f7f9;
   transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -246,7 +246,7 @@
 }
 
 .content {
-  max-width: 1200px;
+  max-width: 1440px;
   margin: 0 auto;
   padding: 24px 32px 40px;
 }
@@ -285,7 +285,7 @@
 }
 
 /* ── Responsive 640px (Mobile) ── */
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .sidebarBackdrop {
     display: block;
     position: fixed;
@@ -299,6 +299,7 @@
     transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   }
   .sidebarCollapsed {
+    visibility: hidden;
     width: 260px;
     transform: translateX(-100%);
   }
@@ -326,4 +327,14 @@
   .content {
     padding: 14px 12px 28px;
   }
+}
+
+.navIcon { display: inline-flex; align-items: center; }
+.sidebar { overflow-y: auto; }
+.mainArea, .contentImmersive { background: #f4f7f8; }
+.contentImmersive .app-notice { margin-bottom: 0; }
+@media(max-width:480px) {
+  .topbar { padding: 7px 10px; }
+  .topbarLeft { gap: 4px; }
+  .pageTitle { font-size: 15px; }
 }

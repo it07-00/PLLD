@@ -58,3 +58,9 @@
 @media (max-width: 768px) {
   .topRow, .grid2 { grid-template-columns: 1fr; }
 }
+
+.monthBars, .tableWrap { max-height: 420px; overflow: auto; }
+.table th { background: #f6f9fa; position: sticky; top: 0; white-space: nowrap; }
+.table td { min-width: 90px; }
+.table small { display: block; font-size: 12px; color: #57697b; }
+.recText { min-width: 210px !important; }

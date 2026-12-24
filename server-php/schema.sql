@@ -1,4 +1,4 @@
--- Schema MySQL cho hệ thống đồng bộ PLLĐ-BC trên Hosting iNET
+-- Schema MySQL cho hệ thống trực tuyến PLLĐ-BC trên Hosting iNET
 -- Import file này vào phpMyAdmin hoặc MySQL trong cPanel / DirectAdmin
 
 CREATE TABLE IF NOT EXISTS `plld_records` (

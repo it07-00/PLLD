@@ -1,188 +1,32 @@
-.dashboard { display: flex; flex-direction: column; gap: 22px; }
-
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-}
-
-.row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.chartCard {
-  min-height: 250px;
-  border: 1px solid rgba(15, 23, 42, 0.06);
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-}
-.cardTitle {
-  font-size: 15px;
-  font-weight: 700;
-  color: rgba(0,0,0,0.87);
-  margin-bottom: 18px;
-  letter-spacing: -0.01em;
-}
-
-.emptyChart {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 8px;
-  min-height: 172px;
-  padding: 16px;
-}
-
-.emptyChartIcon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #d4e9e2;
-  color: #006241;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.emptyChartTitle {
-  font-size: 14px;
-  font-weight: 600;
-  color: #1E3932;
-}
-
-.emptyChartHint {
-  max-width: 320px;
-  font-size: 12px;
-  color: rgba(0,0,0,0.5);
-  line-height: 1.5;
-}
-
-.startCard {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #a7f3d0;
-  background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 70%);
-}
-.startContent { text-align: center; padding: 10px; }
-.startIcon {
-  width: 54px;
-  height: 54px;
-  margin: 0 auto 14px;
-  border-radius: 16px;
-  background: #d1fae5;
-  color: #047857;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.startContent h3 { font-size: 20px; font-weight: 700; color: #064e3b; margin-bottom: 10px; letter-spacing: -0.02em; }
-.startContent p { font-size: 14px; color: #475569; margin-bottom: 22px; letter-spacing: -0.01em; }
-.startBtn {
-  display: inline-flex;
-  align-items: center;
-  height: 46px;
-  padding: 0 30px;
-  background: linear-gradient(135deg, #059669 0%, #047857 100%);
-  color: #fff;
-  border: 1px solid #047857;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  font-family: inherit;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);
-  transition: all 0.2s ease;
-}
-.startBtn:hover { background: linear-gradient(135deg, #047857 0%, #065f46 100%); border-color: #065f46; transform: translateY(-1px); }
-.startBtn:active { transform: scale(0.95); }
-
-.tableWrap { overflow-x: auto; }
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  letter-spacing: -0.01em;
-}
-.table th {
-  text-align: left;
-  padding: 8px 12px;
-  color: rgba(0,0,0,0.58);
-  font-weight: 600;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border-bottom: 2px solid #edebe9;
-}
-.table td {
-  padding: 11px 12px;
-  border-bottom: 1px solid #f2f0eb;
-  vertical-align: middle;
-}
-.clickRow { cursor: pointer; transition: background 0.15s; }
-.clickRow:hover { background: #f2f0eb; }
-.nameCell { font-weight: 500; color: rgba(0,0,0,0.87); }
-
-.emptyTable {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding: 40px 16px;
-}
-
-.emptyTableIcon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #f2f0eb;
-  color: #00754A;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.emptyTableTitle {
-  font-size: 20px;
-  font-weight: 600;
-  color: rgba(0,0,0,0.58);
-}
-
-.emptyTableHint {
-  max-width: 440px;
-  font-size: 14px;
-  color: rgba(0,0,0,0.46);
-  line-height: 1.5;
-}
-
-.linkBtn {
-  background: none;
-  border: none;
-  color: #00754A;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  margin-top: 4px;
-  font-family: inherit;
-  letter-spacing: -0.01em;
-}
-.linkBtn:hover { text-decoration: underline; }
-
-@media (max-width: 960px) {
-  .row { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 768px) {
-  .metrics { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 640px) {
-  .dashboard { gap: 16px; }
-  .table th, .table td { padding: 8px 10px; white-space: nowrap; }
-  .startBtn { width: 100%; justify-content: center; }
+.dashboard { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.metrics, .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.metric { position: relative; text-align: left; padding: 19px 20px; background: white; color: #172d32; font: inherit; cursor: pointer; border-radius: var(--card-radius); border: 1px solid var(--ceramic); box-shadow: var(--card-shadow); }
+.metric:first-child { background: #086859; color: white; border-color: #086859; }
+.metric:hover { border-color: #36ad99; }
+.metric span { display: flex; gap: 9px; align-items: center; font-size: 13px; font-weight: 500; }
+.metric strong { display: block; margin-top: 12px; font-size: 31px; line-height: 1.1; letter-spacing: -.04em; }
+.metric > svg { position: absolute; bottom: 20px; right: 20px; opacity: .6; }
+.metric:last-child span svg { color: #b95717; }
+.metric:first-child span svg { color: #95f4d7; }
+.row { grid-template-columns: minmax(0, 1.45fr) minmax(355px, 1fr); gap: 20px; }
+.period { display: flex; gap: 3px; }
+.period button { padding: 6px 10px; color: #56646b; background: none; border: none; font: 600 12px Inter, sans-serif; border-radius: 6px; cursor: pointer; }
+.period button[aria-pressed=true] { background: #e2f5ef; color: #085a4c; }
+.chart { display: flex; margin: 8px 0 30px; height: 149px; border-bottom: 1px solid #d7e3e4; background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), #ebeff0 calc(25% - 1px) 25%); }
+.chart button { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: none; border: none; cursor: pointer; position: relative; font: inherit; color: #33474e; }
+.chart button:hover { background: #e6f6ef; }
+.chart b { display: block; position: relative; width: 48%; max-width: 38px; min-height: 2px; border-radius: 5px 5px 0 0; background: #56b6a1; }
+.chart button:last-child b, .chart button:hover b { background: #08725f; }
+.chart span, .chart small { position: absolute; left: 50%; transform: translateX(-50%); font-size: 12px; }
+.chart span { top: -22px; font-weight: 600; }
+.chart small { bottom: -26px; color: #54636d; }
+.empty { text-align: center; color: #526373; padding: 30px 0; font-size: 14px; }
+@media(max-width:1130px) { .row { grid-template-columns: minmax(0, 1fr); } .metric { padding: 16px; } }
+@media(max-width:1000px) { .metrics { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media(max-width:600px) {
+  .dashboard, .metrics, .row { gap: 12px; }
+  .metric { padding: 14px 12px; }
+  .metric span { font-size: 12px; gap: 5px; }
+  .metric strong { font-size: 26px; }
+  .chart small, .chart span { font-size: 10px; }
 }

@@ -1,16 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Card, Button, Input, Select } from '../UI/UI'
-import { storage } from '../../store/storage'
-import {
-  getSyncConfig,
-  saveSyncConfig,
-  testSyncConnection,
-  changePassword,
-  fetchUsers,
-  createUser,
-  toggleUserActive,
-  resetUserPassword,
-} from '../../store/sync'
 import { normalizeCompanyName } from '../../utils/company.mjs'
 import { deleteCompanyAfterConfirmation } from '../../utils/actions.mjs'
 import {
@@ -18,16 +7,12 @@ import {
   Upload,
   TriangleAlert,
   CheckCircle2,
-  Cloud,
-  RefreshCw,
   ShieldCheck,
   LogOut,
   UserPlus,
   Building2,
   Database,
   KeyRound,
-  ChevronDown,
-  ChevronUp,
   Eye,
   EyeOff,
 } from 'lucide-react'
@@ -59,38 +44,27 @@ function PasswordInput({ label, id, value, onChange, placeholder, className = ''
 
 const TABS = [
   { key: 'account', label: 'Tài khoản', icon: ShieldCheck },
-  { key: 'sync', label: 'Đồng bộ Cloud', icon: Cloud },
   { key: 'general', label: 'Thông tin mặc định', icon: Building2 },
   { key: 'data', label: 'Dữ liệu & Sao lưu', icon: Database },
 ]
 
 export default function Settings({
+  api, onToken, initialSettings, onSaveSettings, archived, onRestore,
   onExport,
   onImport,
-  onClear,
   onDeleteCompany,
   onAssignCompany,
   records,
   authUser,
   onLogout,
-  syncState,
-  onSyncNow,
-  onSyncConfigChange,
 }) {
   const [activeTab, setActiveTab] = useState(authUser ? 'account' : 'general')
 
   // General settings
-  const [settings, setSettings] = useState(() => storage.getSettings())
+  const [settings, setSettings] = useState(initialSettings)
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState('')
   const fileRef = useRef(null)
-
-  // Sync settings
-  const [syncForm, setSyncForm] = useState(() => getSyncConfig())
-  const [showAdvancedSync, setShowAdvancedSync] = useState(false)
-  const [syncMsg, setSyncMsg] = useState('')
-  const [syncErr, setSyncErr] = useState('')
-  const [testingSync, setTestingSync] = useState(false)
 
   // Account & Users
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
@@ -104,7 +78,21 @@ export default function Settings({
   // Data & Backup
   const [importMsg, setImportMsg] = useState('')
   const [importErr, setImportErr] = useState('')
-  const [restoreSettings, setRestoreSettings] = useState(true)
+  const [restoreSettings, setRestoreSettings] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [restoreMsg, setRestoreMsg] = useState('')
+  const admin = authUser.role === 'admin'
+  useEffect(() => setSettings(initialSettings), [initialSettings])
+
+  async function restore(items) {
+    if (!confirm('Khôi phục ' + items.length + ' hồ sơ vào lịch sử chung?')) return
+    try {
+      setSaving(true)
+      const count = await onRestore(items)
+      setRestoreMsg('Đã khôi phục ' + count + ' hồ sơ.')
+    } catch (error) { setRestoreMsg(error.message) }
+    finally { setSaving(false) }
+  }
   const [legacyIds, setLegacyIds] = useState([])
   const [legacyCompany, setLegacyCompany] = useState('')
   const [legacyMsg, setLegacyMsg] = useState('')
@@ -127,7 +115,7 @@ export default function Settings({
   const loadUsers = async () => {
     if (authUser?.role !== 'admin') return
     try {
-      const res = await fetchUsers()
+      const res = await api('users')
       setUsers(res.users || [])
       setUsersErr('')
     } catch (error) {
@@ -144,21 +132,23 @@ export default function Settings({
     setSaved(false)
   }
 
-  const handleSaveSettings = () => {
+  const handleSaveSettings = async () => {
     try {
-      storage.saveSettings(settings)
+      setSaving(true)
+      await onSaveSettings(settings)
       setSaved(true)
       setSaveError('')
       setTimeout(() => setSaved(false), 2000)
     } catch (error) {
       setSaved(false)
       setSaveError(error.message)
-    }
+    } finally { setSaving(false) }
   }
 
   const handleLogo = (e) => {
     const file = e.target.files[0]
     if (!file) return
+    if (file.size > 2000000) return setSaveError("Logo tối đa 2 MB.")
     if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) {
       setSaveError('Chọn ảnh PNG, JPEG, WebP, GIF hoặc SVG')
       return
@@ -182,7 +172,8 @@ export default function Settings({
       return
     }
     try {
-      await changePassword({ currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword })
+      const res = await api('change_password', { currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword })
+      onToken(res.token)
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
       setPwMsg('Đổi mật khẩu thành công!')
     } catch (error) {
@@ -195,7 +186,7 @@ export default function Settings({
     setUserMsg('')
     setUsersErr('')
     try {
-      await createUser(newUser)
+      await api('create_user', newUser)
       setNewUser({ username: '', fullName: '', password: '', role: 'staff' })
       setUserMsg('Đã tạo tài khoản mới thành công.')
       await loadUsers()
@@ -206,68 +197,26 @@ export default function Settings({
 
   const handleToggleUser = async (userId) => {
     try {
-      await toggleUserActive(userId)
+      await api('toggle_user', { userId })
       await loadUsers()
     } catch (error) {
       setUsersErr(error.message || 'Không cập nhật được trạng thái tài khoản.')
     }
   }
 
-  const handleResetUserPassword = async (user) => {
-    const nextPw = prompt(`Nhập mật khẩu mới cho tài khoản "${user.username}" (tối thiểu 6 ký tự):`)
-    if (!nextPw) return
+  const [reset, setReset] = useState(null)
+  const handleResetUserPassword = async (event) => {
+    event.preventDefault()
+    const { user, password: nextPw } = reset
+    if (nextPw.length < 6) return setUsersErr('Mật khẩu phải có ít nhất 6 ký tự.')
+    setUsersErr('')
+    setUserMsg('')
     try {
-      await resetUserPassword(user.id, nextPw)
+      await api('reset_password', { userId: user.id, newPassword: nextPw })
+      setReset(null)
       setUserMsg(`Đã đặt lại mật khẩu cho "${user.username}".`)
     } catch (error) {
       setUsersErr(error.message || 'Không đặt lại được mật khẩu.')
-    }
-  }
-
-  const handleSaveSync = () => {
-    const savedCfg = saveSyncConfig({
-      apiUrl: syncForm.apiUrl,
-      apiKey: syncForm.apiKey,
-      autoSync: Boolean(syncForm.autoSync),
-    })
-    setSyncForm(savedCfg)
-    setSyncErr('')
-    setSyncMsg('Đã lưu cấu hình đồng bộ.')
-    onSyncConfigChange?.()
-  }
-
-  const handleTestSync = async () => {
-    setTestingSync(true)
-    setSyncMsg('')
-    setSyncErr('')
-    try {
-      const res = await testSyncConnection(syncForm.apiUrl, syncForm.apiKey)
-      setSyncMsg(`Kết nối thành công! Máy chủ đang lưu ${res.activeRecords ?? 0} hồ sơ.`)
-    } catch (error) {
-      setSyncErr(error.message || 'Không kết nối được máy chủ.')
-    } finally {
-      setTestingSync(false)
-    }
-  }
-
-  const handleRunSync = async (forceFull = false) => {
-    saveSyncConfig({
-      apiUrl: syncForm.apiUrl,
-      apiKey: syncForm.apiKey,
-      autoSync: Boolean(syncForm.autoSync),
-    })
-    onSyncConfigChange?.()
-    setSyncMsg('')
-    setSyncErr('')
-    const res = await onSyncNow?.({ forceFull })
-    setSyncForm(getSyncConfig())
-    if (!res) return
-    if (res.ok) {
-      setSyncMsg(`Đồng bộ hoàn tất: nhận mới ${res.added}, cập nhật ${res.updated}, đã đẩy lên ${res.upserted} hồ sơ.`)
-    } else if (res.unconfigured) {
-      setSyncErr('Vui lòng đăng nhập hoặc cấu hình máy chủ API trước khi đồng bộ.')
-    } else {
-      setSyncErr(res.error || 'Đồng bộ thất bại.')
     }
   }
 
@@ -277,22 +226,22 @@ export default function Settings({
     setImportMsg('')
     setImportErr('')
     try {
+      setSaving(true)
       const result = await onImport(file, { restoreSettings })
-      setSettings(storage.getSettings())
+      if (!result) return
       setImportMsg(
         `Đã thêm ${result.added} hồ sơ, bỏ qua ${result.skipped} hồ sơ trùng.${result.settingsRestored ? ' Đã khôi phục cài đặt và logo.' : ''}${result.draftRestored ? ' Đã khôi phục phiên kiểm tra dở.' : ''}`
       )
     } catch (err) {
       setImportErr(err.message)
-    }
-    e.target.value = ''
+    } finally { setSaving(false); e.target.value = '' }
   }
 
-  const handleAssignCompany = () => {
+  const handleAssignCompany = async () => {
     if (!legacyIds.length || !legacyCompany.trim()) return
     if (!confirm(`Gán ${legacyIds.length} hồ sơ đã chọn cho công ty "${legacyCompany.trim()}"?`)) return
     try {
-      const count = onAssignCompany(legacyIds, legacyCompany)
+      const count = await onAssignCompany(legacyIds, legacyCompany)
       setLegacyMsg(`Đã gán ${count} hồ sơ cho công ty ${legacyCompany.trim()}.`)
       setLegacyIds([])
     } catch (error) {
@@ -300,39 +249,17 @@ export default function Settings({
     }
   }
 
-  const handleDeleteCompany = () => {
+  const handleDeleteCompany = async () => {
     if (!selectedCompany) return
     try {
-      const deleted = deleteCompanyAfterConfirmation(selectedCompany, onDeleteCompany)
+      const deleted = await deleteCompanyAfterConfirmation(selectedCompany, onDeleteCompany)
       if (deleted === null) return
-      setDeleteMsg(`Đã xóa ${deleted} hồ sơ của công ty ${selectedCompany.name}.`)
+      setDeleteMsg(`Đã chuyển ${deleted} hồ sơ của ${selectedCompany.name} vào thùng rác.`)
       setDeleteCompany('')
-    } catch {
-      setDeleteMsg('Không thể xóa dữ liệu. Vui lòng thử lại.')
+    } catch (error) {
+      setDeleteMsg(error.message)
     }
   }
-
-  const handleClear = () => {
-    if (confirm('Bạn có chắc muốn XÓA TẤT CẢ dữ liệu? Hành động này không thể hoàn tác!')) {
-      if (confirm('Xác nhận lần nữa: Xóa toàn bộ dữ liệu?')) {
-        try {
-          onClear()
-          setDeleteCompany('')
-          setDeleteMsg('Đã xóa toàn bộ hồ sơ.')
-        } catch (error) {
-          setDeleteMsg(error.message)
-        }
-      }
-    }
-  }
-
-  const syncStatusText = syncState?.status === 'syncing'
-    ? 'Đang đồng bộ dữ liệu...'
-    : syncState?.status === 'offline'
-      ? 'Đang ngoại tuyến (dữ liệu được lưu tạm trên máy)'
-      : syncState?.status === 'error'
-        ? 'Đồng bộ gặp lỗi'
-        : 'Đã kết nối & sẵn sàng đồng bộ'
 
   const avatarLetter = (authUser?.fullName || authUser?.username || 'U').trim().charAt(0).toUpperCase()
 
@@ -347,6 +274,7 @@ export default function Settings({
             <button
               key={tab.key}
               type="button"
+              aria-pressed={active}
               className={`${styles.tabBtn} ${active ? styles.tabActive : ''}`}
               onClick={() => setActiveTab(tab.key)}
             >
@@ -459,6 +387,14 @@ export default function Settings({
                   <Button type="submit" variant="primary" size="sm">Tạo tài khoản</Button>
                 </div>
               </form>
+              {reset && <form className={styles.dangerBlock} onSubmit={handleResetUserPassword}>
+                <PasswordInput id="reset-password" label={'Mật khẩu mới cho ' + reset.user.username}
+                  value={reset.password} onChange={e => setReset({ ...reset, password: e.target.value })} />
+                <div className="app-notice-actions">
+                  <Button size="sm" type="submit">Đặt lại mật khẩu</Button>
+                  <Button variant="ghost" size="sm" type="button" onClick={() => setReset(null)}>Hủy</Button>
+                </div>
+              </form>}
               {userMsg && <div className={styles.msgSuccess}>{userMsg}</div>}
               {usersErr && <div className={styles.msgError} role="alert">{usersErr}</div>}
 
@@ -478,7 +414,7 @@ export default function Settings({
                         </div>
                       </div>
                       <div className={styles.userRowActions}>
-                        <Button variant="ghost" size="sm" onClick={() => handleResetUserPassword(u)}>Đặt lại MK</Button>
+                        <Button variant="ghost" size="sm" disabled={u.id === authUser.id} onClick={() => setReset({ user: u, password: '' })}>Đặt lại MK</Button>
                         {u.id !== authUser.id && (
                           <Button variant="ghost" size="sm" onClick={() => handleToggleUser(u.id)}>
                             {u.isActive ? 'Khóa' : 'Mở khóa'}
@@ -494,99 +430,6 @@ export default function Settings({
         </div>
       )}
 
-      {activeTab === 'sync' && (
-        <div className={styles.tabPanel}>
-          <Card>
-            <h3 className={styles.sectionTitle}>
-              <Cloud size={17} />
-              Đồng bộ Online (Hosting iNET)
-            </h3>
-            <p className={styles.sectionDesc}>
-              Dữ liệu vẫn lưu cục bộ khi mất mạng và tự động đồng bộ 2 chiều giữa các máy khi có Internet.
-            </p>
-
-            <div className={styles.syncStatusBox}>
-              <div>
-                <div className={styles.syncStatusTitle}>{syncStatusText}</div>
-                <div className={styles.syncMeta}>
-                  {syncState?.lastSyncAt
-                    ? `Lần đồng bộ gần nhất: ${new Date(syncState.lastSyncAt).toLocaleString('vi-VN')}`
-                    : 'Chưa đồng bộ lần nào trên thiết bị này'}
-                </div>
-              </div>
-              <div className={styles.syncActions}>
-                <Button variant="primary" size="sm" onClick={() => handleRunSync(false)} disabled={syncState?.status === 'syncing'}>
-                  <RefreshCw size={14} />
-                  {syncState?.status === 'syncing' ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => handleRunSync(true)} disabled={syncState?.status === 'syncing'}>
-                  Đồng bộ lại toàn bộ
-                </Button>
-              </div>
-            </div>
-
-            <label className={styles.checkboxLabel}>
-              <input
-                type="checkbox"
-                checked={Boolean(syncForm.autoSync)}
-                onChange={e => {
-                  const checked = e.target.checked
-                  setSyncForm(s => ({ ...s, autoSync: checked }))
-                  saveSyncConfig({ autoSync: checked })
-                  onSyncConfigChange?.()
-                }}
-              />
-              Tự động đồng bộ real-time khi mở app, có mạng lại và sau mỗi lần lưu hồ sơ
-            </label>
-
-            <div>
-              <button
-                type="button"
-                className={styles.advancedBtn}
-                onClick={() => setShowAdvancedSync(v => !v)}
-              >
-                {showAdvancedSync ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                {showAdvancedSync ? 'Ẩn cấu hình máy chủ nâng cao' : 'Cấu hình máy chủ nâng cao (URL API / API Key)'}
-              </button>
-            </div>
-
-            {showAdvancedSync && (
-              <div className={styles.advancedBox}>
-                <div className={styles.formGrid}>
-                  <Input
-                    label="Địa chỉ API trên iNET"
-                    id="sync-api-url"
-                    value={syncForm.apiUrl || ''}
-                    onChange={e => { setSyncForm(s => ({ ...s, apiUrl: e.target.value })); setSyncMsg(''); setSyncErr('') }}
-                    placeholder="https://25percent.tech/api/index.php"
-                    className={styles.spanFull}
-                  />
-                  <PasswordInput
-                    label="Mã bảo mật dự phòng (API Key - tùy chọn)"
-                    id="sync-api-key"
-                    value={syncForm.apiKey || ''}
-                    onChange={e => { setSyncForm(s => ({ ...s, apiKey: e.target.value })); setSyncMsg(''); setSyncErr('') }}
-                    placeholder="Không bắt buộc nếu đã đăng nhập bằng tài khoản"
-                    className={styles.spanFull}
-                  />
-                </div>
-                <div className={styles.syncActions}>
-                  <Button variant="primary" size="sm" onClick={handleSaveSync}>Lưu cấu hình</Button>
-                  <Button variant="ghost" size="sm" onClick={handleTestSync} disabled={testingSync || !syncForm.apiUrl}>
-                    {testingSync ? 'Đang kiểm tra...' : 'Kiểm tra kết nối'}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {syncMsg && <div className={styles.msgSuccess}>{syncMsg}</div>}
-            {(syncErr || syncState?.lastError) && (
-              <div className={styles.msgError} role="alert">{syncErr || syncState.lastError}</div>
-            )}
-          </Card>
-        </div>
-      )}
-
       {activeTab === 'general' && (
         <div className={styles.tabPanel}>
           <Card>
@@ -594,7 +437,7 @@ export default function Settings({
               <Building2 size={17} />
               Thông tin mặc định
             </h3>
-            <p className={styles.sectionDesc}>Các giá trị mặc định sẽ được tự động điền khi tạo kiểm tra mới và in báo cáo.</p>
+            <p className={styles.sectionDesc}>Cài đặt riêng của tài khoản sẽ được áp dụng khi tạo kiểm tra mới và in báo cáo.</p>
             <div className={styles.formGrid}>
               <Input
                 label="Tên đơn vị mặc định"
@@ -637,7 +480,7 @@ export default function Settings({
             </div>
 
             <div className={styles.formActions}>
-              <Button variant="primary" size="sm" onClick={handleSaveSettings}>Lưu cài đặt</Button>
+              <Button variant="primary" size="sm" disabled={saving} onClick={handleSaveSettings}>Lưu cài đặt</Button>
               {saved && (
                 <span className={styles.savedMsg}>
                   <CheckCircle2 size={15} />
@@ -658,14 +501,14 @@ export default function Settings({
               Sao lưu & Khôi phục dữ liệu
             </h3>
             <p className={styles.sectionDesc}>
-              Hiện có <strong>{records.length}</strong> bản ghi đang hoạt động trong hệ thống. Xuất file JSON định kỳ để lưu trữ dự phòng.
+              Máy chủ có <strong>{records.length}</strong> lượt kiểm tra. {admin ? 'Tệp sao lưu chứa hồ sơ đang hoạt động và cài đặt cá nhân. Xuất riêng phiên nháp nếu cần.' : 'Bạn có thể nhập lại phiên nháp của mình. Liên hệ quản trị viên để nhập hồ sơ.'}
             </p>
 
             <div className={styles.backupActions}>
-              <div className={styles.backupItem}>
+              {admin && <><div className={styles.backupItem}>
                 <div className={styles.backupIcon}><Download size={18} /></div>
                 <div>
-                  <div className={styles.backupTitle}>Xuất dữ liệu (Backup)</div>
+                  <div className={styles.backupTitle}>Sao lưu hồ sơ</div>
                   <div className={styles.backupDesc}>Sao lưu toàn bộ hồ sơ, cài đặt và logo thành file JSON</div>
                 </div>
                 <Button variant="primary" size="sm" onClick={onExport}>Xuất JSON</Button>
@@ -674,17 +517,17 @@ export default function Settings({
               <label className={styles.checkboxLabel} style={{ marginBottom: 0 }}>
                 <input type="checkbox" checked={restoreSettings} onChange={e => setRestoreSettings(e.target.checked)} />
                 Khôi phục cả cài đặt và logo từ file sao lưu
-              </label>
+              </label></>}
 
               <div className={styles.backupItem}>
                 <div className={styles.backupIcon}><Upload size={18} /></div>
                 <div>
-                  <div className={styles.backupTitle}>Nhập dữ liệu (Restore)</div>
-                  <div className={styles.backupDesc}>Nhập file JSON đã xuất trước đó (tự động gộp, không trùng)</div>
+                  <div className={styles.backupTitle}>Nhập từ tệp JSON</div>
+                  <div className={styles.backupDesc}>{admin ? 'Chỉ thêm hồ sơ mới. Mã trùng kể cả trong thùng rác sẽ được bỏ qua.' : 'Chọn tệp JSON của phiên đang dở.'}</div>
                 </div>
                 <label className={styles.uploadBtn}>
                   Nhập JSON
-                  <input type="file" accept=".json" onChange={handleImport} style={{ display: 'none' }} />
+                  <input type="file" accept=".json" disabled={saving} onChange={handleImport} style={{ display: 'none' }} />
                 </label>
               </div>
             </div>
@@ -693,7 +536,7 @@ export default function Settings({
             {importErr && <div className={styles.msgError} role="alert">{importErr}</div>}
           </Card>
 
-          {legacyRecords.length > 0 && (
+          {admin && legacyRecords.length > 0 && (
             <Card>
               <h3 className={styles.sectionTitle}>Gán công ty cho hồ sơ cũ</h3>
               <p className={styles.sectionDesc}>
@@ -734,18 +577,31 @@ export default function Settings({
             </Card>
           )}
 
-          <Card className={styles.dangerCard}>
+          {admin && <Card>
+            <div className="section-head">
+              <h3>Thùng rác · {archived.length}</h3>
+              {archived.length > 1 && <Button variant="ghost" size="sm" disabled={saving} onClick={() => restore(archived)}>Khôi phục tất cả</Button>}
+            </div>
+            <div className="trash-list">
+              {archived.map(r => <div key={r.id}>
+                <span><strong>{r.worker.name}</strong> · {r.worker.companyName || '—'} · {r.date} · {r.worker.timeline}</span>
+                <Button size="sm" variant="ghost" disabled={saving} onClick={() => restore([r])}>Khôi phục</Button>
+              </div>)}
+            </div>
+            {restoreMsg && <p role="status">{restoreMsg}</p>}
+          </Card>}
+          {admin && <Card className={styles.dangerCard}>
             <h3 className={`${styles.sectionTitle} ${styles.dangerTitle}`}>
               <TriangleAlert size={17} />
-              Vùng nguy hiểm
+              Quản lý hồ sơ theo công ty
             </h3>
             <div className={styles.dangerBlock}>
-              <div className={styles.dangerSubTitle}>Xóa dữ liệu theo công ty</div>
+              <div className={styles.dangerSubTitle}>Chuyển vào thùng rác</div>
               <p className={styles.sectionDesc}>
-                Chọn công ty cần xóa hồ sơ kiểm tra. Hồ sơ chưa có tên công ty không nằm trong danh sách này.
+                Thao tác ảnh hưởng đến lịch sử của tất cả tài khoản. Hồ sơ chưa có tên công ty không nằm trong danh sách này.
               </p>
               <Select
-                label="Công ty cần xóa dữ liệu"
+                label="Chọn công ty"
                 id="delete-company"
                 value={deleteCompany}
                 onChange={e => { setDeleteCompany(e.target.value); setDeleteMsg('') }}
@@ -757,21 +613,16 @@ export default function Settings({
               </Select>
               {selectedCompany && (
                 <p className={styles.companyDeleteCount}>
-                  Sẽ xóa <strong>{selectedCompany.count}</strong> hồ sơ của <strong>{selectedCompany.name}</strong>.
+                  Sẽ chuyển vào thùng rác <strong>{selectedCompany.count}</strong> hồ sơ của <strong>{selectedCompany.name}</strong>.
                 </p>
               )}
               <Button variant="danger" size="sm" onClick={handleDeleteCompany} disabled={!selectedCompany}>
-                Xóa dữ liệu công ty đã chọn
+                Chuyển vào thùng rác
               </Button>
               {deleteMsg && <p className={styles.companyDeleteCount} role="status">{deleteMsg}</p>}
             </div>
 
-            <div className={styles.dangerBlock}>
-              <div className={styles.dangerSubTitle}>Xóa toàn bộ dữ liệu trên thiết bị</div>
-              <p className={styles.sectionDesc}>Xóa sạch toàn bộ dữ liệu kiểm tra lưu cục bộ. Hãy xuất JSON sao lưu trước khi thực hiện.</p>
-              <Button variant="danger" size="sm" onClick={handleClear}>Xóa tất cả dữ liệu</Button>
-            </div>
-          </Card>
+          </Card>}
         </div>
       )}
     </div>

@@ -266,3 +266,18 @@ test('print HTML uses the record company/position and escapes input; blocked pop
     assert.match(message, /chặn cửa sổ in/)
   } finally { globalThis.alert = previousAlert }
 })
+
+test('Excel summary has a filter and one row per session, including zero and missing results', async () => {
+  const entry = record(9, 'Công ty A', { memory: { score: 0 }, sound: { rounds: [198, 201], avg: 199.5 } })
+  await storage.exportExcel([{ ...entry, overall: { rank: 'Khá' } }, record(10, 'B', {})])
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(await exportedBlob.arrayBuffer())
+  const sheet = workbook.getWorksheet('TỔNG HỢP')
+  assert.equal(sheet.rowCount, 3)
+  assert.equal(sheet.getCell('C3').value, 'Công ty A')
+  assert.equal(sheet.getCell('H3').value, 199.5)
+  assert.equal(sheet.getCell('I3').value, null)
+  assert.equal(sheet.getCell('J3').value, 0)
+  assert.equal(sheet.getCell('K3').value, 'Khá')
+  assert.equal(sheet.autoFilter, 'A1:K1')
+})

@@ -5,7 +5,7 @@ import { calcOverallRank, getRecommendation } from '../../utils/ranking'
 import styles from './NewTest.module.css'
 import { printReport } from '../../utils/report'
 
-export default function Summary({ worker, testResults, record, saved = true, onRetrySave, onExportTemporary, onNewTest, onNavigate }) {
+export default function Summary({ settings, saving, worker, testResults, record, saved = true, onRetrySave, onExportTemporary, onNewTest, onNavigate }) {
   const overall = calcOverallRank(
     testResults.memory ? testResults.memory.rank.label : null,
     testResults.sound ? testResults.sound.rank.label : null,
@@ -38,7 +38,8 @@ export default function Summary({ worker, testResults, record, saved = true, onR
 
   return (
     <div className={styles.summary}>
-      <Card><strong>{worker.name}</strong> · {worker.companyName || 'Chưa có công ty'} · {worker.code || '—'} · {worker.timeline}</Card>
+      <Card><div className="summary-head"><div><strong>{worker.name}</strong> · {worker.companyName || 'Chưa có công ty'} · STT {worker.code || '—'} · {worker.timeline}</div>
+        <span>Xếp loại chung <Badge label={overall.label} color={overall.color} /></span></div></Card>
       <div className={styles.resultCards} style={{ gridTemplateColumns: `repeat(${resultCardCount}, 1fr)` }}>
         {hasSound && (
           <Card className={styles.resultCard}>
@@ -99,15 +100,15 @@ export default function Summary({ worker, testResults, record, saved = true, onR
         <p className={styles.recommendText}>{recommendation}</p>
       </Card>
 
-      <div className={styles.autoSavedNotice}>
-        <CheckCircle2 size={16} />
-        <span>{saved ? 'Kết quả đã được lưu tự động vào lịch sử.' : 'Chưa lưu được kết quả. Hãy thử lưu lại hoặc xuất kết quả tạm.'}</span>
+      <div className={styles.autoSavedNotice} role="status" style={saved ? undefined : { background: "#fffbeb", color: "#92400e" }}>
+        {saved && <CheckCircle2 size={16} />}
+        <span>{saving ? 'Đang lưu trên máy chủ…' : saved ? 'Đã lưu kết quả trên máy chủ.' : 'Chưa lưu được kết quả. Hãy thử lưu lại hoặc xuất kết quả tạm.'}</span>
       </div>
 
       <div className={styles.summaryActions}>
-        {!saved && <><Button onClick={onRetrySave}>Thử lưu lại</Button><Button onClick={onExportTemporary}>Xuất kết quả tạm</Button></>}
+        {!saved && !saving && <><Button onClick={onRetrySave}>Thử lưu lại</Button><Button onClick={onExportTemporary}>Xuất kết quả tạm</Button></>}
         <Button variant="success" size="lg" disabled={!saved} onClick={onNewTest}><UserPlus size={16} /> Kiểm tra người mới</Button>
-        {record && <Button onClick={() => printReport(record)}>In phiếu kiểm tra</Button>}
+        {record && <Button onClick={() => printReport(record, settings)}>In phiếu kiểm tra</Button>}
         <Button variant="ghost" size="lg" onClick={() => onNavigate('history')}><History size={16} /> Xem lịch sử</Button>
       </div>
     </div>

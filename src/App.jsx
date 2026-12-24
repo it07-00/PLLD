@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Plus, RefreshCw, Server, WifiOff } from 'lucide-react'
 import Sidebar from './components/Layout/Sidebar'
 import Topbar from './components/Layout/Topbar'
 import Dashboard from './components/Dashboard/Dashboard'
@@ -11,203 +12,293 @@ import Settings from './components/Settings/Settings'
 import Login from './components/Auth/Login'
 import { useRecords } from './hooks/useRecords'
 import { Button, Card } from './components/UI/UI'
-import { storage, downloadJSON } from './store/storage'
-import { getAuthSession, clearAuthSession } from './store/sync'
-import { normalizeRecord } from './utils/records.mjs'
-import { newId } from './utils/session.mjs'
+import { downloadJSON } from './store/exports'
+import { createApi, onSessionChange, readSession, remember } from './store/api.mjs'
+import { decodeBackup, normalizeRecord, normalizeWorker } from './utils/records.mjs'
+import { normalizeCompanyName } from './utils/company.mjs'
+import { newId, validateSession } from './utils/session.mjs'
 import { vietnamDateTime } from './utils/datetime.mjs'
-import layoutStyles from './components/Layout/Layout.module.css'
+import styles from './components/Layout/Layout.module.css'
 import './App.css'
 
-function loadSession() {
-  try { return { session: storage.getDraft(), error: '' } }
-  catch (error) { return { session: null, error: error.message } }
+export default function App() {
+  const [auth, setAuth] = useState(readSession)
+  const [expired, setExpired] = useState('')
+  const api = useMemo(() => auth && createApi(auth, setExpired), [auth])
+  useEffect(() => onSessionChange(setAuth), [])
+  const login = session => {
+    if (session && auth && (session.user.id !== auth.user.id || session.apiUrl !== auth.apiUrl)) {
+      throw new Error('Hãy đăng nhập lại đúng tài khoản đang làm việc.')
+    }
+    remember(session)
+    setExpired('')
+    setAuth(session)
+  }
+  if (!auth) return <Login onSuccess={login} />
+  const locked = expired === auth.token
+  return <>
+    {locked && <Login previous={auth} onSuccess={login} onCancel={() => {
+      if (confirm('Đăng xuất sẽ mất phần kết quả chưa gửi được lên máy chủ. Tiếp tục?')) login(null)
+    }} />}
+    <div hidden={locked}>
+      <Workspace key={auth.apiUrl + '/' + auth.user.id} auth={auth} api={api} locked={locked} login={login} />
+    </div>
+  </>
 }
 
-export default function App() {
-  const [authSession, setAuthSession] = useState(() => getAuthSession())
+function Workspace({ api, auth, locked, login }) {
+  const { data, error, loading, load, accept, mutate, saveSettings } = useRecords(api, auth.user.id)
   const [page, setPage] = useState('dashboard')
-  const [initialDraft] = useState(loadSession)
-  const [session, setSession] = useState(initialDraft.session)
-  const sessionRef = useRef(session)
-  const [draftError, setDraftError] = useState(initialDraft.error)
-  const [actionError, setActionError] = useState('')
-  const [summaryRecord, setSummaryRecord] = useState(null)
-  const [selectedRecordId, setSelectedRecordId] = useState(null)
-  const [isSidebarOpen, setIsSidebarOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth > 768 : true))
-  const { records, error, syncState, refresh, refreshSyncBadge, triggerSync, scheduleAutoSync, saveRecord, deleteRecord, deleteCompany, exportData, importData, clearAll } = useRecords()
-  const isImmersiveMode = page === 'new-test' && session && !session.record
+  const [selected, setSelected] = useState(null)
+  const [session, setSession] = useState(null)
+  const [summary, setSummary] = useState(null)
+  const [problem, setProblem] = useState('')
+  const [draftError, setDraftError] = useState('')
+  const [writing, setWriting] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(() => window.innerWidth > 900)
+  const [online, setOnline] = useState(navigator.onLine)
+  const latest = useRef(null)
+  const pending = useRef(false)
+  const checkpoint = useRef(0)
+  const records = useMemo(() => data?.records.filter(r => !r.deletedAt) || [], [data?.records])
+  const immersive = page === 'new-test' && session && !session.record
+  const admin = data?.user.role === 'admin'
+  const lastToken = useRef(auth.token)
+  useEffect(() => {
+    if (lastToken.current !== auth.token && !data && !locked) load()
+    lastToken.current = auth.token
+  }, [auth.token, data, locked, load])
+
+  function updateSession(value) {
+    latest.current = value
+    setSession(value)
+  }
 
   useEffect(() => {
-    const warn = event => { if (sessionRef.current) { event.preventDefault(); event.returnValue = '' } }
+    if (!data) return
+    checkpoint.current++
+    updateSession(data.draft)
+    setWriting(false)
+    setDraftError('')
+    setProblem('')
+    setSummary(null)
+  }, [data?.writer])
+
+  useEffect(() => {
+    const connection = () => setOnline(navigator.onLine)
+    const resize = () => { if (window.innerWidth <= 900) setOpen(false) }
+    const escape = e => { if (e.key === 'Escape' && window.innerWidth <= 900) setOpen(false) }
+    window.addEventListener('online', connection)
+    window.addEventListener('offline', connection)
+    window.addEventListener('resize', resize)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('online', connection)
+      window.removeEventListener('offline', connection)
+      window.removeEventListener('resize', resize)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!writing && !busy && !draftError && !session?.record) return
+    const warn = e => { e.preventDefault(); e.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [])
+  }, [writing, busy, draftError, session?.record])
 
-  useEffect(() => {
-    const syncDraft = event => {
-      if (event.key !== 'envmonitor_draft') return
-      const next = loadSession()
-      sessionRef.current = next.session
-      setSession(next.session)
-      setDraftError(next.error)
-      setPage('dashboard')
-      setSummaryRecord(null)
-    }
-    window.addEventListener('storage', syncDraft)
-    return () => window.removeEventListener('storage', syncDraft)
-  }, [])
-
-  const persistSession = next => {
-    sessionRef.current = next
-    setSession(next)
-    try { storage.saveDraft(next); setDraftError('') }
-    catch (error) { setDraftError(error.message) }
+  function navigate(next, id = null) {
+    if (pending.current || loading || !data) return
+    setPage(next)
+    setSelected(next === 'history' ? id : null)
+    setSummary(null)
+    setProblem('')
+    if (window.innerWidth <= 900) setOpen(false)
+    window.scrollTo(0, 0)
   }
 
-  const navigate = (nextPage, id) => {
-    if (page === 'new-test' && sessionRef.current && nextPage !== 'new-test' && !confirm('Phiên kiểm tra chưa hoàn tất. Tiến độ được giữ trong bản nháp; bạn muốn chuyển trang?')) return
-    setPage(nextPage)
-    setSelectedRecordId(nextPage === 'history' ? id || null : null)
-    if (nextPage === 'new-test') setSummaryRecord(null)
-    if (typeof window !== 'undefined' && window.innerWidth <= 640) setIsSidebarOpen(false)
+  const logout = () => {
+    if (busy || ((writing || draftError || session?.record) && !confirm('Còn tiến độ chưa lưu trên máy chủ. Vẫn đăng xuất?'))) return
+    login(null)
   }
 
-  const safe = action => {
-    try { const result = action(); setActionError(''); return result }
-    catch (error) { setActionError(error.message); return false }
+  async function run(action) {
+    if (pending.current) return false
+    pending.current = true
+    setBusy(true)
+    setProblem('')
+    try { await action(); return true }
+    catch (err) { setProblem(err.message); return false }
+    finally { pending.current = false; setBusy(false) }
   }
 
-  const start = worker => {
-    if (draftError && !sessionRef.current) { setActionError('Hãy tải dữ liệu gốc và xử lý bản nháp hỏng trước khi bắt đầu phiên mới.'); return }
-    persistSession({ id: newId(), worker, results: {}, progress: {}, record: null })
-    setSummaryRecord(null)
-    try { document.documentElement.requestFullscreen?.()?.catch(() => {}) } catch { /* Optional browser feature. */ }
+  function start(worker, autoCode) {
+    const draft = validateSession({ id: newId(), worker, results: {}, progress: {}, record: null })
+    run(async () => {
+      try {
+        const reply = await data.writer.save(draft, autoCode)
+        if (reply.workerCode) draft.worker.code = reply.workerCode
+      }
+      catch (err) {
+        if (!err.status || err.status === 409) await load()
+        throw err
+      }
+      updateSession(draft)
+      window.scrollTo(0, 0)
+      try { await document.documentElement.requestFullscreen?.() } catch { /* Fullscreen is optional. */ }
+    })
   }
 
-  const saveComplete = record => {
+  async function saveProgress(results, progress) {
+    const current = latest.current
+    if (!current || current.record) return
+    const next = { ...current, results, progress }
+    const seq = ++checkpoint.current
+    updateSession(next)
+    setWriting(true)
     try {
-      saveRecord(record)
-      storage.clearDraft()
-      sessionRef.current = null
-      setSession(null)
-      setSummaryRecord(record)
-      setDraftError('')
-      setActionError('')
-    } catch (error) { setActionError(error.message) }
-    try { if (document.fullscreenElement) document.exitFullscreen()?.catch(() => {}) } catch { /* Optional browser feature. */ }
-  }
-
-  const complete = results => {
-    const current = sessionRef.current
-    if (!current) return
-    const { selectedTests, ...worker } = current.worker
-    const now = new Date()
-    const record = normalizeRecord({ id: current.id, ...vietnamDateTime(now), createdAt: now.toISOString(), worker, tests: results })
-    persistSession({ ...current, results, record })
-    saveComplete(record)
-  }
-
-  const discardSession = () => {
-    if (!confirm('Xóa phiên kiểm tra đang dở? Kết quả chưa lưu của phiên này sẽ bị xóa.')) return
-    safe(() => { storage.clearDraft(); sessionRef.current = null; setSession(null); setDraftError('') })
-  }
-
-  const exportSession = () => safe(() => {
-    const current = sessionRef.current
-    if (!current) return
-    const value = current.record ? { format: 'plld-backup', version: 2, records: [current.record], settings: null } : { format: 'plld-draft', version: 1, session: current }
-    downloadJSON(value, `plld-ket-qua-tam-${vietnamDateTime().date}.json`)
-  })
-
-  const importBackup = async (file, options) => {
-    if (sessionRef.current) throw new Error('Hãy hoàn tất hoặc xuất và xóa phiên đang dở trước khi nhập bản sao lưu.')
-    const result = await importData(file, options)
-    const next = loadSession()
-    sessionRef.current = next.session
-    setSession(next.session)
-    setDraftError(next.error)
-    return result
-  }
-
-  const recover = async event => {
-    const file = event.target.files[0]
-    if (!file) return
-    if (!confirm('Khôi phục file đã chọn sẽ thay kho hồ sơ/cài đặt đang lỗi bằng dữ liệu trong file. Hãy tải dữ liệu gốc trước khi xác nhận.')) { event.target.value = ''; return }
-    try { await importData(file, { replaceCorrupt: true, restoreSettings: true }); setActionError(''); refresh() }
-    catch (error) { setActionError(error.message) }
-    event.target.value = ''
-  }
-
-  const renderPage = () => {
-    if (error) return <Card>
-      <h2>Không đọc được kho dữ liệu</h2><p role="alert">{error}</p>
-      <p>Hãy tải dữ liệu gốc để giữ bản phục hồi, sau đó chọn bản sao lưu JSON hợp lệ.</p>
-      <Button onClick={() => safe(storage.exportRaw)}>Tải dữ liệu gốc</Button>
-      <label className="file-action">Khôi phục bản sao lưu <input aria-label="Khôi phục kho dữ liệu" type="file" accept=".json" onChange={recover} /></label>
-    </Card>
-    if (page === 'new-test') {
-      const record = session?.record || summaryRecord
-      if (record) return <Summary worker={record.worker} testResults={record.tests} record={record} saved={!session} onRetrySave={() => saveComplete(record)} onExportTemporary={exportSession} onNewTest={() => { if (session) return; setSummaryRecord(null) }} onNavigate={navigate} />
-      if (session) return <TestRunner key={session.id} selectedTests={session.worker.selectedTests} initialResults={session.results} initialProgress={session.progress} onComplete={complete} onProgress={(results, progress) => { const current = sessionRef.current; if (current) persistSession({ ...current, results, progress }) }} />
-      return <WorkerForm records={records} onSubmit={start} />
+      await data.writer.save(next)
+      if (checkpoint.current === seq) setDraftError('')
+    } catch (err) {
+      if (checkpoint.current === seq) setDraftError(err.message)
+    } finally {
+      if (checkpoint.current === seq) setWriting(false)
     }
-    if (page === 'history') return <History records={records} selectedId={selectedRecordId} onDelete={id => safe(() => deleteRecord(id))} onUpdate={record => safe(() => saveRecord(record))} onNavigate={navigate} />
-    if (page === 'stats') return <Stats records={records} />
-    if (page === 'settings') return <Settings records={records} authUser={authSession?.user} onLogout={handleLogout} syncState={syncState} onSyncNow={triggerSync} onSyncConfigChange={refreshSyncBadge} onExport={() => safe(exportData)} onImport={importBackup} onClear={clearAll} onDeleteCompany={deleteCompany} onAssignCompany={(ids, name) => { const count = storage.assignCompany(ids, name); refresh(); if (count) scheduleAutoSync(); return count }} />
+  }
+
+  function finish(record) {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    run(async () => {
+      const saved = normalizeRecord(await data.writer.finish(record))
+      accept([saved])
+      updateSession(null)
+      setSummary(saved)
+      setDraftError('')
+      window.scrollTo(0, 0)
+    })
+  }
+
+  function complete(results) {
+    const current = latest.current
+    if (!current || current.record) return
+    const now = new Date()
+    const record = normalizeRecord({ id: current.id, ...vietnamDateTime(now), createdAt: now.toISOString(), worker: current.worker, tests: results })
+    updateSession({ ...current, results, record })
+    finish(record)
+  }
+
+  function discard() {
+    if (!confirm('Xóa phiên nháp trên máy chủ? Tiến độ của phiên này sẽ mất.')) return
+    checkpoint.current++
+    run(async () => {
+      await data.writer.save(null)
+      updateSession(null)
+      setWriting(false)
+      setDraftError('')
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    })
+  }
+
+  function exportDraft() {
+    const value = session.record ? { format: 'plld-backup', version: 2, records: [session.record], settings: null }
+      : { format: 'plld-draft', version: 1, session }
+    downloadJSON(value, 'plld-tam-' + vietnamDateTime().date + '.json')
+  }
+
+  async function importBackup(file, { restoreSettings }) {
+    if (session) throw new Error('Hoàn tất phiên đang dở trước khi nhập dữ liệu.')
+    const value = JSON.parse(await file.text())
+    if (value?.format === 'plld-draft' && value.version === 1) {
+      const draft = validateSession(value.session)
+      if (!draft || draft.record) throw new Error('Bản nháp không hợp lệ.')
+      if (!confirm('Khôi phục phiên kiểm tra của ' + draft.worker.name + ' trên máy chủ?')) return
+      await data.writer.save(draft)
+      updateSession(draft)
+      return { added: 0, skipped: 0, draftRestored: true }
+    }
+    if (!admin) throw new Error('Vui lòng liên hệ quản trị viên để nhập hồ sơ.')
+    const backup = decodeBackup(value)
+    const settings = restoreSettings ? backup.settings : null
+    if (!confirm('Nhập ' + backup.records.length + ' hồ sơ vào máy chủ? Mã đã tồn tại sẽ được bỏ qua.' + (settings ? ' Cài đặt cá nhân sẽ được thay thế.' : ''))) return
+    const result = await api('import', { records: backup.records, settings, settingsRevision: data.settingsRevision })
+    await load()
+    return { ...result, settings }
+  }
+
+  function exportData() {
+    run(async () => {
+      const fresh = await api('workspace')
+      const backup = { format: 'plld-backup', version: 2, exportedAt: new Date().toISOString(),
+        records: fresh.records.filter(r => !r.deletedAt), settings: fresh.settings.value }
+      downloadJSON(backup, 'plld-' + vietnamDateTime().date + '.json')
+    })
+  }
+
+  function renderPage() {
+    if (!data) return <Card role="status">{loading ? 'Đang tải hồ sơ từ máy chủ…' : 'Chưa tải được hồ sơ. Kiểm tra kết nối hoặc đăng nhập lại.'}</Card>
+    const { settings, user } = data
+    if (page === 'new-test') {
+      const record = session?.record || summary
+      if (record) return <Summary settings={settings} worker={record.worker} testResults={record.tests} record={record}
+        saved={!session} saving={busy} onRetrySave={() => finish(record)} onExportTemporary={exportDraft}
+        onNewTest={() => setSummary(null)} onNavigate={navigate} />
+      if (session) return !locked && <TestRunner key={session.id} selectedTests={session.worker.selectedTests}
+        initialResults={session.results} initialProgress={session.progress} onComplete={complete} onProgress={saveProgress} />
+      return <WorkerForm settings={settings} records={records} onSubmit={start} busy={busy || !online || loading} />
+    }
+    if (page === 'history') return <History settings={settings} records={records} selectedId={selected}
+      onDelete={admin ? r => run(() => mutate('archive', [r])) : null}
+      onUpdate={r => mutate('edit', [r], { worker: normalizeWorker(r.worker) })} />
+    if (page === 'stats') return <Stats records={records} onNavigate={navigate} />
+    if (page === 'settings') return <Settings records={records} authUser={user} onLogout={logout} api={api}
+      onToken={token => login({ ...auth, token })} initialSettings={settings} onSaveSettings={saveSettings}
+      onExport={exportData} onImport={importBackup} archived={data.records.filter(r => r.deletedAt)}
+      onRestore={items => mutate('restore', items)}
+      onDeleteCompany={key => mutate('archive', records.filter(r => normalizeCompanyName(r.worker.companyName) === key))}
+      onAssignCompany={(ids, companyName) => mutate('assign', records.filter(r => ids.includes(String(r.id))), { companyName })} />
     return <Dashboard records={records} onNavigate={navigate} />
   }
 
-  const handleLoginSuccess = (nextSession) => {
-    setAuthSession(nextSession)
-    refreshSyncBadge()
-    triggerSync()
+  const refresh = () => {
+    if ((draftError || session?.record) && !confirm('Tải lại sẽ bỏ phần chưa lưu. Hãy xuất phiên tạm trước nếu cần. Vẫn tải lại?')) return
+    load()
   }
-
-  const handleLogout = () => {
-    if (sessionRef.current && !confirm('Phiên kiểm tra chưa hoàn tất. Bạn vẫn muốn đăng xuất?')) return
-    clearAuthSession()
-    setAuthSession(null)
-    setPage('dashboard')
-    refreshSyncBadge()
-  }
-
-  if (!authSession) {
-    return <Login onSuccess={handleLoginSuccess} />
-  }
-
-  const syncLabel = syncState.status === 'syncing'
-    ? 'Đang đồng bộ...'
-    : syncState.status === 'offline'
-      ? 'Ngoại tuyến'
-      : syncState.status === 'error'
-        ? 'Lỗi đồng bộ (Thử lại)'
-        : syncState.status === 'unconfigured'
-          ? 'Cài đặt đồng bộ'
-          : 'Đồng bộ ngay'
-
-  const syncButton = (
-    <Button
-      variant={syncState.status === 'error' ? 'danger' : 'ghost'}
-      size="sm"
-      disabled={syncState.status === 'syncing'}
-      onClick={() => (syncState.status === 'unconfigured' ? navigate('settings') : triggerSync())}
-      title={syncState.lastError || (syncState.lastSyncAt ? `Đồng bộ gần nhất: ${new Date(syncState.lastSyncAt).toLocaleString('vi-VN')}` : 'Đồng bộ dữ liệu với hosting iNET')}
-    >
-      {syncLabel}
-    </Button>
-  )
-
   return <>
-    {!isImmersiveMode && <Sidebar currentPage={page} onNavigate={navigate} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} authUser={authSession.user} onLogout={handleLogout} />}
-    <div className={`${layoutStyles.mainArea} ${!isSidebarOpen ? layoutStyles.mainExpanded : ''} ${isImmersiveMode ? layoutStyles.mainImmersive : ''}`}>
-      {!isImmersiveMode && <Topbar currentPage={page} onToggleSidebar={() => setIsSidebarOpen(value => !value)} actions={<>{syncButton}{page === 'dashboard' ? <Button onClick={() => navigate('new-test')}>+ Kiểm tra mới</Button> : page === 'history' ? <Button onClick={() => safe(exportData)}>Xuất JSON</Button> : null}</>} />}
-      <div className={isImmersiveMode ? layoutStyles.contentImmersive : layoutStyles.content}>
-        {actionError && <div className="app-notice" role="alert">{actionError}<Button onClick={() => setActionError('')}>Đóng thông báo</Button></div>}
-        {draftError && <div className="app-notice" role="alert">{draftError}<Button onClick={() => safe(storage.exportRaw)}>Tải dữ liệu gốc</Button>{session ? <Button onClick={exportSession}>Xuất phiên đang làm</Button> : <Button onClick={discardSession}>Xóa bản nháp hỏng</Button>}</div>}
-        {session && <div className="app-notice"><span>Phiên đang dở: {session.worker.name} · {session.worker.companyName}</span><div className="app-notice-actions">{page !== 'new-test' && <Button size="sm" onClick={() => navigate('new-test')}>Tiếp tục phiên kiểm tra</Button>}<Button variant="ghost" size="sm" onClick={exportSession}>Xuất kết quả tạm</Button><Button variant="ghost" size="sm" onClick={discardSession}>Xóa phiên nháp</Button></div></div>}
+    {!immersive && <Sidebar currentPage={page} onNavigate={navigate} isOpen={open} onClose={() => setOpen(false)}
+      authUser={data?.user || auth.user} onLogout={logout} />}
+    <div className={styles.mainArea + (!open ? ' ' + styles.mainExpanded : '') + (immersive ? ' ' + styles.mainImmersive : '')}>
+      {!immersive && <Topbar currentPage={page} isOpen={open} onToggleSidebar={() => setOpen(v => !v)} actions={<>
+        <button className="server-status" onClick={refresh} disabled={loading || busy || writing}
+          title="Tải lại dữ liệu máy chủ" aria-label="Tải lại dữ liệu máy chủ">
+          {loading ? <RefreshCw size={16} /> : !online || error ? <WifiOff size={16} /> : <Server size={16} />}
+          <span>{loading ? 'Đang tải…' : !online || error ? 'Thử lại' : 'Máy chủ · ' + data?.loaded.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+          <RefreshCw size={14} />
+        </button>
+        {data && page !== 'new-test' && <Button onClick={() => navigate('new-test')} disabled={busy || loading}>
+          <Plus size={17} />{session ? 'Tiếp tục' : 'Kiểm tra mới'}</Button>}
+      </>} />}
+      <main className={immersive ? styles.contentImmersive : styles.content}>
+        {!online && <div className="app-notice" role="alert">Mất kết nối mạng. Giữ trang này mở cho đến khi lưu thành công.</div>}
+        {(error || problem) && <div className="app-notice" role="alert">{error || problem}
+          {error ? <Button size="sm" onClick={refresh}>Thử lại</Button> : <Button variant="ghost" size="sm" onClick={() => setProblem('')}>Đóng</Button>}
+        </div>}
+        {session && <div className="app-notice">
+          <span><strong>{session.worker.name}</strong> · STT {session.worker.code || "—"} · {session.worker.companyName} · {session.record ? 'Chờ lưu kết quả' : writing ? 'Đang lưu nháp…' : draftError ? 'Chưa lưu tiến độ' : 'Đã lưu nháp'}</span>
+          <div className="app-notice-actions">
+            {immersive && <Button variant="ghost" size="sm" disabled={busy} onClick={() => {
+              if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+              navigate('dashboard')
+            }}>Tạm dừng</Button>}
+            <Button variant="ghost" size="sm" onClick={exportDraft}>Xuất tạm</Button>
+            {!immersive && <Button variant="ghost" size="sm" disabled={busy || writing} onClick={discard}>Xóa nháp</Button>}
+          </div>
+        </div>}
+        {draftError && <div className="app-notice" role="alert">{draftError}
+          {!session?.record && session && <Button size="sm" disabled={writing} onClick={() => saveProgress(session.results, session.progress)}>Lưu lại tiến độ</Button>}
+        </div>}
         {renderPage()}
-      </div>
+      </main>
     </div>
   </>
 }

@@ -262,74 +262,6 @@
   flex-wrap: wrap;
 }
 
-/* ── Sync ── */
-.syncStatusBox {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  margin-bottom: 14px;
-}
-
-.syncStatusTitle {
-  font-size: 14px;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.syncMeta {
-  font-size: 12px;
-  color: #64748b;
-  margin-top: 2px;
-}
-
-.syncActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.checkboxLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: #334155;
-  cursor: pointer;
-  margin-bottom: 14px;
-}
-
-.advancedBtn {
-  background: none;
-  border: none;
-  color: #059669;
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  padding: 0;
-  margin-top: 14px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.advancedBtn:hover {
-  text-decoration: underline;
-}
-
-.advancedBox {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px dashed #cbd5e1;
-}
-
 /* ── Logo & General ── */
 .label {
   display: block;
@@ -606,7 +538,7 @@
   .backupItem > label {
     margin-left: 0;
   }
-  .syncActions > button {
-    flex: 1 1 auto;
-  }
+  .tabBar { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+  .tabBtn { white-space: normal; padding: 8px 4px; justify-content: center; font-size: 12px; min-height: 48px; }
+  .tabBtn svg { display: none; }
 }

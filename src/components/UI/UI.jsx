@@ -18,16 +18,20 @@ export function Button({ children, variant = 'primary', size = 'md', disabled, c
 }
 
 export function Input({ label, id, error, className = '', ...props }) {
+  const generatedId = useId()
+  id = id || generatedId
   return (
     <div className={`${styles.inputGroup} ${className}`}>
       {label && <label className={styles.label} htmlFor={id}>{label}</label>}
-      <input className={`${styles.input} ${error ? styles.inputError : ''}`} id={id} {...props} />
-      {error && <span className={styles.errorText}>{error}</span>}
+      <input className={`${styles.input} ${error ? styles.inputError : ''}`} id={id} aria-invalid={!!error} aria-describedby={error ? id + "-error" : undefined} {...props} />
+      {error && <span id={id + "-error"} role="alert" className={styles.errorText}>{error}</span>}
     </div>
   )
 }
 
 export function Select({ label, id, children, className = '', ...props }) {
+  const generatedId = useId()
+  id = id || generatedId
   return (
     <div className={`${styles.inputGroup} ${className}`}>
       {label && <label className={styles.label} htmlFor={id}>{label}</label>}
@@ -40,7 +44,7 @@ export function Badge({ label, color, className = '' }) {
   return (
     <span
       className={`${styles.badge} ${className}`}
-      style={{ backgroundColor: `${color}18`, color, borderColor: `${color}40` }}
+      style={{ backgroundColor: `${color}12`, color: label === "Trung bình" ? "#854F0B" : color, borderColor: `${color}40` }}
     >
       {label}
     </span>
@@ -183,7 +187,7 @@ export function DonutChart({ data, size = 160, strokeWidth = 24 }) {
         {data.map((d, i) => (
           <div key={i} className={styles.legendItem}>
             <span className={styles.legendDot} style={{ backgroundColor: d.color }} />
-            <span>{d.label}: {d.value}</span>
+            <span>{d.label}</span><strong>{d.value}</strong><small>{total ? Math.round(100 * d.value / total) : 0}%</small>
           </div>
         ))}
       </div>

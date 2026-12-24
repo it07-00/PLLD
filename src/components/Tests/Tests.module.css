@@ -523,3 +523,14 @@
     max-height: calc(100dvh - 205px);
   }
 }
+
+@media(max-width: 700px) {
+  .shapeGrid6 > div { width: 100%; height: auto; aspect-ratio: 1; }
+  .shapeGrid6 svg, .resultItem svg { max-width: 85%; max-height: 85%; }
+  .shapeGrid18 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .triangleSmall { aspect-ratio: 1; height: auto !important; }
+  .triangleSmall svg { max-width: 90%; }
+  .submitRow button { white-space: normal !important; height: auto; min-height: 48px; padding: 8px 14px !important; }
+  .legend, .testHeader { flex-wrap: wrap; gap: 8px; }
+  .timerText { margin-bottom: 8px; }
+}

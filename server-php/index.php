@@ -1,31 +1,12 @@
 <?php
-/**
- * REST API đồng bộ Offline-First & Quản lý tài khoản cho ứng dụng PLLĐ-BC (PHP 8+ & MySQL).
- *
- * Public:
- *   POST index.php?action=login            -> Đăng nhập, trả về Bearer token
- *
- * Authenticated (Bearer token hoặc X-Api-Key):
- *   GET  index.php?action=ping             -> Kiểm tra kết nối
- *   POST index.php?action=sync             -> Đồng bộ 2 chiều hồ sơ
- *
- * User Authenticated (Bearer token):
- *   GET  index.php?action=me               -> Thông tin tài khoản hiện tại
- *   POST index.php?action=change_password  -> Đổi mật khẩu
- *
- * Admin Only (Bearer token với role = admin):
- *   GET  index.php?action=users            -> Danh sách tài khoản
- *   POST index.php?action=create_user      -> Tạo tài khoản mới
- *   POST index.php?action=toggle_user      -> Khóa / mở khóa tài khoản
- *   POST index.php?action=reset_password   -> Đặt lại mật khẩu nhân viên
- */
-
+// API PLLĐ-BC • PHP 8 + MySQL
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, X-Api-Key, Authorization');
+header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Cache-Control: no-store');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
@@ -96,49 +77,17 @@ function verifyToken(string $token, string $secret): ?array
     return $payload;
 }
 
-function ensureUsersTable(PDO $pdo): void
-{
-    $pdo->exec(
-        'CREATE TABLE IF NOT EXISTS `plld_users` (
-          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-          `username` VARCHAR(64) NOT NULL,
-          `full_name` VARCHAR(128) NOT NULL DEFAULT \'\',
-          `password_hash` VARCHAR(255) NOT NULL,
-          `role` ENUM(\'admin\', \'staff\') NOT NULL DEFAULT \'staff\',
-          `is_active` TINYINT(1) NOT NULL DEFAULT 1,
-          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          PRIMARY KEY (`id`),
-          UNIQUE KEY `uniq_username` (`username`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-    );
-
-    $count = (int) $pdo->query('SELECT COUNT(*) FROM plld_users')->fetchColumn();
-    if ($count === 0) {
-        $stmt = $pdo->prepare('INSERT INTO plld_users (username, full_name, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)');
-        $stmt->execute([
-            'admin',
-            'Quản trị viên',
-            password_hash('BaoChau@2026', PASSWORD_DEFAULT),
-            'admin',
-        ]);
-    }
-}
-
 $configPath = __DIR__ . '/config.php';
 if (!file_exists($configPath)) {
     jsonResponse(['ok' => false, 'error' => 'Chưa cấu hình file config.php trên server.'], 500);
 }
 
 $config = require $configPath;
-$secret = (string) ($config['api_key'] ?? '');
-if ($secret === '') {
-    jsonResponse(['ok' => false, 'error' => 'Thiếu api_key trong config.php.'], 500);
-}
-
 try {
     $dsn = sprintf(
-        'mysql:host=%s;dbname=%s;charset=%s',
+        'mysql:host=%s;port=%d;dbname=%s;charset=%s',
         $config['db_host'],
+        $config['db_port'] ?? 3306,
         $config['db_name'],
         $config['db_charset'] ?? 'utf8mb4'
     );
@@ -151,9 +100,27 @@ try {
 }
 
 $action = $_GET['action'] ?? '';
+if ($action === 'sync') {
+    jsonResponse(['ok' => false, 'error' => 'Đồng bộ đã tạm dừng. Vui lòng dùng phiên bản trực tuyến.'], 410);
+}
+
+set_exception_handler(static function (Throwable $error) use ($pdo): void {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    $known = $error instanceof DomainException;
+    if (!$known) error_log('PLLD API: ' . get_class($error) . ' ' . $error->getCode());
+    jsonResponse(['ok' => false, 'error' => $known ? $error->getMessage() : 'Không thể xử lý yêu cầu. Kiểm tra cấu hình và cơ sở dữ liệu.'], $known ? ($error->getCode() ?: 422) : 500);
+});
+
+// Never sign sessions with an API key previously distributed to desktop clients.
+$secret = $pdo->query("SELECT payload FROM plld_settings WHERE id = 'token-secret-v2'")->fetchColumn();
+if (!$secret) {
+    $init = $pdo->prepare("INSERT IGNORE INTO plld_settings VALUES ('token-secret-v2', ?, UTC_TIMESTAMP(), ?)");
+    $init->execute([bin2hex(random_bytes(32)), nowMs()]);
+    $secret = $pdo->query("SELECT payload FROM plld_settings WHERE id = 'token-secret-v2'")->fetchColumn();
+}
+if (!$secret) throw new RuntimeException('Missing token secret');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'login') {
-    ensureUsersTable($pdo);
     $input = getJsonBody();
     $username = strtolower(trim((string) ($input['username'] ?? '')));
     $password = (string) ($input['password'] ?? '');
@@ -162,6 +129,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'login') {
         jsonResponse(['ok' => false, 'error' => 'Vui lòng nhập tên đăng nhập và mật khẩu.'], 400);
     }
 
+    if ($username === 'admin' && !empty($config['initial_admin_password']) &&
+        (int) $pdo->query('SELECT COUNT(*) FROM plld_users')->fetchColumn() === 0) {
+        $create = $pdo->prepare("INSERT IGNORE INTO plld_users (username, full_name, password_hash, role) VALUES ('admin', 'Quản trị viên', ?, 'admin')");
+        $create->execute([password_hash($config['initial_admin_password'], PASSWORD_DEFAULT)]);
+    }
     $stmt = $pdo->prepare('SELECT id, username, full_name, password_hash, role, is_active FROM plld_users WHERE username = ? LIMIT 1');
     $stmt->execute([$username]);
     $user = $stmt->fetch();
@@ -173,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'login') {
         jsonResponse(['ok' => false, 'error' => 'Tài khoản này đã bị khóa. Vui lòng liên hệ quản trị viên.'], 403);
     }
 
-    $token = issueToken($user, $secret);
+    $token = issueToken($user, $secret . $user['password_hash']);
     jsonResponse([
         'ok' => true,
         'token' => $token,
@@ -186,40 +158,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'login') {
     ]);
 }
 
-// Xác thực request cho các endpoint còn lại (Bearer token hoặc X-Api-Key)
+// Resolve the current role and active status on every request.
 $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
-$bearerToken = '';
-if (is_string($authHeader) && str_starts_with($authHeader, 'Bearer ')) {
-    $bearerToken = trim(substr($authHeader, 7));
-}
-$providedApiKey = $_SERVER['HTTP_X_API_KEY'] ?? '';
-
+$bearerToken = str_starts_with($authHeader, 'Bearer ') ? trim(substr($authHeader, 7)) : '';
 $authUser = null;
-$hasApiKeyAuth = false;
-
-if ($bearerToken !== '') {
-    $payload = verifyToken($bearerToken, $secret);
-    if ($payload !== null) {
-        ensureUsersTable($pdo);
-        $stmt = $pdo->prepare('SELECT id, username, full_name, role, is_active FROM plld_users WHERE id = ? LIMIT 1');
-        $stmt->execute([(int) $payload['uid']]);
-        $row = $stmt->fetch();
-        if ($row && (int) $row['is_active'] === 1) {
-            $authUser = [
-                'id' => (int) $row['id'],
-                'username' => (string) $row['username'],
-                'fullName' => (string) $row['full_name'],
-                'role' => (string) $row['role'],
-            ];
-        }
+$claims = json_decode(base64UrlDecode(explode('.', $bearerToken)[0]), true);
+if (isset($claims['uid']) && is_int($claims['uid'])) {
+    $stmt = $pdo->prepare('SELECT id, username, full_name, role, password_hash FROM plld_users WHERE id = ? AND is_active = 1');
+    $stmt->execute([$claims['uid']]);
+    $row = $stmt->fetch();
+    if ($row && verifyToken($bearerToken, $secret . $row['password_hash'])) {
+        $authUser = [
+            'id' => (int) $row['id'], 'username' => $row['username'],
+            'fullName' => $row['full_name'], 'role' => $row['role'],
+        ];
     }
 }
 
-if ($authUser === null && $providedApiKey !== '' && hash_equals($secret, $providedApiKey)) {
-    $hasApiKeyAuth = true;
-}
-
-if ($authUser === null && !$hasApiKeyAuth) {
+if (!$authUser) {
     jsonResponse(['ok' => false, 'error' => 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.'], 401);
 }
 
@@ -261,8 +217,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'change_password') {
     }
 
     $upd = $pdo->prepare('UPDATE plld_users SET password_hash = ? WHERE id = ?');
-    $upd->execute([password_hash($newPassword, PASSWORD_DEFAULT), $user['id']]);
-    jsonResponse(['ok' => true]);
+    $hash = password_hash($newPassword, PASSWORD_DEFAULT);
+    $upd->execute([$hash, $user['id']]);
+    jsonResponse(['ok' => true, 'token' => issueToken($user, $secret . $hash)]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'users') {
@@ -324,6 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'toggle_user') {
     }
     $stmt = $pdo->prepare('UPDATE plld_users SET is_active = 1 - is_active WHERE id = ?');
     $stmt->execute([$targetId]);
+    if (!$stmt->rowCount()) jsonResponse(['ok' => false, 'error' => 'Không tìm thấy tài khoản.'], 404);
     jsonResponse(['ok' => true]);
 }
 
@@ -332,11 +290,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'reset_password') {
     $input = getJsonBody();
     $targetId = (int) ($input['userId'] ?? 0);
     $newPassword = (string) ($input['newPassword'] ?? '');
+    if ($targetId === $authUser['id']) jsonResponse(['ok' => false, 'error' => 'Hãy dùng chức năng đổi mật khẩu cá nhân.'], 400);
     if ($targetId <= 0 || strlen($newPassword) < 6) {
         jsonResponse(['ok' => false, 'error' => 'Mật khẩu mới phải có ít nhất 6 ký tự.'], 400);
     }
     $stmt = $pdo->prepare('UPDATE plld_users SET password_hash = ? WHERE id = ?');
     $stmt->execute([password_hash($newPassword, PASSWORD_DEFAULT), $targetId]);
+    if (!$stmt->rowCount()) jsonResponse(['ok' => false, 'error' => 'Không tìm thấy tài khoản.'], 404);
     jsonResponse(['ok' => true]);
 }
 
@@ -349,96 +309,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'ping') {
     ]);
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'sync') {
-    $input = getJsonBody();
-    $since = isset($input['since']) ? max(0, (int) $input['since']) : 0;
-    $incomingRecords = is_array($input['records'] ?? null) ? $input['records'] : [];
-    $serverNow = nowMs();
-    $upserted = 0;
-
-    $pdo->beginTransaction();
-    try {
-        $selectExisting = $pdo->prepare('SELECT updated_at FROM plld_records WHERE id = ? LIMIT 1');
-        $upsertStmt = $pdo->prepare(
-            'INSERT INTO plld_records (id, record_date, record_time, company_name, worker_name, payload, updated_at, deleted_at, device_id, server_updated_ms)
-             VALUES (:id, :record_date, :record_time, :company_name, :worker_name, :payload, :updated_at, :deleted_at, :device_id, :server_updated_ms)
-             ON DUPLICATE KEY UPDATE
-               record_date = VALUES(record_date),
-               record_time = VALUES(record_time),
-               company_name = VALUES(company_name),
-               worker_name = VALUES(worker_name),
-               payload = VALUES(payload),
-               updated_at = VALUES(updated_at),
-               deleted_at = VALUES(deleted_at),
-               device_id = VALUES(device_id),
-               server_updated_ms = VALUES(server_updated_ms)'
-        );
-
-        foreach ($incomingRecords as $record) {
-            if (!is_array($record) || empty($record['id']) || empty($record['date'])) {
-                continue;
-            }
-            $id = (string) $record['id'];
-            $incomingUpdatedAt = (string) ($record['updatedAt'] ?? $record['createdAt'] ?? '');
-            if ($incomingUpdatedAt === '') {
-                $incomingUpdatedAt = gmdate('Y-m-d\TH:i:s.000\Z');
-            }
-
-            $selectExisting->execute([$id]);
-            $existing = $selectExisting->fetch();
-            if ($existing && strcmp((string) $existing['updated_at'], $incomingUpdatedAt) >= 0) {
-                continue;
-            }
-
-            $worker = is_array($record['worker'] ?? null) ? $record['worker'] : [];
-            $upsertStmt->execute([
-                ':id' => $id,
-                ':record_date' => substr((string) $record['date'], 0, 10),
-                ':record_time' => substr((string) ($record['time'] ?? ''), 0, 10),
-                ':company_name' => mb_substr((string) ($worker['companyName'] ?? ''), 0, 255),
-                ':worker_name' => mb_substr((string) ($worker['name'] ?? ''), 0, 255),
-                ':payload' => json_encode($record, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                ':updated_at' => $incomingUpdatedAt,
-                ':deleted_at' => !empty($record['deletedAt']) ? (string) $record['deletedAt'] : null,
-                ':device_id' => mb_substr((string) ($record['deviceId'] ?? ''), 0, 128),
-                ':server_updated_ms' => $serverNow,
-            ]);
-            $upserted++;
-        }
-
-        if ($since > 0) {
-            $fetchStmt = $pdo->prepare('SELECT payload FROM plld_records WHERE server_updated_ms > ? ORDER BY server_updated_ms ASC');
-            $fetchStmt->execute([$since]);
-        } else {
-            $fetchStmt = $pdo->query('SELECT payload FROM plld_records ORDER BY server_updated_ms ASC');
-        }
-
-        $serverRecords = [];
-        while ($row = $fetchStmt->fetch()) {
-            $decoded = json_decode($row['payload'], true);
-            if (is_array($decoded)) {
-                $serverRecords[] = $decoded;
-            }
-        }
-
-        $pdo->commit();
-
-        jsonResponse([
-            'ok' => true,
-            'serverTime' => $serverNow,
-            'records' => $serverRecords,
-            'stats' => [
-                'received' => count($incomingRecords),
-                'upserted' => $upserted,
-                'sent' => count($serverRecords),
-            ],
-        ]);
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        jsonResponse(['ok' => false, 'error' => 'Lỗi đồng bộ dữ liệu trên server.'], 500);
-    }
-}
-
+require __DIR__ . '/workspace.php';
 jsonResponse(['ok' => false, 'error' => 'Endpoint không hợp lệ.'], 404);

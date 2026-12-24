@@ -4,7 +4,7 @@ import { Brain, Volume2, Eye, Pencil } from 'lucide-react'
 import styles from './History.module.css'
 import { printReport } from '../../utils/report'
 
-export default function RecordDetail({ record, onBack, onDelete, onUpdate }) {
+export default function RecordDetail({ settings, record, onBack, onDelete, onUpdate }) {
   const r = record
   const [editing, setEditing] = useState(false)
   const [workerForm, setWorkerForm] = useState(() => ({ ...r.worker }))
@@ -16,16 +16,17 @@ export default function RecordDetail({ record, onBack, onDelete, onUpdate }) {
     setEditing(true)
   }
 
-  const handleSaveWorker = (e) => {
+  const [saving, setSaving] = useState(false)
+  const handleSaveWorker = async (e) => {
     e.preventDefault()
     if (!String(workerForm.name || '').trim()) {
       setEditError('Vui lòng nhập họ tên người lao động')
       return
     }
     try {
-      onUpdate?.({
+      setSaving(true)
+      await onUpdate({
         ...r,
-        updatedAt: new Date().toISOString(),
         worker: {
           ...r.worker,
           ...workerForm,
@@ -40,7 +41,7 @@ export default function RecordDetail({ record, onBack, onDelete, onUpdate }) {
       setEditError('')
     } catch (err) {
       setEditError(err.message || 'Không thể lưu thông tin')
-    }
+    } finally { setSaving(false) }
   }
 
   const soundChartData = r.tests.sound ? r.tests.sound.rounds.map((v, i) => ({ label: `L${i + 1}`, value: v })) : []
@@ -102,7 +103,7 @@ export default function RecordDetail({ record, onBack, onDelete, onUpdate }) {
               </div>
               {editError && <div className={styles.editError} role="alert">{editError}</div>}
               <div className={styles.editActions}>
-                <Button type="submit" variant="primary" size="sm">Lưu thay đổi</Button>
+                <Button type="submit" disabled={saving} variant="primary" size="sm">Lưu thay đổi</Button>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>Hủy</Button>
               </div>
             </form>
@@ -174,8 +175,10 @@ export default function RecordDetail({ record, onBack, onDelete, onUpdate }) {
       </Card>
 
       <div className={styles.detailActions}>
-        <Button onClick={() => printReport(r)}>In phiếu kiểm tra</Button>
-        <Button variant="danger" onClick={() => { if (confirm('Xác nhận xóa?')) { onDelete(r.id); onBack() } }}>🗑️ Xóa kết quả</Button>
+        <Button onClick={() => printReport(r, settings)}>In phiếu kiểm tra</Button>
+        {onDelete && <Button variant="danger" onClick={async () => {
+          if (confirm('Chuyển kết quả của ' + r.worker.name + ' vào thùng rác?') && await onDelete(r)) onBack()
+        }}>Chuyển vào thùng rác</Button>}
       </div>
     </div>
   )

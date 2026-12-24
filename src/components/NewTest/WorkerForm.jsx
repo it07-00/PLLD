@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react'
 import { Input, Select, Button, Card } from '../UI/UI'
-import { storage } from '../../store/storage'
 import { findWorkerRecord, autofillWorker, nextWorkerCode } from '../../utils/workerLookup.mjs'
 import { companyOptions } from '../../utils/company.mjs'
 import { normalizeText } from '../../utils/records.mjs'
@@ -13,8 +12,7 @@ const TEST_OPTIONS = [
   { key: 'memory', name: 'Trí nhớ', desc: 'Ghi nhớ và chọn lại 6 hình tam giác', icon: Brain },
 ]
 
-export default function WorkerForm({ onSubmit, records = [] }) {
-  const settings = storage.getSettings()
+export default function WorkerForm({ onSubmit, settings, busy, records = [] }) {
   const autofilled = useRef(null)
   const edited = useRef(new Set())
   const companies = companyOptions(records)
@@ -59,13 +57,13 @@ export default function WorkerForm({ onSubmit, records = [] }) {
       setAutofillMsg('Vui lòng nhập tên công ty để dùng tự điền.')
       return
     }
-    const lastRecord = findWorkerRecord(storage.getAll(), form, companyName)
+    const lastRecord = findWorkerRecord(records, form, companyName)
     if (!lastRecord) return
     const identity = JSON.stringify([normalizeText(companyName), normalizeText(lastRecord.worker.name), normalizeText(lastRecord.worker.code)])
     if (autofilled.current === identity) return
     autofilled.current = identity
     setForm(f => autofillWorker(f, lastRecord.worker, edited.current))
-    setAutofillMsg(`✅ Đã tự điền hồ sơ công ty ${companyName}`)
+    setAutofillMsg(`Đã tự điền hồ sơ công ty ${companyName}`)
   }
 
   const handleSubmit = (e) => {
@@ -74,17 +72,19 @@ export default function WorkerForm({ onSubmit, records = [] }) {
     if (!form.name.trim()) errs.name = 'Vui lòng nhập họ tên'
     if (!form.companyName.trim()) errs.companyName = 'Vui lòng nhập tên công ty'
     const hasAnyTest = Object.values(selectedTests).some(v => v)
-    if (!hasAnyTest) errs.tests = 'Vui lòng chọn ít nhất 1 bài test'
+    if (!hasAnyTest) errs.tests = 'Vui lòng chọn ít nhất 1 bài kiểm tra'
     if (Object.keys(errs).length > 0) { setErrors(errs); return }
 
     const companyName = form.companyName.trim()
     let finalCode = form.code.trim()
+    let autoCode = false
     if (!finalCode) {
       const existing = findWorkerRecord(records, form, companyName)
-      finalCode = existing?.worker?.code?.trim() || nextWorkerCode(records, companyName)
+      finalCode = existing?.worker?.code?.trim() || ''
+      autoCode = !finalCode
     }
 
-    onSubmit({ ...form, companyName, code: finalCode, selectedTests })
+    onSubmit({ ...form, companyName, code: finalCode, selectedTests }, autoCode)
   }
 
   const suggestedCode = nextWorkerCode(records, form.companyName)
@@ -92,12 +92,12 @@ export default function WorkerForm({ onSubmit, records = [] }) {
   return (
     <Card className={styles.formCard}>
       <h2 className={styles.formTitle}>Thông tin người lao động</h2>
-      <p className={styles.formDesc}>Nhập đầy đủ thông tin trước khi bắt đầu kiểm tra</p>
+      <p className={styles.formDesc}>Nhập công ty và họ tên. Để trống STT để máy chủ cấp số tự động.</p>
       <form onSubmit={handleSubmit} className={styles.form}>
         <div className={styles.identityGrid}>
           <Input
             label="Tên công ty *"
-            id="worker-company"
+            id="worker-company" maxLength={255}
             value={form.companyName}
             onChange={e => update('companyName', e.target.value)}
             onBlur={handleAutoFill}
@@ -108,7 +108,7 @@ export default function WorkerForm({ onSubmit, records = [] }) {
           />
           <Input
             label="Họ và tên *"
-            id="worker-name"
+            id="worker-name" maxLength={255}
             value={form.name}
             onChange={e => update('name', e.target.value)}
             onBlur={handleAutoFill}
@@ -118,21 +118,21 @@ export default function WorkerForm({ onSubmit, records = [] }) {
           />
           <Input
             label="Số thứ tự"
-            id="worker-code"
+            id="worker-code" maxLength={255}
             value={form.code}
             onChange={e => update('code', e.target.value)}
             onBlur={handleAutoFill}
-            placeholder={suggestedCode ? `Tự động: ${suggestedCode}` : 'VD: 01'}
+            placeholder={suggestedCode ? `Dự kiến: ${suggestedCode}` : 'VD: 01'}
             className={styles.identityField}
           />
         </div>
         <datalist id="worker-companies">{companies.map(company => <option key={company.key} value={company.name} />)}</datalist>
 
-        {autofillMsg && <div className={`${styles.autofillMsg} ${autofillMsg.startsWith('✅') ? styles.msgSuccess : ''}`} role="status">{autofillMsg}</div>}
+        {autofillMsg && <div className={`${styles.autofillMsg} ${autofillMsg.startsWith('Đã') ? styles.msgSuccess : ''}`} role="status">{autofillMsg}</div>}
 
         <div className={styles.formGrid}>
-          <Input label="Chức danh" id="worker-position" value={form.position} onChange={e => update('position', e.target.value)} placeholder="Công nhân, Kỹ thuật viên..." className={styles.fieldWide} />
-          <Input label="Đơn vị / Phân xưởng" id="worker-unit" value={form.unit} onChange={e => update('unit', e.target.value)} placeholder="Phân xưởng A" className={styles.fieldWide} />
+          <Input label="Chức danh" id="worker-position" maxLength={255} value={form.position} onChange={e => update('position', e.target.value)} placeholder="Công nhân, Kỹ thuật viên..." className={styles.fieldWide} />
+          <Input label="Đơn vị / Phân xưởng" id="worker-unit" maxLength={255} value={form.unit} onChange={e => update('unit', e.target.value)} placeholder="Phân xưởng A" className={styles.fieldWide} />
           <div className={styles.compactRow}>
             <Select label="Thời điểm" id="worker-timeline" value={form.timeline} onChange={e => update('timeline', e.target.value)}>
               <option value="Đầu ca">Đầu ca</option>
@@ -156,7 +156,7 @@ export default function WorkerForm({ onSubmit, records = [] }) {
         </div>
 
         <div className={styles.testSelectSection}>
-          <div className={styles.testSelectLabel}>Chọn bài test *</div>
+          <div className={styles.testSelectLabel}>Chọn bài kiểm tra *</div>
           <div className={styles.testSelectGrid}>
             {TEST_OPTIONS.map(opt => {
               const Icon = opt.icon
@@ -185,7 +185,7 @@ export default function WorkerForm({ onSubmit, records = [] }) {
         </div>
 
         <div className={styles.formActions}>
-          <Button type="submit" variant="primary" size="lg">Bắt đầu kiểm tra →</Button>
+          <Button type="submit" variant="primary" size="lg" disabled={busy}>{busy ? "Đang tạo phiên…" : "Bắt đầu kiểm tra →"}</Button>
         </div>
       </form>
     </Card>

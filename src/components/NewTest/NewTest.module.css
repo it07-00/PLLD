@@ -313,3 +313,6 @@
     text-overflow: ellipsis;
   }
 }
+
+@media(max-width: 768px) { .resultCards, .chartRow { grid-template-columns: minmax(0, 1fr) !important; } }
+.testSelectDesc { color: #58697a; }

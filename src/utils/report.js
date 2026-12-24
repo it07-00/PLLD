@@ -1,12 +1,10 @@
-import { storage } from '../store/storage'
 import { normalizeRecord } from './records.mjs'
 
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]))
 const escapeValues = value => typeof value === 'string' ? escapeHTML(value) : Array.isArray(value) ? value.map(escapeValues) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, escapeValues(item)])) : value
 
-export function generateReportHTML(record) {
+export function generateReportHTML(record, settings = {}) {
   record = escapeValues(normalizeRecord(record))
-  const settings = storage.getSettings()
   const reportNum = `KTSK-${String(record.id).slice(-5).padStart(5, '0')}`
   const genderLabel = record.worker.gender === 'male' ? 'Nam' : 'Nữ'
 
@@ -14,7 +12,7 @@ export function generateReportHTML(record) {
     <div class="print-report">
       <div class="report-header">
         <div class="report-logo">
-          ${settings.logo ? `<img src="${settings.logo}" alt="Logo" style="max-height:60px"/>` : '<div class="logo-placeholder">LOGO</div>'}
+          ${settings.logo ? `<img src="${escapeHTML(settings.logo)}" alt="Logo" style="max-height:60px"/>` : ''}
           <div class="company-name">${record.worker.companyName || 'Chưa có công ty'}</div>
         </div>
         <div class="report-title-block">
@@ -41,28 +39,28 @@ export function generateReportHTML(record) {
         </tr>
       </table>
 
-      <h2 class="section-title">KẾT QUẢ TỪNG BÀI TEST</h2>
+      <h2 class="section-title">KẾT QUẢ TỪNG BÀI KIỂM TRA</h2>
       <table class="result-table">
         <thead>
           <tr>
-            <th>Bài test</th>
+            <th>Bài kiểm tra</th>
             <th>Kết quả</th>
             <th>Xếp loại</th>
           </tr>
         </thead>
         <tbody>
           ${record.tests.memory ? `<tr>
-            <td>1. Trí nhớ thị giác</td>
+            <td>Trí nhớ thị giác</td>
             <td>${record.tests.memory.score}/6 (${record.tests.memory.pct}%)</td>
             <td style="color:${record.tests.memory.rank.color};font-weight:600">${record.tests.memory.rank.label}</td>
           </tr>` : ''}
           ${record.tests.sound ? `<tr>
-            <td>2. Phản xạ âm thanh</td>
+            <td>Phản xạ âm thanh</td>
             <td>${Math.round(record.tests.sound.avg)} ms (TB)</td>
             <td style="color:${record.tests.sound.rank.color};font-weight:600">${record.tests.sound.rank.label}</td>
           </tr>` : ''}
           ${record.tests.visual ? `<tr>
-            <td>3. Phản xạ thị giác</td>
+            <td>Phản xạ thị giác</td>
             <td>${Math.round(record.tests.visual.avg)} ms (TB)</td>
             <td style="color:${record.tests.visual.rank.color};font-weight:600">${record.tests.visual.rank.label}</td>
           </tr>` : ''}
@@ -79,7 +77,7 @@ export function generateReportHTML(record) {
         <p>${record.overall.recommendation}</p>
       </div>
 
-      <h2 class="section-title">CHI TIẾT PHẢN XẠ</h2>
+      ${record.tests.sound || record.tests.visual ? '<h2 class="section-title">CHI TIẾT PHẢN XẠ</h2>' : ''}
       <div class="detail-grid">
         ${record.tests.sound ? `<div>
           <h3>Phản xạ âm thanh (ms)</h3>
@@ -100,7 +98,7 @@ export function generateReportHTML(record) {
       <h2 class="section-title">TIÊU CHÍ ĐÁNH GIÁ (THAM CHIẾU)</h2>
       <table class="criteria-table">
         <thead>
-          <tr><th>Bài test</th><th>Xuất sắc</th><th>Tốt/Khá</th><th>Trung bình</th><th>Kém/Chậm</th></tr>
+          <tr><th>Bài kiểm tra</th><th>Xuất sắc</th><th>Tốt/Khá</th><th>Trung bình</th><th>Kém/Chậm</th></tr>
         </thead>
         <tbody>
           <tr><td>Trí nhớ thị giác</td><td>6/6</td><td>4-5/6</td><td>2-3/6</td><td>0-1/6</td></tr>
@@ -126,8 +124,8 @@ export function generateReportHTML(record) {
   `
 }
 
-export function printReport(record) {
-  const html = generateReportHTML(record)
+export function printReport(record, settings) {
+  const html = generateReportHTML(record, settings)
   const printWindow = window.open('', '_blank')
   if (!printWindow) { alert('Trình duyệt đã chặn cửa sổ in. Hãy cho phép popup và thử lại.'); return false }
   printWindow.opener = null
@@ -139,7 +137,8 @@ export function printReport(record) {
       <title>Phiếu kiểm tra - ${escapeHTML(record.worker.name)}</title>
       <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Times New Roman', serif; font-size: 11pt; color: #000; padding: 20mm 15mm; }
+        body { font-family: 'Times New Roman', serif; font-size: 11pt; color: #000; }
+        .signature-block, .detail-grid, table { break-inside: avoid; }
         .report-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px; }
         .report-logo { text-align: center; }
         .logo-placeholder { width: 60px; height: 60px; border: 1px solid #999; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #999; margin: 0 auto; }

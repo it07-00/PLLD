@@ -1,0 +1,2 @@
+# Preserve the generated single-file bundle byte-for-byte, including embedded libraries.
+dist/index.html binary

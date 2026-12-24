@@ -1,15 +1,15 @@
 import React, { useState } from 'react'
 import { Button, Input } from '../UI/UI'
 import { LOGO_BASE64 } from '../../store/logo'
-import { getDefaultApiUrl, getSyncConfig, loginWithServer } from '../../store/sync'
+import { lastUrl, loginWithServer } from '../../store/api.mjs'
 import { Eye, EyeOff, LogIn } from 'lucide-react'
 import styles from './Login.module.css'
 
-export default function Login({ onSuccess }) {
-  const [username, setUsername] = useState('')
+export default function Login({ onSuccess, previous, onCancel }) {
+  const [username, setUsername] = useState(previous?.user.username || '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [apiUrl, setApiUrl] = useState(() => getSyncConfig().apiUrl || getDefaultApiUrl())
+  const [apiUrl, setApiUrl] = useState(() => previous?.apiUrl || lastUrl())
   const [showServer, setShowServer] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -24,7 +24,7 @@ export default function Login({ onSuccess }) {
     setError('')
     try {
       const session = await loginWithServer({ username, password, apiUrl })
-      onSuccess(session)
+      await onSuccess(session)
     } catch (err) {
       setError(err.message || 'Đăng nhập thất bại. Vui lòng thử lại.')
     } finally {
@@ -38,7 +38,7 @@ export default function Login({ onSuccess }) {
         <div className={styles.brand}>
           <img src={`data:image/png;base64,${LOGO_BASE64}`} alt="Bảo Châu" className={styles.logo} />
           <h1 className={styles.title}>Môi Trường Bảo Châu</h1>
-          <p className={styles.subtitle}>Hệ thống Phân loại Lao động · Đăng nhập để đồng bộ dữ liệu</p>
+          <p className={styles.subtitle}>{previous ? 'Phiên đã hết hạn. Đăng nhập lại để tiếp tục.' : 'Hệ thống phân loại lao động'}</p>
         </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
@@ -49,7 +49,8 @@ export default function Login({ onSuccess }) {
             value={username}
             onChange={e => setUsername(e.target.value)}
             placeholder="admin"
-            autoFocus
+            readOnly={!!previous}
+            autoFocus={!previous}
           />
 
           <div className={styles.passwordWrap}>
@@ -74,6 +75,7 @@ export default function Login({ onSuccess }) {
 
           <button
             type="button"
+            hidden={!!previous}
             className={styles.advancedToggle}
             onClick={() => setShowServer(v => !v)}
           >
@@ -96,10 +98,11 @@ export default function Login({ onSuccess }) {
             <LogIn size={17} />
             {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
           </Button>
+          {previous && <Button type="button" variant="ghost" onClick={onCancel}>Đăng xuất</Button>}
         </form>
 
         <p className={styles.hint}>
-          Sau khi đăng nhập 1 lần, bạn vẫn có thể làm bài test khi mất mạng; dữ liệu sẽ tự động đồng bộ khi có Internet.
+          Hồ sơ và tiến độ kiểm tra được lưu trên máy chủ. Vui lòng duy trì kết nối mạng.
         </p>
       </div>
     </div>

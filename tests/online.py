@@ -1,0 +1,240 @@
+"""Isolated MySQL + PHP integration tests. Run from the project root after npm run build."""
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess as sp
+import tempfile
+import time
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+
+MYSQL = Path(os.environ.get('MYSQL_BIN', r'C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin'))
+PASSWORD = secrets.token_hex(16)
+HIDDEN = getattr(sp, 'CREATE_NO_WINDOW', 0)
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def wait(proc, number):
+    for _ in range(150):
+        assert proc.poll() is None, 'Server stopped'
+        try:
+            with socket.create_connection(('127.0.0.1', number), timeout=.2):
+                return
+        except OSError:
+            time.sleep(.1)
+    raise TimeoutError(number)
+
+
+def api(action, body=None, token='', expected=200):
+    request = Request(URL + '?action=' + action, json.dumps(body).encode() if body is not None else None,
+                      headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token})
+    try:
+        response = urlopen(request, timeout=10)
+    except HTTPError as err:
+        response = err
+    raw = response.read()
+    assert response.status == expected, (action, response.status, raw[:240])
+    return json.loads(raw)
+
+
+def exercise():
+    api('sync', {}, expected=410)
+    api('workspace', expected=401)
+    admin = api('login', dict(username='admin', password=PASSWORD))['token']
+    api('create_user', dict(username='staff', password=PASSWORD), admin)
+    staff = api('login', dict(username='staff', password=PASSWORD))['token']
+    assert api('workspace', token=staff)['records'] == []
+    api('archive', {}, staff, 403)
+    api('import', {}, staff, 403)
+    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+    worker = dict(name='Đặng Minh An', companyName='Công ty An Phú', unit='Xưởng số 1', code='01', timeline='Đầu ca')
+    record = dict(id='qa-0', date=str(today), time='08:35', worker=worker, tests={'memory': {'score': 4}})
+    api('import', {'records': [record, {'id': 'bad'}]}, admin, 422)
+    assert api('workspace', token=admin)['records'] == []
+    rows = [dict(record, id=f'qa-{i}', date=str(today-dt.timedelta(days=i % 7 if i < 12 else i % 4)),
+                 worker=dict(worker, name=['Đặng Minh An','Trần Ngọc Mai','Nguyễn Thanh Bình','Lê An Nhiên'][i%4],
+                             code=f'{i%4+1:02}', timeline='Cuối ca' if i % 2 else 'Đầu ca'),
+                 tests=dict(memory=dict(score=i%7), visual=dict(rounds=[205+i*18]*10), sound=dict(rounds=[182+i*20]*10)))
+            for i in range(26)]
+    result = api('import', {'records': rows + [record]}, admin)
+    assert (result['added'], result['skipped']) == (26, 1)
+    item = api('workspace', token=admin)['records'][0]
+    updated = api('edit', dict(items=[item], worker=worker), staff)['records'][0]
+    api('edit', dict(items=[item], worker=worker), admin, 409)
+    archived = api('archive', dict(items=[updated]), admin)['records'][0]
+    assert len(api('workspace', token=staff)['records']) == 25
+    api('restore', dict(items=[archived]), admin)
+    draft = dict(id='qa-session', worker=dict(worker, selectedTests={'memory': True}), results={}, progress={})
+    payload = dict(revision='', next=secrets.token_hex(16), draft=draft)
+    api('draft', payload, staff)
+    api('draft', payload, staff)
+    api('draft', dict(payload, next=secrets.token_hex(16)), staff, 409)
+    assert api('workspace', token=staff)['draft']['value'] == draft
+    assert api('workspace', token=admin)['draft']['value'] is None
+    auto = dict(payload, next=secrets.token_hex(16), autoCode=True)
+    assert api('draft', auto, admin)['workerCode'] == '05'
+    assert api('draft', auto, admin)['workerCode'] == '05'
+    api('draft', dict(revision=auto['next'], next=secrets.token_hex(16), draft=None), admin)
+    finish = dict(revision=payload['next'], next=secrets.token_hex(16), record=dict(record, id=draft['id']))
+    api('finish', finish, staff)
+    api('finish', finish, staff)
+    assert api('workspace', token=staff)['draft']['value'] is None
+    assert len(api('workspace', token=admin)['records']) == 27
+    new = api('change_password', dict(currentPassword=PASSWORD, newPassword=secrets.token_hex(16)), staff)['token']
+    api('workspace', token=staff, expected=401)
+    api('workspace', token=new)
+    reaction = dict(draft, id='reaction-qa', worker=dict(worker, name='Võ Thu Hà', companyName='Công ty khác', selectedTests={'visual': True, 'sound': True}))
+    current = api('workspace', token=new)['draft']['revision']
+    draft_reply = api('draft', dict(draft=reaction, revision=current, next=secrets.token_hex(16), autoCode=True), new)
+    assert draft_reply['workerCode'] == '01'
+    attempt = dict(record, id=reaction['id'], tests={'sound': {'rounds': [201]}, 'visual': {'rounds': [221]*10}})
+    submission = dict(record=attempt, revision=draft_reply['revision'], next=secrets.token_hex(16))
+    api('finish', submission, new, 422)
+    assert api('workspace', token=new)['draft']['value']['id'] == 'reaction-qa'
+    attempt['tests']['sound']['rounds'] = [201]*10
+    api('finish', submission, new)
+
+    print('API OK', flush=True)
+
+
+def browser_test():
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='chrome', headless=True)
+        page = browser.new_page(viewport={'width': 1440, 'height': 960})
+        page.set_default_timeout(7000)
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.on('dialog', lambda d: d.accept())
+        page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(ORIGIN) else r.abort())
+        page.add_init_script("""const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
+        Storage.prototype.getItem = function(k){if(k.startsWith('envmonitor')) throw Error(k);return get.call(this,k)};
+        Storage.prototype.setItem = function(k,v){if(k.startsWith('envmonitor')) throw Error(k);return set.call(this,k,v)}""")
+        def click(name):
+            page.get_by_role('button', name=name, exact=True).first.click()
+
+        def screen(name):
+            page.wait_for_timeout(380)
+            if os.getenv('QA_IMAGES'):
+                page.screenshot(path=os.path.join(os.environ['QA_IMAGES'], name + '.png'))
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
+            assert not errors, errors
+        try:
+            page.goto(ORIGIN)
+            click('Tùy chọn máy chủ API')
+            page.fill('#login-api-url', URL)
+            page.fill('#login-username', 'admin')
+            page.fill('#login-password', PASSWORD)
+            click('Đăng nhập')
+            page.get_by_text('Phân bố xếp loại').wait_for()
+            screen('overview')
+            click('Lịch sử')
+            page.fill('#filter-query', 'dang an')
+            assert page.locator('tbody tr').count() == 8
+            page.locator('tbody button').first.click()
+            click('Sửa thông tin')
+            page.fill('#edit-worker-position', 'Kỹ thuật')
+            click('Lưu thay đổi')
+            page.get_by_text('Kỹ thuật', exact=True).wait_for()
+            click('Chuyển vào thùng rác')
+            page.locator('#filter-query').wait_for()
+            click('Cài đặt')
+            click('Dữ liệu & Sao lưu')
+            click('Khôi phục')
+            page.get_by_text('Đã khôi phục 1 hồ sơ.').wait_for()
+            click('Thông tin mặc định')
+            page.fill('#default-unit', 'Phòng thử nghiệm')
+            click('Lưu cài đặt')
+            page.get_by_text('Đã lưu!').wait_for()
+            click('Thống kê')
+            page.select_option('#filter-shift', 'Đầu ca')
+            screen('stats')
+            click('Kiểm tra mới')
+            assert page.input_value('#worker-unit') == 'Phòng thử nghiệm'
+            page.fill('#worker-company', 'Công ty QA')
+            page.fill('#worker-name', 'Hồ sơ kiểm thử')
+            page.get_by_role('checkbox').nth(0).click()
+            page.get_by_role('checkbox').nth(1).click()
+            click('Bắt đầu kiểm tra →')
+            click('Bắt đầu ngay →')
+            shapes = page.locator('[role=button][aria-pressed][aria-label^="Hình"]')
+            shapes.first.wait_for(timeout=16000)
+            for i in range(2):
+                shapes.nth(i).click()
+            page.wait_for_timeout(450)
+            page.reload()
+            click('Tiếp tục')
+            click('Tiếp tục chọn hình')
+            assert page.locator('[aria-pressed=true]').count() == 2
+            for i in range(2, 6):
+                shapes.nth(i).click()
+            click('Nộp kết quả')
+            page.route('**/*action=finish', lambda route: route.abort(), times=1)
+            click('Hoàn thành — Xem kết quả →')
+            click('Thử lưu lại')
+            page.get_by_text('Đã lưu kết quả trên máy chủ.').wait_for()
+            page.reload()
+            page.get_by_text('Hồ sơ kiểm thử', exact=True).wait_for()
+            assert page.evaluate('Object.keys(localStorage).sort()') == ['plld_online_auth', 'plld_online_url']
+            for tab in ['Tổng quan','Lịch sử','Cài đặt','Kiểm tra mới','Thống kê']:
+                page.set_viewport_size({'width':390, 'height':844})
+                if not page.locator('nav').first.get_by_role('button', name=tab, exact=True).first.is_visible():
+                    click('Đóng mở trình đơn')
+                page.locator('nav').first.get_by_role('button', name=tab, exact=True).click()
+                screen('mobile-' + tab)
+            print('Chrome OK')
+        except Exception:
+            print(errors, page.locator('body').inner_text()[:900])
+            raise
+        finally:
+            browser.close()
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder)
+        web = base / 'web'
+        shutil.copytree('dist', web)
+        (web / 'api').mkdir()
+        for filename in ['index.php', 'workspace.php']:
+            shutil.copy(Path('server-php') / filename, web / 'api')
+        dbport, http = port(), port()
+        ORIGIN = f'http://127.0.0.1:{http}'
+        URL = ORIGIN + '/api/index.php'
+        (web / 'api/config.php').write_text(f"""<?php return ['db_host'=>'127.0.0.1','db_port'=>{dbport},
+            'db_name'=>'plldqa','db_user'=>'root','db_pass'=>'','initial_admin_password'=>'{PASSWORD}'];""")
+        command = [MYSQL / 'mysqld.exe', '--no-defaults', f'--datadir={base / "db"}']
+        sp.run(command + ['--initialize-insecure'], check=True, creationflags=HIDDEN)
+        mysql = sp.Popen(command + ['--bind-address=127.0.0.1', f'--port={dbport}', '--mysqlx=OFF', '--secure-file-priv=NULL', '--console'], cwd=base, stdout=sp.PIPE, stderr=sp.STDOUT, creationflags=HIDDEN)
+        client = ['--no-defaults', '-h127.0.0.1', f'-P{dbport}', '-uroot']
+        try:
+            try:
+                wait(mysql, dbport)
+            except Exception:
+                print(mysql.poll(), mysql.stdout.read() if mysql.poll() is not None else '')
+                for logfile in base.rglob('*.err'):
+                    print(logfile.read_text(errors='replace')[-1900:])
+                raise
+            sp.run([MYSQL / 'mysql', *client], input=b'CREATE DATABASE plldqa; USE plldqa;\n' + Path('server-php/schema.sql').read_bytes(), check=True)
+            php = sp.Popen(['php','-S',f'127.0.0.1:{http}', '-t', web], stderr=sp.DEVNULL, creationflags=HIDDEN)
+            try:
+                wait(php, http)
+                exercise()
+                if os.getenv('QA_BROWSER'):
+                    browser_test()
+            finally:
+                php.terminate()
+                php.wait()
+        finally:
+            if mysql.poll() is None:
+                sp.run([MYSQL / 'mysqladmin', *client, 'shutdown'], timeout=20)
+                mysql.wait(timeout=20)
