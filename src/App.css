@@ -113,11 +113,9 @@ button:disabled { cursor: not-allowed; }
 .server-status { min-height: 40px; padding: 0 10px; border-radius: 8px; font-weight: 500; color: #45615f; font-size: 12px; }
 .server-status:hover { background: #eef6f5; }
 .server-status svg:first-child { color: #07735d; }
-.section-head, .summary-head, .trash-list > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.section-head, .summary-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .section-head { margin-bottom: 16px; }
 .section-head h2, .section-head h3 { font-size: 16px; font-weight: 650; color: #1a3136; }
-.trash-list { max-height: 360px; overflow: auto; }
-.trash-list > div { padding: 10px 0; border-bottom: 1px solid var(--ceramic); font-size: 13px; }
 .app-notice { overflow-wrap: anywhere; }
 @media(max-width:720px) {
   .server-status { padding: 0 6px; }

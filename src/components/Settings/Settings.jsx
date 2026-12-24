@@ -1,11 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Card, Button, Input, Select } from '../UI/UI'
-import { normalizeCompanyName } from '../../utils/company.mjs'
-import { deleteCompanyAfterConfirmation } from '../../utils/actions.mjs'
+import DataPanel from './DataPanel'
 import {
-  Download,
-  Upload,
-  TriangleAlert,
   CheckCircle2,
   ShieldCheck,
   LogOut,
@@ -49,12 +45,7 @@ const TABS = [
 ]
 
 export default function Settings({
-  api, onToken, initialSettings, onSaveSettings, archived, onRestore,
-  onExport,
-  onImport,
-  onDeleteCompany,
-  onAssignCompany,
-  records,
+  api, onToken, initialSettings, onSaveSettings, tools,
   authUser,
   onLogout,
 }) {
@@ -75,42 +66,9 @@ export default function Settings({
   const [newUser, setNewUser] = useState({ username: '', fullName: '', password: '', role: 'staff' })
   const [userMsg, setUserMsg] = useState('')
 
-  // Data & Backup
-  const [importMsg, setImportMsg] = useState('')
-  const [importErr, setImportErr] = useState('')
-  const [restoreSettings, setRestoreSettings] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [restoreMsg, setRestoreMsg] = useState('')
-  const admin = authUser.role === 'admin'
+  const [dataBusy, setDataBusy] = useState(false)
   useEffect(() => setSettings(initialSettings), [initialSettings])
-
-  async function restore(items) {
-    if (!confirm('Khôi phục ' + items.length + ' hồ sơ vào lịch sử chung?')) return
-    try {
-      setSaving(true)
-      const count = await onRestore(items)
-      setRestoreMsg('Đã khôi phục ' + count + ' hồ sơ.')
-    } catch (error) { setRestoreMsg(error.message) }
-    finally { setSaving(false) }
-  }
-  const [legacyIds, setLegacyIds] = useState([])
-  const [legacyCompany, setLegacyCompany] = useState('')
-  const [legacyMsg, setLegacyMsg] = useState('')
-  const [deleteCompany, setDeleteCompany] = useState('')
-  const [deleteMsg, setDeleteMsg] = useState('')
-
-  const legacyRecords = records.filter(record => !normalizeCompanyName(record.worker.companyName))
-  const companies = useMemo(() => {
-    const groups = new Map()
-    for (const record of records) {
-      const key = normalizeCompanyName(record.worker?.companyName)
-      if (!key) continue
-      if (!groups.has(key)) groups.set(key, { key, name: record.worker.companyName.trim(), count: 0 })
-      groups.get(key).count++
-    }
-    return Array.from(groups.values()).sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-  }, [records])
-  const selectedCompany = companies.find(company => company.key === deleteCompany)
 
   const loadUsers = async () => {
     if (authUser?.role !== 'admin') return
@@ -220,47 +178,6 @@ export default function Settings({
     }
   }
 
-  const handleImport = async (e) => {
-    const file = e.target.files[0]
-    if (!file) return
-    setImportMsg('')
-    setImportErr('')
-    try {
-      setSaving(true)
-      const result = await onImport(file, { restoreSettings })
-      if (!result) return
-      setImportMsg(
-        `Đã thêm ${result.added} hồ sơ, bỏ qua ${result.skipped} hồ sơ trùng.${result.settingsRestored ? ' Đã khôi phục cài đặt và logo.' : ''}${result.draftRestored ? ' Đã khôi phục phiên kiểm tra dở.' : ''}`
-      )
-    } catch (err) {
-      setImportErr(err.message)
-    } finally { setSaving(false); e.target.value = '' }
-  }
-
-  const handleAssignCompany = async () => {
-    if (!legacyIds.length || !legacyCompany.trim()) return
-    if (!confirm(`Gán ${legacyIds.length} hồ sơ đã chọn cho công ty "${legacyCompany.trim()}"?`)) return
-    try {
-      const count = await onAssignCompany(legacyIds, legacyCompany)
-      setLegacyMsg(`Đã gán ${count} hồ sơ cho công ty ${legacyCompany.trim()}.`)
-      setLegacyIds([])
-    } catch (error) {
-      setLegacyMsg(error.message)
-    }
-  }
-
-  const handleDeleteCompany = async () => {
-    if (!selectedCompany) return
-    try {
-      const deleted = await deleteCompanyAfterConfirmation(selectedCompany, onDeleteCompany)
-      if (deleted === null) return
-      setDeleteMsg(`Đã chuyển ${deleted} hồ sơ của ${selectedCompany.name} vào thùng rác.`)
-      setDeleteCompany('')
-    } catch (error) {
-      setDeleteMsg(error.message)
-    }
-  }
-
   const avatarLetter = (authUser?.fullName || authUser?.username || 'U').trim().charAt(0).toUpperCase()
 
   return (
@@ -272,7 +189,7 @@ export default function Settings({
           const active = activeTab === tab.key
           return (
             <button
-              key={tab.key}
+              key={tab.key} disabled={dataBusy || saving}
               type="button"
               aria-pressed={active}
               className={`${styles.tabBtn} ${active ? styles.tabActive : ''}`}
@@ -493,138 +410,10 @@ export default function Settings({
         </div>
       )}
 
-      {activeTab === 'data' && (
-        <div className={styles.tabPanel}>
-          <Card>
-            <h3 className={styles.sectionTitle}>
-              <Database size={17} />
-              Sao lưu & Khôi phục dữ liệu
-            </h3>
-            <p className={styles.sectionDesc}>
-              Máy chủ có <strong>{records.length}</strong> lượt kiểm tra. {admin ? 'Tệp sao lưu chứa hồ sơ đang hoạt động và cài đặt cá nhân. Xuất riêng phiên nháp nếu cần.' : 'Bạn có thể nhập lại phiên nháp của mình. Liên hệ quản trị viên để nhập hồ sơ.'}
-            </p>
-
-            <div className={styles.backupActions}>
-              {admin && <><div className={styles.backupItem}>
-                <div className={styles.backupIcon}><Download size={18} /></div>
-                <div>
-                  <div className={styles.backupTitle}>Sao lưu hồ sơ</div>
-                  <div className={styles.backupDesc}>Sao lưu toàn bộ hồ sơ, cài đặt và logo thành file JSON</div>
-                </div>
-                <Button variant="primary" size="sm" onClick={onExport}>Xuất JSON</Button>
-              </div>
-
-              <label className={styles.checkboxLabel} style={{ marginBottom: 0 }}>
-                <input type="checkbox" checked={restoreSettings} onChange={e => setRestoreSettings(e.target.checked)} />
-                Khôi phục cả cài đặt và logo từ file sao lưu
-              </label></>}
-
-              <div className={styles.backupItem}>
-                <div className={styles.backupIcon}><Upload size={18} /></div>
-                <div>
-                  <div className={styles.backupTitle}>Nhập từ tệp JSON</div>
-                  <div className={styles.backupDesc}>{admin ? 'Chỉ thêm hồ sơ mới. Mã trùng kể cả trong thùng rác sẽ được bỏ qua.' : 'Chọn tệp JSON của phiên đang dở.'}</div>
-                </div>
-                <label className={styles.uploadBtn}>
-                  Nhập JSON
-                  <input type="file" accept=".json" disabled={saving} onChange={handleImport} style={{ display: 'none' }} />
-                </label>
-              </div>
-            </div>
-
-            {importMsg && <div className={styles.msgSuccess}>{importMsg}</div>}
-            {importErr && <div className={styles.msgError} role="alert">{importErr}</div>}
-          </Card>
-
-          {admin && legacyRecords.length > 0 && (
-            <Card>
-              <h3 className={styles.sectionTitle}>Gán công ty cho hồ sơ cũ</h3>
-              <p className={styles.sectionDesc}>
-                Chọn đúng các hồ sơ thuộc cùng công ty. Giữ Ctrl để chọn nhiều hồ sơ; thông tin và kết quả kiểm tra được giữ nguyên.
-              </p>
-              <div className={styles.formGrid}>
-                <Select
-                  label="Hồ sơ chưa có công ty"
-                  id="legacy-records"
-                  multiple
-                  size={6}
-                  className={`${styles.legacySelect} ${styles.spanFull}`}
-                  value={legacyIds}
-                  onChange={e => setLegacyIds(Array.from(e.target.selectedOptions, option => option.value))}
-                >
-                  {legacyRecords.map(record => (
-                    <option key={record.id} value={String(record.id)}>
-                      {record.worker.code || '—'} · {record.worker.name} · {record.date} {record.time} · {record.worker.timeline} · {record.worker.unit || '—'}
-                    </option>
-                  ))}
-                </Select>
-                <Input
-                  label="Công ty của hồ sơ đã chọn"
-                  id="legacy-company"
-                  value={legacyCompany}
-                  onChange={e => setLegacyCompany(e.target.value)}
-                  list="settings-companies"
-                  className={styles.spanFull}
-                />
-                <datalist id="settings-companies">
-                  {companies.map(company => <option key={company.key} value={company.name} />)}
-                </datalist>
-              </div>
-              <Button disabled={!legacyIds.length || !legacyCompany.trim()} onClick={handleAssignCompany} size="sm">
-                Gán công ty cho {legacyIds.length} hồ sơ
-              </Button>
-              {legacyMsg && <div className={styles.msgSuccess} role="status">{legacyMsg}</div>}
-            </Card>
-          )}
-
-          {admin && <Card>
-            <div className="section-head">
-              <h3>Thùng rác · {archived.length}</h3>
-              {archived.length > 1 && <Button variant="ghost" size="sm" disabled={saving} onClick={() => restore(archived)}>Khôi phục tất cả</Button>}
-            </div>
-            <div className="trash-list">
-              {archived.map(r => <div key={r.id}>
-                <span><strong>{r.worker.name}</strong> · {r.worker.companyName || '—'} · {r.date} · {r.worker.timeline}</span>
-                <Button size="sm" variant="ghost" disabled={saving} onClick={() => restore([r])}>Khôi phục</Button>
-              </div>)}
-            </div>
-            {restoreMsg && <p role="status">{restoreMsg}</p>}
-          </Card>}
-          {admin && <Card className={styles.dangerCard}>
-            <h3 className={`${styles.sectionTitle} ${styles.dangerTitle}`}>
-              <TriangleAlert size={17} />
-              Quản lý hồ sơ theo công ty
-            </h3>
-            <div className={styles.dangerBlock}>
-              <div className={styles.dangerSubTitle}>Chuyển vào thùng rác</div>
-              <p className={styles.sectionDesc}>
-                Thao tác ảnh hưởng đến lịch sử của tất cả tài khoản. Hồ sơ chưa có tên công ty không nằm trong danh sách này.
-              </p>
-              <Select
-                label="Chọn công ty"
-                id="delete-company"
-                value={deleteCompany}
-                onChange={e => { setDeleteCompany(e.target.value); setDeleteMsg('') }}
-              >
-                <option value="">Chọn công ty</option>
-                {companies.map(company => (
-                  <option key={company.key} value={company.key}>{company.name} ({company.count} hồ sơ)</option>
-                ))}
-              </Select>
-              {selectedCompany && (
-                <p className={styles.companyDeleteCount}>
-                  Sẽ chuyển vào thùng rác <strong>{selectedCompany.count}</strong> hồ sơ của <strong>{selectedCompany.name}</strong>.
-                </p>
-              )}
-              <Button variant="danger" size="sm" onClick={handleDeleteCompany} disabled={!selectedCompany}>
-                Chuyển vào thùng rác
-              </Button>
-              {deleteMsg && <p className={styles.companyDeleteCount} role="status">{deleteMsg}</p>}
-            </div>
-
-          </Card>}
-        </div>
-      )}
+      {activeTab === 'data' && <DataPanel key={String(tools.admin)} {...tools} onBusy={value => {
+        setDataBusy(value)
+        tools.setBusy(value)
+      }} />}
     </div>
   )
 }

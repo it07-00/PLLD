@@ -370,80 +370,6 @@
   color: #047857;
 }
 
-/* ── Backup & Data ── */
-.backupActions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.backupItem {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  background: #f8fafc;
-}
-
-.backupIcon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: #ecfdf5;
-  color: #059669;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.backupTitle {
-  font-size: 13px;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.backupDesc {
-  font-size: 12px;
-  color: #64748b;
-  margin-top: 2px;
-}
-
-.backupItem > button,
-.backupItem > label {
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.uploadBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 34px;
-  padding: 0 14px;
-  background: #ffffff;
-  color: #059669;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background 0.2s, border-color 0.2s;
-}
-
-.uploadBtn:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
-}
-
-.legacySelect select {
-  height: 180px;
-  width: 100%;
-}
-
 /* ── Alerts ── */
 .msgSuccess {
   margin-top: 12px;
@@ -465,19 +391,6 @@
   color: #b91c1c;
 }
 
-/* ── Danger Zone ── */
-.dangerCard {
-  border-color: #fecaca !important;
-}
-
-.dangerTitle {
-  color: #b91c1c;
-}
-
-.dangerTitle svg {
-  color: #dc2626;
-}
-
 .dangerBlock {
   display: flex;
   flex-direction: column;
@@ -487,30 +400,9 @@
   border-bottom: 1px solid #fee2e2;
 }
 
-.dangerBlock:last-child {
-  padding-bottom: 0;
-  border-bottom: none;
-}
-
 .dangerBlock > :global(div) {
   width: 100%;
   max-width: 480px;
-}
-
-.dangerBlock .sectionDesc {
-  margin-bottom: 0;
-}
-
-.dangerSubTitle {
-  font-size: 14px;
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.companyDeleteCount {
-  margin: 0;
-  font-size: 13px;
-  color: #334155;
 }
 
 @media (max-width: 900px) {
@@ -530,14 +422,6 @@
 }
 
 @media (max-width: 640px) {
-  .backupItem {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .backupItem > button,
-  .backupItem > label {
-    margin-left: 0;
-  }
   .tabBar { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
   .tabBtn { white-space: normal; padding: 8px 4px; justify-content: center; font-size: 12px; min-height: 48px; }
   .tabBtn svg { display: none; }

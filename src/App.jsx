@@ -14,8 +14,7 @@ import { useRecords } from './hooks/useRecords'
 import { Button, Card } from './components/UI/UI'
 import { downloadJSON } from './store/exports'
 import { createApi, onSessionChange, readSession, remember } from './store/api.mjs'
-import { decodeBackup, normalizeRecord, normalizeWorker } from './utils/records.mjs'
-import { normalizeCompanyName } from './utils/company.mjs'
+import { normalizeRecord, normalizeWorker } from './utils/records.mjs'
 import { newId, validateSession } from './utils/session.mjs'
 import { vietnamDateTime } from './utils/datetime.mjs'
 import styles from './components/Layout/Layout.module.css'
@@ -206,33 +205,18 @@ function Workspace({ api, auth, locked, login }) {
     downloadJSON(value, 'plld-tam-' + vietnamDateTime().date + '.json')
   }
 
-  async function importBackup(file, { restoreSettings }) {
-    if (session) throw new Error('Hoàn tất phiên đang dở trước khi nhập dữ liệu.')
-    const value = JSON.parse(await file.text())
-    if (value?.format === 'plld-draft' && value.version === 1) {
-      const draft = validateSession(value.session)
-      if (!draft || draft.record) throw new Error('Bản nháp không hợp lệ.')
-      if (!confirm('Khôi phục phiên kiểm tra của ' + draft.worker.name + ' trên máy chủ?')) return
+  async function importBackup({ draft, records, settings, restore, settingsRevision }) {
+    if (latest.current) throw new Error('Hoàn tất phiên đang dở trước khi nhập dữ liệu.')
+    if (draft) {
       await data.writer.save(draft)
       updateSession(draft)
-      return { added: 0, skipped: 0, draftRestored: true }
+      return 'Đã khôi phục phiên kiểm tra của ' + draft.worker.name + '.'
     }
-    if (!admin) throw new Error('Vui lòng liên hệ quản trị viên để nhập hồ sơ.')
-    const backup = decodeBackup(value)
-    const settings = restoreSettings ? backup.settings : null
-    if (!confirm('Nhập ' + backup.records.length + ' hồ sơ vào máy chủ? Mã đã tồn tại sẽ được bỏ qua.' + (settings ? ' Cài đặt cá nhân sẽ được thay thế.' : ''))) return
-    const result = await api('import', { records: backup.records, settings, settingsRevision: data.settingsRevision })
+    const result = await api('import', { records, settings, restore, settingsRevision })
     await load()
-    return { ...result, settings }
-  }
-
-  function exportData() {
-    run(async () => {
-      const fresh = await api('workspace')
-      const backup = { format: 'plld-backup', version: 2, exportedAt: new Date().toISOString(),
-        records: fresh.records.filter(r => !r.deletedAt), settings: fresh.settings.value }
-      downloadJSON(backup, 'plld-' + vietnamDateTime().date + '.json')
-    })
+    return 'Đã thêm ' + result.added + ' hồ sơ mới và khôi phục ' + result.restored + ' hồ sơ từ thùng rác.'
+      + (result.skipped ? ' Máy chủ bỏ qua ' + result.skipped + ' mã trùng.' : '')
+      + (result.settingsRestored ? ' Đã khôi phục cài đặt cá nhân.' : '')
   }
 
   function renderPage() {
@@ -253,10 +237,8 @@ function Workspace({ api, auth, locked, login }) {
     if (page === 'stats') return <Stats records={records} onNavigate={navigate} />
     if (page === 'settings') return <Settings records={records} authUser={user} onLogout={logout} api={api}
       onToken={token => login({ ...auth, token })} initialSettings={settings} onSaveSettings={saveSettings}
-      onExport={exportData} onImport={importBackup} archived={data.records.filter(r => r.deletedAt)}
-      onRestore={items => mutate('restore', items)}
-      onDeleteCompany={key => mutate('archive', records.filter(r => normalizeCompanyName(r.worker.companyName) === key))}
-      onAssignCompany={(ids, companyName) => mutate('assign', records.filter(r => ids.includes(String(r.id))), { companyName })} />
+      tools={{ api, admin, records, archived: data.records.filter(r => r.deletedAt), onImport: importBackup,
+        mutate, hasSession: !!session, loading, setBusy: value => { pending.current = value; setBusy(value) } }} />
     return <Dashboard records={records} onNavigate={navigate} />
   }
 

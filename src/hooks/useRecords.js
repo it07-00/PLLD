@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { normalizeSettings, sortRecords, validateRecords } from '../utils/records.mjs'
 import { validateSession } from '../utils/session.mjs'
+import { references } from '../utils/backup.mjs'
 import { draftWriter } from '../store/drafts.mjs'
 
 export function useRecords(api, userId) {
@@ -44,8 +45,13 @@ export function useRecords(api, userId) {
   }
 
   async function mutate(action, records, extra = {}) {
-    const items = records.map(({ id, updatedAt }) => ({ id, updatedAt }))
+    const items = references(records)
     const reply = await api(action, { items, ...extra })
+    if (action === 'purge') {
+      const removed = new Set(reply.removed.map(String))
+      setData(old => ({ ...old, records: old.records.filter(r => !r.deletedAt || !removed.has(String(r.id))) }))
+      return removed.size
+    }
     accept(reply.records)
     return reply.records.length
   }

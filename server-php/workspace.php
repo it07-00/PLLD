@@ -192,6 +192,64 @@ function persistRecord(PDO $pdo, array $record, ?array $previous, bool $archive 
 
 $draftId = 'draft:' . $authUser['id'];
 $settingsId = 'preferences:' . $authUser['id'];
+// Each admin owns their backups. Only the small metadata slots are read
+// while listing history. The data and metadata are committed together.
+if (in_array($action, ['backups', 'backup_create', 'backup_read', 'backup_remove'], true)) {
+    $admin = $requireAdmin();
+    $prefix = 'backup:' . $admin['id'] . ':';
+    $meta = 'backup-meta:' . $admin['id'] . ':';
+    if ($action === 'backups' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        $list = $pdo->prepare('SELECT payload FROM plld_settings WHERE id LIKE ? ORDER BY server_updated_ms DESC, id DESC');
+        $list->execute([$meta . '%']);
+        $backups = [];
+        while ($row = $list->fetch()) {
+            $backups[] = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR)['value'];
+        }
+        jsonResponse(['ok' => true, 'backups' => $backups]);
+    }
+    checkInput($_SERVER['REQUEST_METHOD'] === 'POST');
+    $input = getJsonBody();
+    $id = $input['id'] ?? '';
+    checkInput(is_string($id) && preg_match('/^[a-zA-Z0-9-]{12,36}$/D', $id) === 1, 'Mã bản sao không hợp lệ.');
+    $pdo->beginTransaction();
+    $lock = $pdo->prepare('SELECT id FROM plld_users WHERE id = ? FOR UPDATE');
+    $lock->execute([$admin['id']]);
+    $lock->fetch();
+    $info = readSlot($pdo, $meta . $id)['value'];
+    if ($action === 'backup_create') {
+        // Retrying a timed-out request with the same ID must not replace the first copy.
+        if (!$info) {
+            $exportedAt = isoTime(nowMs());
+            $rows = $pdo->query('SELECT payload, updated_at, deleted_at FROM plld_records WHERE deleted_at IS NULL ORDER BY record_date DESC, record_time DESC');
+            $records = [];
+            while ($row = $rows->fetch()) $records[] = unpackRecord($row);
+            $settings = readSlot($pdo, $settingsId)['value'];
+            checkInput(count($records) > 0 || $settings, 'Chưa có hồ sơ hoặc cài đặt để sao lưu.');
+            $backup = ['format' => 'plld-backup', 'version' => 2, 'exportedAt' => $exportedAt,
+                       'records' => $records, 'settings' => $settings];
+            $info = ['id' => $id, 'exportedAt' => $exportedAt, 'count' => count($records),
+                     'bytes' => strlen(encodeData($backup)), 'hasSettings' => $settings !== null];
+            writeSlot($pdo, $prefix . $id, $backup, $id);
+            writeSlot($pdo, $meta . $id, $info, $id);
+        }
+        $pdo->commit();
+        jsonResponse(['ok' => true, 'backup' => $info]);
+    }
+    if (!$info) throw new DomainException('Không tìm thấy bản sao. Hãy tải lại danh sách.', 404);
+    if ($action === 'backup_remove') {
+        checkInput(($input['confirm'] ?? null) === 'remove_backup');
+        $stmt = $pdo->prepare('DELETE FROM plld_settings WHERE id IN (?, ?)');
+        $stmt->execute([$meta . $id, $prefix . $id]);
+        if ($stmt->rowCount() !== 2) conflict();
+        $pdo->commit();
+        jsonResponse(['ok' => true]);
+    }
+    $backup = readSlot($pdo, $prefix . $id)['value'];
+    checkInput($backup && count($backup['records']) === $info['count'], 'Bản sao không đầy đủ.');
+    $pdo->commit();
+    jsonResponse(['ok' => true, 'backup' => $backup]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'workspace') {
     $pdo->beginTransaction();
     $draft = readSlot($pdo, $draftId);
@@ -208,8 +266,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'workspace') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' ||
-    !in_array($action, ['draft', 'finish', 'preferences', 'edit', 'archive', 'restore', 'assign', 'import'], true)) return;
-if (in_array($action, ['archive', 'restore', 'assign', 'import'], true)) $requireAdmin();
+    !in_array($action, ['draft', 'finish', 'preferences', 'edit', 'archive', 'restore', 'assign', 'import', 'purge'], true)) return;
+if (in_array($action, ['archive', 'restore', 'assign', 'import', 'purge'], true)) $requireAdmin();
 $input = getJsonBody();
 $pdo->beginTransaction();
 // Serialize writes from different tabs of the same account, including first-time slot creation.
@@ -277,7 +335,15 @@ if ($action === 'draft' || $action === 'finish') {
 } elseif ($action === 'import') {
     $records = $input['records'] ?? null;
     checkInput(is_array($records));
-    $result['added'] = $result['skipped'] = 0;
+    $result['added'] = $result['skipped'] = $result['restored'] = 0;
+    $restore = $input['restore'] ?? [];
+    checkInput(is_array($restore));
+    foreach ($restore as $item) {
+        $row = findLocked($pdo, $item['id'] ?? null);
+        if (!$row || !$row['deleted_at'] || $row['updated_at'] !== ($item['updatedAt'] ?? null)) conflict();
+        persistRecord($pdo, unpackRecord($row), $row);
+        $result['restored']++;
+    }
     foreach ($records as $record) {
         checkRecord($record);
         if (findLocked($pdo, $record['id'])) {
@@ -294,11 +360,33 @@ if ($action === 'draft' || $action === 'finish') {
 } else {
     $items = $input['items'] ?? null;
     checkInput(is_array($items) && count($items) && ($action !== 'edit' || count($items) === 1));
+    if ($action === 'purge') {
+        checkInput(($input['confirm'] ?? null) === 'purge_trash', 'Chưa xác nhận xóa vĩnh viễn.');
+        if (($input['emptyTrash'] ?? false) === true) {
+            // Only empty precisely the set presented for confirmation. Do not
+            // silently include a newly archived record from another session.
+            $locked = $pdo->query('SELECT id FROM plld_records WHERE deleted_at IS NOT NULL ORDER BY id FOR UPDATE');
+            $actual = $locked->fetchAll(PDO::FETCH_COLUMN);
+            $expected = array_map('strval', array_column($items, 'id'));
+            sort($actual, SORT_STRING);
+            sort($expected, SORT_STRING);
+            if ($actual !== $expected) conflict();
+        }
+        $result['removed'] = [];
+        $delete = $pdo->prepare('DELETE FROM plld_records WHERE id = ? AND updated_at = ? AND deleted_at IS NOT NULL');
+    }
     $result['records'] = [];
     foreach ($items as $item) {
         $row = findLocked($pdo, $item['id'] ?? null);
-        if (!$row || $row['updated_at'] !== ($item['updatedAt'] ?? null) || (bool) $row['deleted_at'] !== ($action === 'restore')) conflict();
+        if (!$row || $row['updated_at'] !== ($item['updatedAt'] ?? null) || (bool) $row['deleted_at'] !== in_array($action, ['restore', 'purge'], true)) conflict();
         $record = unpackRecord($row);
+        if ($action === 'purge') {
+            if ((string) $record['id'] !== (string) $item['id']) conflict();
+            $delete->execute([(string) $record['id'], $row['updated_at']]);
+            if ($delete->rowCount() !== 1) conflict();
+            $result['removed'][] = $record['id'];
+            continue;
+        }
         if ($action === 'edit') {
             checkWorker($input['worker'] ?? null, !empty($record['worker']['companyName']));
             $record['worker'] = $input['worker'];

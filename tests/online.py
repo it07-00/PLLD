@@ -103,6 +103,32 @@ def exercise():
     attempt['tests']['sound']['rounds'] = [201]*10
     api('finish', submission, new)
 
+    for action in ['purge', 'backup_create', 'backup_read', 'backup_remove']:
+        api(action, {}, new, 403)
+    api('backups', token=new, expected=403)
+    original = api('workspace', token=admin)['records']
+    ident = dict(id=secrets.token_hex(16))
+    api('backup_create', ident, admin)
+    api('backup_create', ident, admin)
+    assert len(api('backups', token=admin)['backups']) == 1
+    snapshot = api('backup_read', ident, admin)['backup']
+    assert len(snapshot['records']) == len(original)
+    assert 'token' not in snapshot and 'user' not in snapshot
+    trash = api('archive', dict(items=original[:2]), admin)['records']
+    api('purge', dict(items=trash), admin, 422)
+    api('purge', dict(items=trash[:1], emptyTrash=True, confirm='purge_trash'), admin, 409)
+    api('purge', dict(items=trash+[original[2]], confirm='purge_trash'), admin, 409)
+    api('purge', dict(items=[original[0]], confirm='purge_trash'), admin, 409)
+    assert len(api('workspace', token=admin)['records']) == len(original)
+    api('import', dict(records=[dict(record, id='rollback-qa')], restore=[trash[0], original[2]]), admin, 409)
+    assert len(api('workspace', token=new)['records']) == len(original) - 2
+    result = api('purge', dict(items=trash[:1], confirm='purge_trash'), admin)
+    assert result['removed'] == [trash[0]['id']]
+    restored = api('import', dict(records=snapshot['records'], restore=trash[1:]), admin)
+    assert restored['added'] == 1 and restored['restored'] == 1
+    assert len(api('workspace', token=new)['records']) == len(original)
+    api('backup_remove', dict(**ident, confirm='remove_backup'), admin)
+    api('backup_read', ident, admin, 404)
     print('API OK', flush=True)
 
 
@@ -149,8 +175,71 @@ def browser_test():
             page.locator('#filter-query').wait_for()
             click('Cài đặt')
             click('Dữ liệu & Sao lưu')
+            def section(label):
+                page.get_by_role('navigation', name='Quản lý dữ liệu').get_by_role('button', name=label).click()
+
+            def approve(label):
+                page.get_by_role('dialog').get_by_role('button', name=label, exact=True).click()
+
+            section('Thùng rác')
             click('Khôi phục')
+            approve('Khôi phục')
             page.get_by_text('Đã khôi phục 1 hồ sơ.').wait_for()
+            section('Sao lưu')
+            click('Tạo bản sao')
+            page.get_by_text('Đã sao lưu 28 hồ sơ', exact=False).wait_for()
+            screen('data-backup')
+            with page.expect_download() as downloaded:
+                click('Tải bản sao')
+            backup_file = downloaded.value.path()
+            assert len(json.loads(backup_file.read_text(encoding='utf-8'))['records']) == 28
+            page.locator('input[type=file]').set_input_files(dict(name='bad.json', mimeType='application/json', buffer=b'{bad'))
+            page.get_by_text('Không đọc được JSON', exact=False).wait_for()
+            page.locator('input[type=file]').set_input_files(dict(name='test.json', mimeType='application/json', buffer=backup_file.read_bytes()))
+            page.get_by_role('dialog').get_by_text('Không có hồ sơ mới').wait_for()
+            click('Hủy')
+            section('Hồ sơ')
+            page.get_by_role('searchbox').fill('dang')
+            page.get_by_role('checkbox').first.check()
+            click('Chuyển vào thùng rác')
+            approve('Chuyển vào thùng rác')
+            page.get_by_text('Đã chuyển 8 hồ sơ vào thùng rác.').wait_for()
+            section('Thùng rác')
+            page.get_by_role('button', name='Xóa vĩnh viễn', exact=True).first.click()
+            click('Hủy')
+            assert page.get_by_role('button', name='Khôi phục', exact=True).count() == 8
+            page.get_by_role('button', name='Xóa vĩnh viễn', exact=True).first.click()
+            approve('Xóa vĩnh viễn')
+            page.get_by_text('Đã xóa vĩnh viễn 1 hồ sơ', exact=False).wait_for()
+            page.get_by_role('checkbox').nth(1).check()
+            page.get_by_role('checkbox').nth(2).check()
+            screen('data-trash')
+            click('Xóa vĩnh viễn đã chọn')
+            assert page.get_by_role('dialog').get_by_role('button', name='Xóa vĩnh viễn').is_disabled()
+            page.get_by_role('dialog').get_by_role('textbox').fill('XÓA 2')
+            approve('Xóa vĩnh viễn')
+            page.get_by_text('Đã xóa vĩnh viễn 2 hồ sơ', exact=False).wait_for()
+            section('Sao lưu')
+            click('Xem và khôi phục')
+            page.get_by_role('dialog').get_by_role('checkbox').first.check()
+            screen('data-preview')
+            approve('Khôi phục 8 hồ sơ')
+            page.get_by_text('Đã thêm 3 hồ sơ mới và khôi phục 5 hồ sơ', exact=False).wait_for()
+            section('Hồ sơ')
+            page.get_by_role('searchbox').fill('thu ha')
+            page.get_by_role('checkbox').first.check()
+            click('Chuyển vào thùng rác')
+            approve('Chuyển vào thùng rác')
+            page.get_by_text('Đã chuyển 1 hồ sơ vào thùng rác.').wait_for()
+            section('Thùng rác')
+            click('Dọn sạch thùng rác (1)')
+            page.get_by_role('dialog').get_by_role('textbox').fill('XÓA 1')
+            approve('Dọn sạch thùng rác')
+            page.get_by_text('Thùng rác đang trống.').wait_for()
+            section('Sao lưu')
+            click('Xem và khôi phục')
+            approve('Khôi phục 1 hồ sơ')
+            page.get_by_text('Đã thêm 1 hồ sơ mới', exact=False).wait_for()
             click('Thông tin mặc định')
             page.fill('#default-unit', 'Phòng thử nghiệm')
             click('Lưu cài đặt')
@@ -191,6 +280,12 @@ def browser_test():
                     click('Đóng mở trình đơn')
                 page.locator('nav').first.get_by_role('button', name=tab, exact=True).click()
                 screen('mobile-' + tab)
+                if tab == 'Cài đặt':
+                    click('Dữ liệu & Sao lưu')
+                    page.get_by_text('Xem và khôi phục').wait_for()
+                    screen('mobile-backup')
+                    section('Hồ sơ')
+                    screen('mobile-records')
             print('Chrome OK')
         except Exception:
             print(errors, page.locator('body').inner_text()[:900])
