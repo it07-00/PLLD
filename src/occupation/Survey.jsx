@@ -140,10 +140,11 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
                   selectedTests={{ [testName]: true }}
                   onComplete={v => {
                     const result = v[testName]
+                    const measured = result.avg != null ? Math.round(result.avg) : result.score
                     set({
                       ...a,
-                      [test]: result.avg ?? result.score,
-                      [test + 'Test']: { ...result, at: new Date().toISOString() },
+                      [test]: measured,
+                      [test + 'Test']: { ...result, avg: result.avg != null ? Math.round(result.avg) : result.avg, at: new Date().toISOString() },
                     })
                     start('')
                   }}
@@ -299,8 +300,9 @@ export default function Survey(ctx) {
       } else q.timer = setTimeout(() => save(), 300)
     } catch (e) {
       if (!q.active) return
-      tell('Chưa lưu')
-      fail(e.message)
+      const isValidationOnly = done && e.status >= 400 && e.status < 500 && e.status !== 409 && !dirty.current
+      tell(isValidationOnly ? (q.revision ? 'Đã lưu nháp · v' + q.revision : 'Chưa đủ điều kiện hoàn tất') : 'Chưa lưu')
+      fail(isValidationOnly ? 'Chưa đủ điều kiện hoàn tất phiếu: ' + e.message : e.message)
       if (e.status === 409) {
         q.conflict = true
         try {
@@ -475,9 +477,9 @@ export default function Survey(ctx) {
           </>
         )}
         {err && (
-          <span role="alert" className="oc-error">
+          <div role="alert" className="oc-save-error">
             {err}
-          </span>
+          </div>
         )}
       </div>
 

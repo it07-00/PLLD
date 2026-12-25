@@ -59,8 +59,9 @@
 .occ .invalid,.oc-alert{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
 .oc-alert,.oc-result{padding:12px 14px;border-radius:8px;margin-bottom:14px}
 .oc-result{font-size:17px;font-weight:700;border:1px solid #bbf7d0}
-.oc-save{position:sticky;top:74px;z-index:3;padding:12px 16px;box-shadow:0 6px 20px rgba(15,23,42,.08)}
+.oc-save{position:sticky;top:64px;z-index:20;padding:12px 16px;box-shadow:0 6px 20px rgba(15,23,42,.08)}
 .oc-save span{flex:1 1 120px;font-size:13px}
+.oc-save-error{flex:1 0 100%;margin-top:4px;padding:9px 12px;border-radius:7px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12.5px;line-height:1.45}
 .oc-busy{position:fixed;right:20px;bottom:20px;padding:10px 16px;background:#1b1e29;color:#ffffff;border-radius:9px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:8}
 .occ pre{white-space:pre-wrap;overflow:auto;max-height:360px;padding:12px;background:#f8f9fb;border:1px solid #eceef3;border-radius:8px;font-size:12px;min-width:200px}
 .occ .oc-none{text-align:center;border:1px dashed #d5dae5;padding:24px;border-radius:10px;color:#6c7486}

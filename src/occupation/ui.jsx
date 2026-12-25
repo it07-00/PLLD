@@ -1,4 +1,4 @@
-import React, {useState} from 'react'
+import React, { useId, useState } from 'react'
 
 export const roles={admin:'Quản trị viên',manager:'Quản lý dự án',surveyor:'Khảo sát viên',technician:'Kỹ thuật viên',reviewer:'Người soát xét',approver:'Người phê duyệt',viewer:'Người xem'}
 export const states={draft:'Đang thu thập',calculated:'Đã tính',confirmed:'Đã xác nhận',approved:'Đã phê duyệt',empty:'Chưa nhập',pending:'Chưa đánh giá',na:'Không áp dụng',invalid:'Không hợp lệ',ok:'Đã đánh giá',zero:'Kết quả bằng 0'}
@@ -12,9 +12,12 @@ export const answered=a=>!blank(a?.value)&&!a?.status
 export function Badge({state,children}) {
   return <span className={'oc-tag '+state}>{children??states[state]??state}</span>
 }
-export function Field({label,value,onChange,options,children,empty='Chọn…',area,...props}){
-  const attrs={'aria-label':label,...props,value:value??'',onChange:e=>onChange(e.target.value)}
-  return <label className="oc-field"><span>{label}</span>{options?<select {...attrs}>
+export function Field({label,id,name,value,onChange,options,children,empty='Chọn…',area,...props}){
+  const generatedId = useId()
+  const fieldId = id || generatedId
+  const fieldName = name || fieldId
+  const attrs={id:fieldId,name:fieldName,'aria-label':label,...props,value:value??'',onChange:e=>onChange(e.target.value)}
+  return <label className="oc-field" htmlFor={fieldId}><span>{label}</span>{options?<select {...attrs}>
     {empty!=null&&<option value="">{empty}</option>}
     {Object.entries(options).map(([v,t])=><option key={v} value={v}>{t}</option>)}
   </select>:area?<textarea {...attrs}/>:<input {...attrs}/>} {children}</label>

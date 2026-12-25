@@ -240,8 +240,8 @@
 
 /* ── Stimulus Box ── */
 .stimulusBox {
-  width: min(640px, 88vw, calc(100dvh - 255px));
-  max-height: calc(100dvh - 255px);
+  width: min(560px, 86vw, calc(100dvh - 330px));
+  max-height: calc(100dvh - 330px);
   aspect-ratio: 1 / 1;
   border-radius: 20px;
   border: 4px solid;
@@ -345,8 +345,8 @@
   }
 
   .stimulusBox {
-    width: min(600px, 88vw, calc(100dvh - 250px));
-    max-height: calc(100dvh - 250px);
+    width: min(520px, 86vw, calc(100dvh - 320px));
+    max-height: calc(100dvh - 320px);
   }
 }
 
