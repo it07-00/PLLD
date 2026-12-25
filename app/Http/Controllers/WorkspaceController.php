@@ -45,7 +45,7 @@ class WorkspaceController
             'change_password' => $accounts->password($request),
             'users','create_user','update_user','toggle_user','reset_password' => $accounts->manage($request, $action),
             'ping' => ['serverTime' => now()->getTimestampMs(), 'activeRecords' => DB::table('plld_records')->whereNull('deleted_at')->count()],
-            'workspace' => $records->workspace($user),
+            'workspace' => $records->workspace($user) + $projects->execute($user, ['op' => 'list']),
             'backups','backup_create','backup_read','backup_remove' => $backups->execute($user, $action, $body),
             'occupation' => $projects->execute($user, $body),
             default => $records->execute($user, $action, $body),

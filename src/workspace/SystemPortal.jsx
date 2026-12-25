@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Card, Button, Input, Select, Modal, ConfirmModal } from '../components/UI/UI'
 import TestRunner from '../components/NewTest/TestRunner'
 import { Scale, roles } from '../occupation/ui'
@@ -100,6 +100,7 @@ export default function SystemPortal({
 }) {
   const admin = authUser?.role === 'admin'
   const [search, setSearch] = useState(externalSearch)
+  const deferredSearch = useDeferredValue(search)
   const [showCreate, setShowCreate] = useState(false)
   const [showClone, setShowClone] = useState(false)
   const [editingProj, setEditingProj] = useState(null)
@@ -144,6 +145,7 @@ export default function SystemPortal({
   const [sharedData, setSharedData] = useState(null)
   const [ruleGroup, setRuleGroup] = useState('ALL')
   const [ruleQuery, setRuleQuery] = useState('')
+  const deferredRuleQuery = useDeferredValue(ruleQuery)
   const [selectedRule, setSelectedRule] = useState('14.1')
   const [sandboxTool, setSandboxTool] = useState('')
   const [deviceModalOpen, setDeviceModalOpen] = useState(false)
@@ -218,7 +220,7 @@ export default function SystemPortal({
   }, [projects])
 
   const filteredProjects = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = deferredSearch.trim().toLowerCase()
     if (!q) return projects
     return projects.filter(p =>
       [p.company, p.name, p.agency, p.meta?.projectCode, ...(p.factories || [])]
@@ -227,7 +229,7 @@ export default function SystemPortal({
         .toLowerCase()
         .includes(q)
     )
-  }, [projects, search])
+  }, [projects, deferredSearch])
 
   const handleCreateProject = async e => {
     e.preventDefault()
@@ -786,7 +788,7 @@ export default function SystemPortal({
 
   /* ── 2. CẤU TRÚC QUẢN LÝ KHÁCH HÀNG (Image 2) ── */
   if (section === 'customers') {
-    const q = search.trim().toLowerCase()
+    const q = deferredSearch.trim().toLowerCase()
     const filteredTree = customerTree.filter(([comp, fMap]) => {
       if (!q) return true
       if (comp.toLowerCase().includes(q)) return true
@@ -1337,7 +1339,7 @@ export default function SystemPortal({
     const devices = sharedData?.devices || []
     const rulesList = Object.values(rulesObj).filter(r => {
       if (ruleGroup !== 'ALL' && r.group !== ruleGroup) return false
-      const q = ruleQuery.trim().toLowerCase()
+      const q = deferredRuleQuery.trim().toLowerCase()
       return !q || `${r.code} ${r.name} ${r.factor}`.toLowerCase().includes(q)
     })
     const activeRule = rulesObj[selectedRule] || rulesList[0]

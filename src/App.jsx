@@ -84,18 +84,24 @@ function Workspace({ api, auth, locked, login }) {
     }
   }, [api])
 
+  // Hydrate projects & assignments directly from the single /workspace boot payload when available
   useEffect(() => {
-    loadProjects()
-  }, [loadProjects])
+    if (!data) return
+    if (Array.isArray(data.projects)) {
+      setProjects(data.projects)
+      setAssignments(data.assignments || [])
+    } else {
+      loadProjects()
+    }
+  }, [data, loadProjects])
 
   const lastToken = useRef(auth.token)
   useEffect(() => {
     if (lastToken.current !== auth.token && !data && !locked) {
       load()
-      loadProjects()
     }
     lastToken.current = auth.token
-  }, [auth.token, data, locked, load, loadProjects])
+  }, [auth.token, data, locked, load])
 
   useEffect(() => {
     const connection = () => setOnline(navigator.onLine)
@@ -227,7 +233,6 @@ function Workspace({ api, auth, locked, login }) {
   const refresh = () => {
     if (occDirty.current && !confirm('Tải lại sẽ bỏ phần phiếu chưa lưu. Vẫn tải lại?')) return
     load()
-    loadProjects()
   }
 
   const currentUser = data?.user || auth.user
@@ -259,7 +264,7 @@ function Workspace({ api, auth, locked, login }) {
         isOpen={open}
         onClose={() => setOpen(false)}
         onToggle={() => setOpen(v => !v)}
-        disabled={loading || busy}
+        disabled={busy}
         authUser={currentUser}
         onLogout={logout}
         portal={!!document.querySelector('meta[name="plld-api"]') && new URL(auth.apiUrl).origin === location.origin}
@@ -373,6 +378,7 @@ function Workspace({ api, auth, locked, login }) {
               admin={admin}
               dirty={occDirty}
               projectId={activeProjectId}
+              initialProject={currentProjectSummary}
               activeTab={projectTab}
               onTabChange={setProjectTab}
               bSub={bSub}

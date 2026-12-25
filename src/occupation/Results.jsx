@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Panel, Table, Field, bind, Badge, Scale, person, when, fmt } from './ui'
 import { Rules, Audit } from './Projects'
@@ -351,7 +351,14 @@ export function AssessmentPlan(ctx) {
 }
 
 export function Check({ workers, measures, exposures, check, go, job }) {
-  const done = workers.filter(w => w.done).length
+  const done = useMemo(() => workers.filter(w => w.done).length, [workers])
+  const exposureMinutesByWorker = useMemo(() => {
+    const map = new Map()
+    for (const e of exposures) {
+      map.set(e.worker, (map.get(e.worker) || 0) + e.minutes)
+    }
+    return map
+  }, [exposures])
   return (
     <>
       <Panel
@@ -389,7 +396,7 @@ export function Check({ workers, measures, exposures, check, go, job }) {
         <Table
           heads={['Người lao động', 'Phiếu B, C', 'Phút tiếp xúc / ca', 'Chỉ tiêu còn thiếu', 'Thao tác']}
           rows={workers.map(w => () => {
-            const t = exposures.filter(e => e.worker === w.id).reduce((s, e) => s + e.minutes, 0)
+            const t = exposureMinutesByWorker.get(w.id) || 0
             return [
               person(w),
               <Badge state={w.done ? 'ok' : w.revision ? 'pending' : 'empty'} />,

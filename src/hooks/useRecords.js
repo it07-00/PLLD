@@ -25,6 +25,8 @@ export function useRecords(api, userId) {
         settings: normalizeSettings(settings.value ?? {}), settingsRevision: settings.revision,
         draft: validateSession(draft.value),
         writer: draftWriter(draft.revision, (...args) => request.current(...args)),
+        projects: Array.isArray(response.projects) ? response.projects : null,
+        assignments: Array.isArray(response.assignments) ? response.assignments : null,
         loaded: new Date(),
       })
     } catch (err) {

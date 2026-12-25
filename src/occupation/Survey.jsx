@@ -1,8 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind } from './ui'
 import { Picker } from './Inputs'
 import TestRunner from '../components/NewTest/TestRunner'
+
+const EMPTY_ANSWER = {}
 
 async function jpeg(file) {
   const bitmap = await createImageBitmap(file)
@@ -57,9 +59,20 @@ function TrialTrace({ label, data }) {
   )
 }
 
-function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
+const Answer = React.memo(function Answer({
+  r,
+  a,
+  onAnswerChange,
+  x,
+  onPhoto,
+  onUpload,
+  disabled,
+  bDevices,
+  bDeviceOptions,
+}) {
   const [test, start] = useState('')
   const [image, show] = useState('')
+  const set = useCallback(next => onAnswerChange(r.code, next), [onAnswerChange, r.code])
   const f = bind(a, set)
   const testName = tests[r.code]
 
@@ -83,9 +96,7 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
               label="Chèn thiết bị đo Nhóm B"
               value=""
               empty="— Chọn thiết bị gắn vào nguồn số liệu —"
-              options={Object.fromEntries(
-                bDevices.map(d => [d.code, `${d.code} · ${d.name} (${d.model || d.status})`])
-              )}
+              options={bDeviceOptions}
               onChange={code => {
                 const dev = bDevices.find(d => d.code === code)
                 if (!dev) return
@@ -127,14 +138,16 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
                 </button>
               </div>
             )}
-            <Modal
-              open={Boolean(test)}
-              onClose={() => start('')}
-              title={`${r.code} · ${r.name}`}
-              subtitle={test === 'value' ? 'Phiên đo Đầu ca bằng công cụ tích hợp' : 'Phiên đo Cuối ca bằng công cụ tích hợp'}
-              size="xl"
-            >
-              {test && (
+            {Boolean(test) && (
+              <Modal
+                open
+                onClose={() => start('')}
+                title={`${r.code} · ${r.name}`}
+                subtitle={
+                  test === 'value' ? 'Phiên đo Đầu ca bằng công cụ tích hợp' : 'Phiên đo Cuối ca bằng công cụ tích hợp'
+                }
+                size="xl"
+              >
                 <TestRunner
                   key={test}
                   selectedTests={{ [testName]: true }}
@@ -144,13 +157,17 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
                     set({
                       ...a,
                       [test]: measured,
-                      [test + 'Test']: { ...result, avg: result.avg != null ? Math.round(result.avg) : result.avg, at: new Date().toISOString() },
+                      [test + 'Test']: {
+                        ...result,
+                        avg: result.avg != null ? Math.round(result.avg) : result.avg,
+                        at: new Date().toISOString(),
+                      },
                     })
                     start('')
                   }}
                 />
-              )}
-            </Modal>
+              </Modal>
+            )}
             <div className="oc-grid">
               {f('observations', 'Ghi nhận ba thời điểm hoặc mã biên bản (bắt buộc khi hoàn tất)', {
                 area: true,
@@ -164,7 +181,7 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
                   style={{ padding: '7px 10px' }}
                   onChange={e => {
                     const file = e.target.files[0]
-                    if (file) upload(file)
+                    if (file) onUpload(r.code, file)
                     show('')
                     e.target.value = ''
                   }}
@@ -175,23 +192,25 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
         )}
       </fieldset>
       {a.photo && (
-        <button type="button" onClick={async () => show(await photo(a.photo))}>
+        <button type="button" onClick={async () => show(await onPhoto(a.photo))}>
           Xem ảnh minh chứng #{a.photo}
         </button>
       )}
-      <Modal
-        open={Boolean(image)}
-        onClose={() => show('')}
-        title={`Ảnh minh chứng · ${r.code} — ${r.name}`}
-        size="lg"
-        footer={
-          <Button type="button" variant="ghost" size="sm" onClick={() => show('')}>
-            Đóng
-          </Button>
-        }
-      >
-        {image && <img src={image} alt={'Minh chứng ' + r.code} style={{ width: '100%', borderRadius: 8 }} />}
-      </Modal>
+      {Boolean(image) && (
+        <Modal
+          open
+          onClose={() => show('')}
+          title={`Ảnh minh chứng · ${r.code} — ${r.name}`}
+          size="lg"
+          footer={
+            <Button type="button" variant="ghost" size="sm" onClick={() => show('')}>
+              Đóng
+            </Button>
+          }
+        >
+          <img src={image} alt={'Minh chứng ' + r.code} style={{ width: '100%', borderRadius: 8 }} />
+        </Modal>
+      )}
       {x?.error && <p className="oc-error">{x.error}</p>}
       {x?.base != null && (
         <p>
@@ -201,7 +220,7 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
       )}
     </div>
   )
-}
+})
 
 export default function Survey(ctx) {
   const { wid, request, allow, locked, dirty, job, project, run, fixedGroup, bSub = 'all', onChangeBSub, go } = ctx
@@ -291,6 +310,7 @@ export default function Survey(ctx) {
       if (!q.active) return
       q.revision = r.revision
       q.done = done
+      ctx.markSurveySaved?.()
       inspect(r.inspection)
       if (q.validation) {
         fail(q.validation)
@@ -332,6 +352,80 @@ export default function Survey(ctx) {
     }
   }
 
+  const deferredQuery = useDeferredValue(query)
+  const activeGroup = fixedGroup || group
+
+  const allGroupRules = useMemo(
+    () => Object.values(job.rules).filter(r => r.group === activeGroup),
+    [job.rules, activeGroup]
+  )
+
+  const subFiltered = useMemo(
+    () =>
+      activeGroup === 'B' && bSub && bSub !== 'all'
+        ? allGroupRules.filter(r =>
+            bSub === 'other' ? !['14.1', '14.2', '15.2', '17.3'].includes(r.code) : r.code === bSub
+          )
+        : allGroupRules,
+    [allGroupRules, activeGroup, bSub]
+  )
+
+  const visible = useMemo(() => {
+    const qLower = deferredQuery.trim().toLowerCase()
+    if (!qLower) return subFiltered
+    return subFiltered.filter(r => (r.code + ' ' + r.name).toLowerCase().includes(qLower))
+  }, [subFiltered, deferredQuery])
+
+  const bDevices = useMemo(() => (ctx.devices || []).filter(d => d.group === 'B'), [ctx.devices])
+  const bDeviceOptions = useMemo(
+    () => Object.fromEntries(bDevices.map(d => [d.code, `${d.code} · ${d.name} (${d.model || d.status})`])),
+    [bDevices]
+  )
+
+  const resolvedCheckAnswers = useMemo(() => {
+    const src = check?.answers
+    if (!src) return {}
+    if (!locked) return src
+    const mapped = {}
+    for (const [k, val] of Object.entries(src)) {
+      mapped[k] = val?.base ? { ...val, status: 'confirmed' } : val
+    }
+    return mapped
+  }, [check?.answers, locked])
+
+  const changeRef = useRef(change)
+  changeRef.current = change
+  const reqRef = useRef(request)
+  reqRef.current = request
+  const runRef = useRef(run)
+  runRef.current = run
+  const markSavedRef = useRef(ctx.markSurveySaved)
+  markSavedRef.current = ctx.markSurveySaved
+
+  const handleAnswerChange = useCallback((code, a) => {
+    changeRef.current({ ...q.form, answers: { ...q.form.answers, [code]: a } })
+  }, [])
+
+  const handleUpload = useCallback(
+    (code, file) =>
+      runRef.current(async () => {
+        const { id } = await reqRef.current('upload', { worker, code, image: await jpeg(file) })
+        markSavedRef.current?.()
+        if (q.active) {
+          changeRef.current({
+            ...q.form,
+            answers: { ...q.form.answers, [code]: { ...q.form.answers[code], photo: id } },
+          })
+        }
+      }),
+    [worker]
+  )
+
+  const handlePhoto = useCallback(
+    id => runRef.current(async () => (await reqRef.current('photo', { id, worker })).image),
+    [worker]
+  )
+
   if (!wid) {
     return (
       <Panel
@@ -343,24 +437,12 @@ export default function Survey(ctx) {
   }
   if (!data) return <Panel title={err || 'Đang mở phiếu khảo sát…'} />
 
-  const activeGroup = fixedGroup || group
   const form = data.payload
-  const allGroupRules = Object.values(job.rules).filter(r => r.group === activeGroup)
-  const subFiltered =
-    activeGroup === 'B' && bSub && bSub !== 'all'
-      ? allGroupRules.filter(r =>
-          bSub === 'other' ? !['14.1', '14.2', '15.2', '17.3'].includes(r.code) : r.code === bSub
-        )
-      : allGroupRules
-
-  const visible = subFiltered.filter(r =>
-    (r.code + ' ' + r.name).toLowerCase().includes(query.trim().toLowerCase())
-  )
   const empty = visible.filter(
     r => !form.answers[r.code] || Object.values(form.answers[r.code]).every(v => v === '')
   )
-  const bDevices = (ctx.devices || []).filter(d => d.group === 'B')
-  const answer = (code, a) => change({ ...q.form, answers: { ...q.form.answers, [code]: a } })
+  const bTotalCount = Object.values(job.rules).filter(r => r.group === 'B').length
+  const cTotalCount = Object.values(job.rules).filter(r => r.group === 'C').length
 
   return (
     <>
@@ -441,6 +523,7 @@ export default function Survey(ctx) {
           if (!recoverTarget) return
           await run(async () => {
             await request('recover', { worker, id: recoverTarget.id, revision: q.revision })
+            ctx.markSurveySaved?.()
             const x = await request('survey', { worker })
             accept(x.worker, x.inspection)
           })
@@ -455,11 +538,11 @@ export default function Survey(ctx) {
         </span>
         {activeGroup === 'B' ? (
           <button type="button" onClick={() => go('group-c', wid)}>
-            Chuyển sang Nhóm C ({check?.counts.C || 0}/{Object.values(job.rules).filter(r => r.group === 'C').length}) →
+            Chuyển sang Nhóm C ({check?.counts.C || 0}/{cTotalCount}) →
           </button>
         ) : (
           <button type="button" onClick={() => go('group-b', wid)}>
-            ← Mở Nhóm B ({check?.counts.B || 0}/{Object.values(job.rules).filter(r => r.group === 'B').length})
+            ← Mở Nhóm B ({check?.counts.B || 0}/{bTotalCount})
           </button>
         )}
         <span aria-live="polite">{status}</span>
@@ -614,20 +697,12 @@ export default function Survey(ctx) {
             r={r}
             disabled={!edit}
             bDevices={bDevices}
-            a={form.answers[r.code] || {}}
-            x={
-              locked && check?.answers[r.code]?.base
-                ? { ...check.answers[r.code], status: 'confirmed' }
-                : check?.answers[r.code]
-            }
-            set={a => answer(r.code, a)}
-            upload={file =>
-              run(async () => {
-                const { id } = await request('upload', { worker, code: r.code, image: await jpeg(file) })
-                if (q.active) answer(r.code, { ...q.form.answers[r.code], photo: id })
-              })
-            }
-            photo={id => run(async () => (await request('photo', { id, worker })).image)}
+            bDeviceOptions={bDeviceOptions}
+            a={form.answers[r.code] || EMPTY_ANSWER}
+            x={resolvedCheckAnswers[r.code]}
+            onAnswerChange={handleAnswerChange}
+            onUpload={handleUpload}
+            onPhoto={handlePhoto}
           />
         ))}
         {check?.errors.length > 0 && (

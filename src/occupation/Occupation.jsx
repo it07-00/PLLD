@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, RefreshCw } from 'lucide-react'
-import { Field, Panel, jobTitle, roles, Badge } from './ui'
+import { Field, Panel, jobTitle, roles } from './ui'
 import { Projects, Dashboard } from './Projects'
 import { Workers, Measures, Exposure } from './Inputs'
 import Survey from './Survey'
@@ -41,6 +41,7 @@ export default function Occupation({
   admin,
   dirty,
   projectId,
+  initialProject = null,
   activeTab = 'overview',
   onTabChange,
   bSub = 'all',
@@ -51,14 +52,19 @@ export default function Occupation({
   const [home, setHome] = useState(null)
   const [detail, setDetail] = useState(null)
   const [wid, setWid] = useState('')
-  const [busy, setBusy] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [syncing, setSyncing] = useState(false)
+  const [mutating, setMutating] = useState(false)
   const [error, setError] = useState('')
+
   const seq = useRef(0)
+  const jobCacheRef = useRef(new Map())
+  const surveyChangedRef = useRef(false)
 
   const project = home?.project
-  const meta = home?.meta
+  const meta = home?.meta || initialProject?.meta
   const job = detail?.job
-  const allow = role => admin || project?.role === role
+  const allow = useCallback(role => admin || project?.role === role, [admin, project?.role])
   const locked = ['approved', 'confirmed'].includes(job?.state)
 
   const request = (op, body = {}) =>
@@ -72,31 +78,72 @@ export default function Occupation({
 
   const safe = () => !dirty.current || window.confirm('Có thay đổi chưa lưu trong phiếu. Vẫn rời màn hình?')
 
-  async function sync(pid = projectId, jid = job?.id, target = activeTab, worker = wid) {
+  async function sync(pid = projectId, jid = job?.id, target = activeTab, worker = wid, opts = {}) {
     if (!pid) return
+    const { silent = false, jobOnly = false } = opts
     const key = ++seq.current
-    setBusy(true)
-    setError('')
+
+    if (!home && !silent) setLoading(true)
+    else setSyncing(true)
+    if (!silent) setError('')
+
     try {
-      const h = await api('occupation', { op: 'home', project: Number(pid) })
-      const j = h?.jobs.find(x => x.id === Number(jid)) || h?.jobs[0]
-      const d = j ? await api('occupation', { op: 'open', project: Number(pid), job: j.id }) : null
+      if (jobOnly && home && jid) {
+        const d = await api('occupation', { op: 'open', project: Number(pid), job: Number(jid) })
+        if (key !== seq.current) return
+        jobCacheRef.current.set(d.job.id, d)
+        setDetail(d)
+        setWid(String(d?.workers.find(w => w.id === Number(worker))?.id || d?.workers[0]?.id || ''))
+        return
+      }
+
+      const h = await api('occupation', {
+        op: 'home',
+        project: Number(pid),
+        job: jid ? Number(jid) : undefined,
+        withOpen: true,
+      })
+      const targetJob = h?.jobs.find(x => x.id === Number(jid)) || h?.jobs[0]
+      let d = h?.detail
+      if (d === undefined) {
+        d = targetJob ? await api('occupation', { op: 'open', project: Number(pid), job: targetJob.id }) : null
+      }
       if (key !== seq.current) return
-      setHome(h)
-      setDetail(d)
-      setWid(String(d?.workers.find(w => w.id === Number(worker))?.id || d?.workers[0]?.id || ''))
-      const resolvedTab = LEGACY_INDEX[target] || (TAB_KEYS.includes(target) ? target : 'overview')
-      const finalTab = !j && !['overview', 'survey-jobs', 'review'].includes(resolvedTab) ? 'survey-jobs' : resolvedTab
-      onTabChange?.(finalTab)
-      onProjectLoaded?.({ project: h.project, meta: h.meta, jobsCount: h.jobs.length })
+
+      const { detail: _ignoredDetail, ...homeClean } = h
+      if (d?.job) {
+        jobCacheRef.current.set(d.job.id, d)
+      }
+      surveyChangedRef.current = false
+      setHome(homeClean)
+      setDetail(d || null)
+      setWid(prev => {
+        const candidate = worker || prev
+        return String(d?.workers.find(w => w.id === Number(candidate))?.id || d?.workers[0]?.id || '')
+      })
+
+      if (target != null) {
+        const resolvedTab = LEGACY_INDEX[target] || (TAB_KEYS.includes(target) ? target : 'overview')
+        const finalTab =
+          !targetJob && !['overview', 'survey-jobs', 'review'].includes(resolvedTab) ? 'survey-jobs' : resolvedTab
+        if (finalTab !== activeTab) {
+          onTabChange?.(finalTab)
+        }
+      }
+      onProjectLoaded?.({ project: homeClean.project, meta: homeClean.meta, jobsCount: homeClean.jobs.length })
     } catch (e) {
       if (key === seq.current) setError(e.message)
     } finally {
-      if (key === seq.current) setBusy(false)
+      if (key === seq.current) {
+        setLoading(false)
+        setSyncing(false)
+      }
     }
   }
 
   useEffect(() => {
+    jobCacheRef.current.clear()
+    surveyChangedRef.current = false
     const search = new URLSearchParams(location.search)
     const initialJob = search.get('job')
     const initialTab = Number(search.get('report')) === 1 ? 'reports' : activeTab
@@ -106,19 +153,49 @@ export default function Occupation({
     }
   }, [projectId])
 
+  function switchJob(nextJobId, nextTab = activeTab, nextWorker = '') {
+    if (!safe()) return
+    const numId = Number(nextJobId)
+    if (!numId || numId === job?.id) return
+    setError('')
+    const cached = jobCacheRef.current.get(numId)
+    if (cached) {
+      setDetail(cached)
+      setWid(String(cached.workers.find(w => w.id === Number(nextWorker))?.id || cached.workers[0]?.id || ''))
+      if (nextTab !== activeTab) onTabChange?.(nextTab)
+      if (surveyChangedRef.current) {
+        sync(projectId, numId, null, nextWorker, { silent: true })
+      } else {
+        sync(projectId, numId, null, nextWorker, { silent: true, jobOnly: true })
+      }
+    } else {
+      if (nextTab !== activeTab) onTabChange?.(nextTab)
+      sync(projectId, numId, null, nextWorker, { jobOnly: !surveyChangedRef.current })
+    }
+  }
+
   function go(nextTab, worker = wid, jid = job?.id) {
     if (!safe()) return
     const resolved = LEGACY_INDEX[nextTab] || nextTab
-    if (
-      jid !== job?.id ||
-      ['group-b', 'group-c'].includes(activeTab) ||
-      ['overview', 'plan', 'score', 'review', 'reports'].includes(resolved)
-    ) {
-      sync(projectId, jid, resolved, worker)
-    } else {
-      onTabChange?.(resolved)
+    setError('')
+
+    if (jid && Number(jid) !== job?.id) {
+      switchJob(Number(jid), resolved, worker)
+      window.scrollTo(0, 0)
+      return
+    }
+
+    // Instant 0ms in-memory tab switch!
+    if (worker !== undefined && String(worker) !== wid) {
       setWid(String(worker))
-      setError('')
+    }
+    if (resolved !== activeTab) {
+      onTabChange?.(resolved)
+    }
+
+    // Only refresh silently in background if leaving Survey after saving draft/completed changes
+    if (surveyChangedRef.current && !['group-b', 'group-c'].includes(resolved)) {
+      sync(projectId, job?.id, null, worker, { silent: true })
     }
     window.scrollTo(0, 0)
   }
@@ -126,43 +203,63 @@ export default function Occupation({
   // Respond when parent Sidebar switches activeTab
   const prevTabRef = useRef(activeTab)
   useEffect(() => {
-    if (prevTabRef.current === activeTab) return
+    const prev = prevTabRef.current
+    if (prev === activeTab) return
     prevTabRef.current = activeTab
     if (!home) return
     if (!job && !['overview', 'survey-jobs', 'review'].includes(activeTab)) {
       onTabChange?.('survey-jobs')
       return
     }
-    if (['overview', 'plan', 'score', 'review', 'reports'].includes(activeTab)) {
-      sync(projectId, job?.id, activeTab, wid)
+    if (surveyChangedRef.current && ['group-b', 'group-c'].includes(prev) && !['group-b', 'group-c'].includes(activeTab)) {
+      sync(projectId, job?.id, null, wid, { silent: true })
     }
-  }, [activeTab])
+  }, [activeTab, home, job])
 
-  async function run(fn) {
-    setBusy(true)
+  async function run(fn, { mutation = false } = {}) {
+    if (mutation) setMutating(true)
     setError('')
     try {
       return await fn()
     } catch (e) {
       setError(e.message)
-      window.scrollTo(0, 0)
       return false
     } finally {
-      setBusy(false)
+      if (mutation) setMutating(false)
     }
   }
 
   const mutate = (op, body = {}, target = activeTab) =>
-    run(async () => {
-      const r = await request(op, {
-        ...(['member', 'rule', 'job', 'editProject'].includes(op) ? { revision: project.revision } : {}),
-        ...body,
-      })
-      const resolved = LEGACY_INDEX[target] || target
-      const nextJobId = op === 'deleteJob' ? null : ['job', 'forkJob'].includes(op) ? r.id : body.job || job?.id
-      await sync(projectId, nextJobId, resolved, wid)
-      return true
-    })
+    run(
+      async () => {
+        const r = await request(op, {
+          ...(['member', 'rule', 'job', 'editProject'].includes(op) ? { revision: project.revision } : {}),
+          ...body,
+        })
+        const resolved = LEGACY_INDEX[target] || target
+        const nextJobId = op === 'deleteJob' ? null : ['job', 'forkJob'].includes(op) ? r.id : body.job || job?.id
+        jobCacheRef.current.clear()
+        await sync(projectId, nextJobId, resolved, wid, { silent: true })
+        return true
+      },
+      { mutation: true }
+    )
+
+  const markSurveySaved = useCallback(() => {
+    surveyChangedRef.current = true
+  }, [])
+
+  const clearError = useCallback(() => setError(''), [])
+
+  const jobSelectorOptions = useMemo(
+    () =>
+      home?.jobs?.length
+        ? Object.fromEntries(
+            home.jobs.map(j => [j.id, `${jobTitle(j)} (${j.level ? 'Loại ' + j.level : 'Nháp'})`])
+          )
+        : {},
+    [home?.jobs]
+  )
 
   const ctx = {
     ...home,
@@ -174,9 +271,10 @@ export default function Occupation({
     locked,
     dirty,
     wid,
-    busy,
+    busy: mutating,
     error,
-    clearError: () => setError(''),
+    clearError,
+    markSurveySaved,
     go,
     mutate,
     run,
@@ -187,7 +285,14 @@ export default function Occupation({
   }
 
   const renderTab = () => {
-    if (!project) return null
+    if (!project) {
+      return (
+        <Panel
+          title="Đang mở không gian dự án…"
+          sub="Hệ thống đang tải danh mục nghề, mẫu đại diện và phương án đánh giá từ máy chủ."
+        />
+      )
+    }
     if (activeTab === 'overview') return <Dashboard {...ctx} />
     if (activeTab === 'survey-jobs') return <Projects {...ctx} />
     if (!job) {
@@ -215,6 +320,7 @@ export default function Occupation({
     return <Dashboard {...ctx} />
   }
 
+  const headerProject = project || initialProject
   const allApproved = home?.jobs?.length > 0 && home.jobs.every(j => j.state === 'approved')
 
   return (
@@ -222,11 +328,11 @@ export default function Occupation({
       {error && (
         <div role="alert" className="oc-alert">
           {error}
-          <button onClick={() => setError('')}>Đóng</button>
+          <button onClick={clearError}>Đóng</button>
         </div>
       )}
 
-      {/* Top Project Context Bar matching Image 3 */}
+      {/* Top Project Context Bar */}
       <div className="oc-panel" style={{ padding: '16px 20px', marginBottom: 16 }}>
         <div
           style={{
@@ -255,14 +361,14 @@ export default function Occupation({
             }}
           >
             <ArrowLeft size={15} /> Tất cả dự án{' '}
-            {project && (
+            {headerProject && (
               <span style={{ color: '#181c29' }}>
-                / {project.company} / {project.name}
+                / {headerProject.company} / {headerProject.name}
               </span>
             )}
           </button>
 
-          {project && (
+          {headerProject && (
             <div className="oc-actions" style={{ height: 'auto' }}>
               <span className={`oc-tag ${allApproved ? 'ok' : 'pending'}`}>
                 {allApproved ? 'Đã hoàn thành' : 'Đang thực hiện'}
@@ -271,16 +377,21 @@ export default function Occupation({
                 type="button"
                 title="Đồng bộ dữ liệu dự án"
                 aria-label="Tải lại dự án"
+                disabled={loading || syncing}
                 style={{ height: 32, minHeight: 32, padding: '0 10px' }}
-                onClick={() => safe() && sync()}
+                onClick={() => {
+                  if (!safe()) return
+                  jobCacheRef.current.clear()
+                  sync()
+                }}
               >
-                <RefreshCw size={14} /> Làm mới
+                <RefreshCw size={14} /> {syncing ? 'Đang tải…' : 'Làm mới'}
               </button>
             </div>
           )}
         </div>
 
-        {project && (
+        {headerProject && (
           <div
             style={{
               display: 'grid',
@@ -290,12 +401,30 @@ export default function Occupation({
             }}
           >
             <div>
-              <h2 style={{ fontSize: 17.5, fontWeight: 700, color: '#181c29', margin: 0, letterSpacing: '-0.01em', lineHeight: 1.35 }}>
-                {project.company.toUpperCase()} – {project.name.toUpperCase()}
+              <h2
+                style={{
+                  fontSize: 17.5,
+                  fontWeight: 700,
+                  color: '#181c29',
+                  margin: 0,
+                  letterSpacing: '-0.01em',
+                  lineHeight: 1.35,
+                }}
+              >
+                {(headerProject.company || '').toUpperCase()} – {(headerProject.name || '').toUpperCase()}
               </h2>
               <div style={{ fontSize: 13.5, color: '#5b6475', marginTop: 4 }}>
-                Mã dự án: <strong style={{ color: '#181c29' }}>{meta?.projectCode || `PLLD-${project.id}`}</strong> · Đơn vị đánh giá:{' '}
-                {project.agency} · Quyền của bạn: <strong style={{ color: '#181c29' }}>{roles[project.role]}</strong>
+                Mã dự án:{' '}
+                <strong style={{ color: '#181c29' }}>
+                  {meta?.projectCode || `PLLD-${headerProject.id}`}
+                </strong>{' '}
+                · Đơn vị đánh giá: {headerProject.agency}
+                {project?.role && (
+                  <>
+                    {' '}
+                    · Quyền của bạn: <strong style={{ color: '#181c29' }}>{roles[project.role]}</strong>
+                  </>
+                )}
               </div>
             </div>
 
@@ -304,20 +433,18 @@ export default function Occupation({
                 label="Nghề, công việc · Nơi đánh giá đang thao tác"
                 empty={null}
                 value={job.id}
-                options={Object.fromEntries(
-                  home.jobs.map(j => [j.id, `${jobTitle(j)} (${j.level ? 'Loại ' + j.level : 'Nháp'})`])
-                )}
-                onChange={id => safe() && sync(project.id, Number(id), activeTab)}
+                options={jobSelectorOptions}
+                onChange={id => switchJob(Number(id), activeTab)}
               />
             )}
           </div>
         )}
       </div>
 
-      <fieldset disabled={busy}>{renderTab()}</fieldset>
-      {busy && (
+      {renderTab()}
+      {loading && (
         <div role="status" className="oc-busy">
-          Đang đồng bộ dữ liệu dự án…
+          Đang tải không gian dự án…
         </div>
       )}
     </div>

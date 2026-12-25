@@ -21,18 +21,16 @@ final class RecordService
 
     public function workspace(User $user): array
     {
-        return DB::transaction(function () use ($user) {
-            $draft = $this->readSlot('draft:'.$user->id);
-            $settings = $this->readSlot('preferences:'.$user->id);
-            if ($draft['value']) {
-                foreach (['progress', 'results'] as $field) {
-                    $draft['value'][$field] = (object) $draft['value'][$field];
-                }
+        $draft = $this->readSlot('draft:'.$user->id);
+        $settings = $this->readSlot('preferences:'.$user->id);
+        if ($draft['value']) {
+            foreach (['progress', 'results'] as $field) {
+                $draft['value'][$field] = (object) $draft['value'][$field];
             }
-            $records = $this->records($user->isAdmin());
+        }
+        $records = $this->records($user->isAdmin());
 
-            return ['user' => $user->profile()] + compact('records', 'draft', 'settings');
-        });
+        return ['user' => $user->profile()] + compact('records', 'draft', 'settings');
     }
 
     public function records(bool $includeTrash = false): array

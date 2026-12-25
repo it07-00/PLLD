@@ -183,7 +183,7 @@ export default function AttentionTest({ onComplete, onProgress, initialState, co
                     fontSize: 17,
                     fontWeight: 700,
                     cursor: done ? 'default' : 'pointer',
-                    transition: 'all 0.12s ease',
+                    transition: 'background-color 0.08s ease, border-color 0.08s ease, color 0.08s ease',
                     boxShadow: done ? 'none' : '0 2px 5px rgba(15,23,42,0.04)',
                   }}
                 >

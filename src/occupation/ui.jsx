@@ -43,11 +43,11 @@ export function Times({data,set}){
   }}/>)}</div>
 }
 export const choices=r=>Object.fromEntries(r.bands.map((b,i)=>[i+1,b?(i+1)+' điểm · '+b:'']).filter(x=>x[1]))
-export function Scale({r}){
+export const Scale = React.memo(function Scale({r}){
   return <details><summary>Thang điểm · {r.unit} · {types[r.type]}</summary>
     <p>{r.method} · {r.condition} · {r.legal} · {r.version}</p>
     {r.bands.map((b,i)=>b&&<div key={i}><b>{i+1} điểm</b> · {b}</div>)}<p>{r.note} {r.evidence} {r.weight}</p></details>
-}
+})
 export function Values({r,data,set,measure=false}){
   const f=bind(data,set)
   const opts=r.type==='choice'?{options:choices(r)}:{inputMode:'decimal'}

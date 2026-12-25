@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { roles, states, types, Badge, Field, Panel, Table, Scale, bind, jobTitle, when } from './ui'
 
@@ -526,36 +526,128 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
 export function Dashboard({ jobs, allWorkers, go }) {
   const [filters, set] = useState({})
   const f = bind(filters, set)
-  const options = (items, k) => Object.fromEntries(items.filter(x => x[k]).map(x => [x[k], x[k]]))
-  const selected = jobs.filter(j =>
-    ['factory', 'department', 'name', 'state'].every(k => !filters[k] || filters[k] === j[k])
-  )
-  const ids = new Set(selected.map(j => j.id))
-  const workers = allWorkers.filter(w => ids.has(w.job) && (!filters.username || filters.username === w.username))
-  const matching = new Set(workers.map(w => w.job))
-  const list = selected.filter(j => !filters.username || matching.has(j.id))
 
-  const totalPop = list.reduce((s, j) => s + Number(j.population || 0), 0)
-  const totalReq = list.reduce((s, j) => s + Number(j.required || 0), 0)
-  const count = workers.length
-  const done = workers.filter(w => w.done).length
-  const aLinked = workers.filter(w => w.linked).length
-  const bDone = workers.filter(w => w.b_count > 0).length
-  const cDone = workers.filter(w => w.c_count > 0).length
-  const classified = list.filter(j => j.level).length
-  const approved = list.filter(j => j.state === 'approved').length
+  const filterOptions = useMemo(() => {
+    const opts = (items, k) => {
+      const obj = {}
+      for (const x of items) if (x[k]) obj[x[k]] = x[k]
+      return obj
+    }
+    return {
+      factory: opts(jobs, 'factory'),
+      department: opts(jobs, 'department'),
+      name: opts(jobs, 'name'),
+      username: opts(allWorkers, 'username'),
+      state: Object.fromEntries(Object.entries(states).slice(0, 4)),
+    }
+  }, [jobs, allWorkers])
 
-  const pct = (num, den) => (den > 0 ? Math.min(100, Math.round((num / den) * 100)) : 0)
-  const surveyStagePct = list.length ? pct(list.filter(j => allWorkers.some(w => w.job === j.id)).length, list.length) : 0
-  const aPct = count ? pct(aLinked, count) : 0
-  const bPct = count ? pct(bDone, count) : 0
-  const cPct = count ? pct(cDone, count) : 0
-  const classPct = list.length ? pct(classified, list.length) : 0
-  const overallPct = list.length
-    ? approved === list.length
-      ? 100
-      : Math.round((surveyStagePct + aPct + bPct + cPct + classPct) / 5)
-    : 0
+  const {
+    list,
+    workersByJob,
+    totalPop,
+    totalReq,
+    count,
+    done,
+    aLinked,
+    bDone,
+    cDone,
+    classified,
+    approved,
+    surveyStagePct,
+    aPct,
+    bPct,
+    cPct,
+    classPct,
+    overallPct,
+    levelCounts,
+  } = useMemo(() => {
+    const selected = jobs.filter(j =>
+      ['factory', 'department', 'name', 'state'].every(k => !filters[k] || filters[k] === j[k])
+    )
+    const ids = new Set(selected.map(j => j.id))
+    const allJobHasWorkers = new Set()
+    for (const w of allWorkers) allJobHasWorkers.add(w.job)
+
+    const workers = []
+    const matching = new Set()
+    const byJob = new Map()
+
+    for (const w of allWorkers) {
+      if (!ids.has(w.job)) continue
+      if (filters.username && filters.username !== w.username) continue
+      workers.push(w)
+      matching.add(w.job)
+      const entry = byJob.get(w.job) || { total: 0, done: 0 }
+      entry.total++
+      if (w.done) entry.done++
+      byJob.set(w.job, entry)
+    }
+
+    const filteredJobs = selected.filter(j => !filters.username || matching.has(j.id))
+    let popSum = 0
+    let reqSum = 0
+    let classCnt = 0
+    let appCnt = 0
+    let withWorkersCnt = 0
+    const lvCounts = { I: 0, II: 0, III: 0, IV: 0, V: 0, VI: 0 }
+
+    for (const j of filteredJobs) {
+      popSum += Number(j.population || 0)
+      reqSum += Number(j.required || 0)
+      if (j.level) {
+        classCnt++
+        if (lvCounts[j.level] !== undefined) lvCounts[j.level]++
+      }
+      if (j.state === 'approved') appCnt++
+      if (allJobHasWorkers.has(j.id)) withWorkersCnt++
+    }
+
+    let doneCnt = 0
+    let linkedCnt = 0
+    let bCnt = 0
+    let cCnt = 0
+    for (const w of workers) {
+      if (w.done) doneCnt++
+      if (w.linked) linkedCnt++
+      if (w.b_count > 0) bCnt++
+      if (w.c_count > 0) cCnt++
+    }
+
+    const wCount = workers.length
+    const pct = (num, den) => (den > 0 ? Math.min(100, Math.round((num / den) * 100)) : 0)
+    const sPct = filteredJobs.length ? pct(withWorkersCnt, filteredJobs.length) : 0
+    const gAPct = wCount ? pct(linkedCnt, wCount) : 0
+    const gBPct = wCount ? pct(bCnt, wCount) : 0
+    const gCPct = wCount ? pct(cCnt, wCount) : 0
+    const cPctVal = filteredJobs.length ? pct(classCnt, filteredJobs.length) : 0
+    const oPct = filteredJobs.length
+      ? appCnt === filteredJobs.length
+        ? 100
+        : Math.round((sPct + gAPct + gBPct + gCPct + cPctVal) / 5)
+      : 0
+
+    return {
+      list: filteredJobs,
+      workersByJob: byJob,
+      totalPop: popSum,
+      totalReq: reqSum,
+      count: wCount,
+      done: doneCnt,
+      aLinked: linkedCnt,
+      bDone: bCnt,
+      cDone: cCnt,
+      classified: classCnt,
+      approved: appCnt,
+      surveyStagePct: sPct,
+      aPct: gAPct,
+      bPct: gBPct,
+      cPct: gCPct,
+      classPct: cPctVal,
+      overallPct: oPct,
+      levelCounts: lvCounts,
+    }
+  }, [jobs, allWorkers, filters])
 
   return (
     <>
@@ -636,10 +728,7 @@ export function Dashboard({ jobs, allWorkers, go }) {
           ].map(([k, l]) =>
             f(k, l, {
               empty: 'Tất cả',
-              options:
-                k === 'state'
-                  ? Object.fromEntries(Object.entries(states).slice(0, 4))
-                  : options(k === 'username' ? allWorkers : jobs, k),
+              options: filterOptions[k],
             })
           )}
         </div>
@@ -647,18 +736,18 @@ export function Dashboard({ jobs, allWorkers, go }) {
           {['I', 'II', 'III', 'IV', 'V', 'VI'].map(l => (
             <div key={l}>
               Loại {l}
-              <strong>{list.filter(j => j.level === l).length}</strong>
+              <strong>{levelCounts[l]}</strong>
             </div>
           ))}
         </div>
         <Table
           heads={['Nhà máy / Bộ phận / Nghề / Nơi đánh giá', 'Mẫu cần', 'Phiếu xong', 'Xếp loại', 'Hồ sơ', 'Thao tác']}
           rows={list.map(j => () => {
-            const ws = workers.filter(w => w.job === j.id)
+            const ws = workersByJob.get(j.id) || { total: 0, done: 0 }
             return [
               jobTitle(j),
               j.required,
-              ws.filter(w => w.done).length + ' / ' + ws.length,
+              ws.done + ' / ' + ws.total,
               j.level ? <b>Loại {j.level}</b> : '—',
               <Badge state={j.state} />,
               <div className="oc-actions">

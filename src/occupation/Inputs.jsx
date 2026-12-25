@@ -1,6 +1,4 @@
-import React, { useState } from 'react'
-import ExcelJS from 'exceljs'
-import { saveAs } from 'file-saver'
+import React, { useDeferredValue, useMemo, useState } from 'react'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
 
@@ -29,6 +27,7 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
   const cols = headers[op]
 
   async function template() {
+    const [{ default: ExcelJS }, { saveAs }] = await Promise.all([import('exceljs'), import('file-saver')])
     const wb = new ExcelJS.Workbook()
     const sheet = wb.addWorksheet('Nhập liệu')
     sheet.addRow(cols).font = { bold: true }
@@ -42,6 +41,7 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
 
   async function load(file) {
     set([])
+    const { default: ExcelJS } = await import('exceljs')
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(await file.arrayBuffer())
     const sheet = wb.worksheets[0]
@@ -162,12 +162,22 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
 export function Workers(ctx) {
   const { workers, allow, locked, mutate, go, check, busy, error, clearError } = ctx
   const [q, search] = useState('')
+  const deferredQ = useDeferredValue(q)
   const [workerModal, setWorkerModal] = useState(null)
   const [removingWorker, setRemovingWorker] = useState(null)
   const [excelOpen, setExcelOpen] = useState(false)
   const f = bind(workerModal || {}, setWorkerModal)
   const edit = allow('manager') && !locked
-  const list = workers.filter(w => person(w).toLowerCase().includes(q.trim().toLowerCase()))
+
+  const indexedWorkers = useMemo(
+    () => workers.map(w => ({ w, hay: person(w).toLowerCase() })),
+    [workers]
+  )
+  const list = useMemo(() => {
+    const needle = deferredQ.trim().toLowerCase()
+    if (!needle) return workers
+    return indexedWorkers.filter(item => item.hay.includes(needle)).map(item => item.w)
+  }, [workers, indexedWorkers, deferredQ])
 
   return (
     <Panel
@@ -343,10 +353,28 @@ export function Measures(ctx) {
   const [deletingMeasure, setDeletingMeasure] = useState(null)
   const [excelOpen, setExcelOpen] = useState(false)
   const f = bind(measureModal || {}, setMeasureModal)
-  const rules = Object.values(job.rules).filter(r => r.group === 'A')
+  const rules = useMemo(() => Object.values(job.rules).filter(r => r.group === 'A'), [job.rules])
   const r = measureModal ? job.rules[measureModal.code] : null
-  const aDevices = devices.filter(d => d.group === 'A')
+  const aDevices = useMemo(() => devices.filter(d => d.group === 'A'), [devices])
   const edit = allow('technician') && !locked
+
+  // O(exposures + workers) precomputed lookup map for position_id|shift -> linked worker count
+  const linkedCountMap = useMemo(() => {
+    const shiftByWorker = new Map()
+    for (const w of workers) shiftByWorker.set(w.id, w.shift)
+    const counts = new Map()
+    const seen = new Set()
+    for (const e of exposures) {
+      const sh = shiftByWorker.get(e.worker)
+      if (!sh) continue
+      const pairKey = `${e.position_id}|${sh}|${e.worker}`
+      if (seen.has(pairKey)) continue
+      seen.add(pairKey)
+      const bucket = `${e.position_id}|${sh}`
+      counts.set(bucket, (counts.get(bucket) || 0) + 1)
+    }
+    return counts
+  }, [exposures, workers])
 
   return (
     <>
@@ -390,8 +418,7 @@ export function Measures(ctx) {
         <Table
           heads={['Mã đo', 'Chỉ tiêu', 'Vị trí / ca', 'Thời điểm và kết quả', 'Liên kết', 'Thao tác']}
           rows={measures.map(m => () => {
-            const related = new Set(exposures.filter(e => e.position_id === m.position_id).map(e => e.worker))
-            const n = workers.filter(w => related.has(w.id) && w.shift === m.shift).length
+            const n = linkedCountMap.get(`${m.position_id}|${m.shift}`) || 0
             return [
               '#' + m.id,
               m.code + ' · ' + job.rules[m.code].name,
@@ -572,17 +599,24 @@ export function Measures(ctx) {
   )
 }
 
-export function Picker({ wid, workers, go, tab }) {
-  return (
-    <Field
-      label="Người lao động"
-      value={wid}
-      empty={null}
-      options={Object.fromEntries(workers.map(w => [w.id, person(w) + ' · ' + w.shift]))}
-      onChange={id => go(tab, id)}
-    />
-  )
-}
+export const Picker = React.memo(
+  function Picker({ wid, workers, go, tab }) {
+    const options = useMemo(
+      () => Object.fromEntries(workers.map(w => [w.id, person(w) + ' · ' + w.shift])),
+      [workers]
+    )
+    return (
+      <Field
+        label="Người lao động"
+        value={wid}
+        empty={null}
+        options={options}
+        onChange={id => go(tab, id)}
+      />
+    )
+  },
+  (prev, next) => prev.wid === next.wid && prev.workers === next.workers && prev.tab === next.tab
+)
 
 export function Exposure(ctx) {
   const { workers, wid, exposures, measures, allow, locked, mutate, busy, error, clearError } = ctx

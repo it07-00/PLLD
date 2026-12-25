@@ -1,8 +1,3 @@
-import ExcelJS from 'exceljs'
-import JSZip from 'jszip'
-import pdfMake from 'pdfmake/build/pdfmake'
-import fonts from 'pdfmake/build/vfs_fonts'
-import {saveAs} from 'file-saver'
 import {fmt,states,when,jobTitle} from './ui'
 
 export const titles=['Phiếu khảo sát cá nhân','Kết quả đo nhóm A','Kết quả khảo sát B và C','Phân bổ thời gian tiếp xúc','Lựa chọn yếu tố đặc trưng','Phiếu ghi tổng hợp kết quả đo, đánh giá điều kiện lao động','Tổng hợp nghề và nơi đánh giá','Danh sách người lao động','Phụ lục kết quả đánh giá','Báo cáo phân loại điều kiện lao động']
@@ -79,6 +74,7 @@ export function buildReport(i,ctx,wid){
 
 const xml=s=>String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
 async function word({title,description,sections}){
+  const { default: JSZip } = await import('jszip')
   const z=new JSZip()
   z.file('[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
   z.file('_rels/.rels','<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
@@ -93,6 +89,7 @@ async function word({title,description,sections}){
   return z.generateAsync({type:'blob',compression:'DEFLATE'})
 }
 async function excel({title,description,sections}){
+  const { default: ExcelJS } = await import('exceljs')
   const wb=new ExcelJS.Workbook()
   sections.forEach(({name,rows},i)=>{
     const s=wb.addWorksheet((i+1+' '+name).replace(/[\\/?:*\[\]]/g,' ').slice(0,31))
@@ -115,7 +112,11 @@ async function excel({title,description,sections}){
   })
   return new Blob([await wb.xlsx.writeBuffer()])
 }
-function pdf({title,description,sections}){
+async function pdf({title,description,sections}){
+  const [{ default: pdfMake }, { default: fonts }] = await Promise.all([
+    import('pdfmake/build/pdfmake'),
+    import('pdfmake/build/vfs_fonts'),
+  ])
   const content=[{text:title,fontSize:17,bold:true,color:'#1e293b',margin:[0,0,0,7]},...description]
   for(const {name,rows} of sections){
     content.push({text:name,fontSize:12,bold:true,margin:[0,12,0,5],color:'#1e293b'},{
@@ -125,6 +126,9 @@ function pdf({title,description,sections}){
     footer:(n,total)=>({text:n+' / '+total,alignment:'center',fontSize:8})},null,null,fonts.pdfMake?.vfs||fonts).getBlob(resolve))
 }
 export async function download(report,format,id){
-  const blob=await ({pdf,docx:word,xlsx:excel})[format](report)
+  const [{ saveAs }, blob] = await Promise.all([
+    import('file-saver'),
+    ({pdf,docx:word,xlsx:excel})[format](report),
+  ])
   saveAs(blob,'DKLD-'+id+'-'+report.title+'.'+format)
 }

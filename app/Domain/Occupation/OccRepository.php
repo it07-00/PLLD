@@ -273,7 +273,7 @@ final class OccRepository
             $j['required'] = sampleSize($j['population'], (float) $j['margin']);
             unset($j['result']);
         }
-        $workers = $this->rows('SELECT w.*,s.revision,s.done,s.modified,u.username,s.author,s.b_count,s.c_count FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id LEFT JOIN plld_users u ON u.id=s.author WHERE w.project=? ORDER BY w.id', [$project]);
+        $workers = $this->rows('SELECT w.id,w.job,s.done,u.username,s.b_count,s.c_count FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id LEFT JOIN plld_users u ON u.id=s.author WHERE w.project=? ORDER BY w.id', [$project]);
         $coverage = $this->rows('SELECT DISTINCT e.worker FROM occ_exposures e JOIN occ_workers w ON w.id=e.worker JOIN occ_measures m ON m.position_id=e.position_id AND m.shift=w.shift WHERE w.project=?'.($this->db->getDriverName() === 'mysql' ? ' AND BINARY m.shift=BINARY w.shift' : ''), [$project]);
         $linked = array_fill_keys(array_column($coverage, 'worker'), true);
         foreach ($workers as &$w) {

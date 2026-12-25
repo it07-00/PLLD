@@ -1,9 +1,10 @@
-import React,{useState} from 'react'
+import React, { useMemo, useState } from 'react'
 import {Panel,Field,person,Badge} from './ui'
 import {buildReport,titles,download} from './reports'
 import {FileText,FileSpreadsheet,FileDown} from 'lucide-react'
 export default function Reports({job,wid,project,workers,request,run}){
   const [id,set]=useState(wid)
+  const workerOptions = useMemo(() => Object.fromEntries(workers.map(w=>[w.id,person(w)])), [workers])
   const exportFile=(i,format)=>run(async()=>{
     const result=await request('report',{kind:i,format})
     if(i===0){
@@ -26,7 +27,7 @@ export default function Reports({job,wid,project,workers,request,run}){
     await download(report,format,job.id)
   })
   return <Panel title="Xuất báo cáo" action={<Badge state={job.state}/>} sub="Báo cáo trước phê duyệt có nhãn riêng. Phiếu tổng hợp lập riêng cho từng nghề tại từng nơi.">
-    <Field label="Người lao động cho phiếu cá nhân" options={Object.fromEntries(workers.map(w=>[w.id,person(w)]))} value={id} onChange={set}/>
+    <Field label="Người lao động cho phiếu cá nhân" options={workerOptions} value={id} onChange={set}/>
     {titles.map((t,i)=><div className="oc-line oc-report" key={i}><h4>{i+1}. {t}</h4>
       <div className="oc-actions">{[['docx','Word',FileText,'#1d4ed8','#eff6ff','#bfdbfe'],['xlsx','Excel',FileSpreadsheet,'#15803d','#ecfdf5','#bbf7d0'],['pdf','PDF',FileDown,'#dc2626','#fef2f2','#fecaca']].map(([format,label,Icon,fg,bg,bd])=><button key={format} disabled={!i&&!id} title={`Xuất ${label}`} style={{color:fg,background:bg,borderColor:bd}} onClick={()=>exportFile(i,format)}><Icon size={15}/>{label}</button>)}</div>
     </div>)}

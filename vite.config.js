@@ -9,7 +9,20 @@ export default defineConfig(({mode}) => mode === 'laravel' ? {
   build:{
     manifest:'manifest.json',
     outDir:'public/build',
-    rollupOptions:{input:['src/main.jsx','resources/css/projects.css']},
+    chunkSizeWarningLimit:1600,
+    rollupOptions:{
+      input:['src/main.jsx','resources/css/projects.css'],
+      output:{
+        manualChunks(id){
+          if(!id.includes('node_modules'))return undefined
+          if(id.includes('pdfmake'))return 'export-pdf'
+          if(id.includes('exceljs'))return 'export-excel'
+          if(id.includes('jszip')||id.includes('file-saver'))return 'export-doc'
+          if(id.includes('react')||id.includes('lucide-react'))return 'vendor-ui'
+          return undefined
+        },
+      },
+    },
   },
 } : {
   plugins:[react(), viteSingleFile()],

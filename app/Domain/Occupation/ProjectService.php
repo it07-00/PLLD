@@ -14,6 +14,13 @@ final class ProjectService
 
     public function execute(User $actor, array $input): array
     {
+        $op = is_string($input['op'] ?? null) ? trim($input['op']) : '';
+        $readOnly = in_array($op, ['list', 'home', 'open', 'survey', 'photo', 'history', 'audit', 'detail', 'reportPage'], true)
+            || ($op === 'sharedCatalog' && trim((string) ($input['sub'] ?? '')) === '');
+        if ($readOnly) {
+            return $this->handle(new OccRepository($this->db, $actor->getKey()), $actor->profile(), $input);
+        }
+
         return $this->db->transaction(fn () => $this->handle(
             new OccRepository($this->db, $actor->getKey()), $actor->profile(), $input
         ), 3);
@@ -148,7 +155,21 @@ final class ProjectService
         $project['role'] = $role;
         $project['rules'] = unpackOcc($project['rules']);
         if ($op === 'home') {
-            return ['project' => $project] + $db->home($pid, $manager);
+            $res = ['project' => $project] + $db->home($pid, $manager);
+            if (! empty($b['withOpen'])) {
+                $reqJobId = ! empty($b['job']) ? (int) $b['job'] : null;
+                $foundJob = null;
+                foreach ($res['jobs'] as $jItem) {
+                    if ($reqJobId !== null && (int) $jItem['id'] === $reqJobId) {
+                        $foundJob = $jItem;
+                        break;
+                    }
+                }
+                $targetJob = $foundJob ?? ($res['jobs'][0] ?? null);
+                $res['detail'] = $targetJob ? $this->openJobPayload($db, $pid, (int) $targetJob['id']) : null;
+            }
+
+            return $res;
         }
         if ($op === 'projectMeta') {
             $this->occAccess($manager);
@@ -256,6 +277,9 @@ final class ProjectService
             return compact('rows');
         }
         if (in_array($op, ['open', 'report'], true)) {
+            if ($op === 'open') {
+                return $this->openJobPayload($db, $pid, $jid, $job);
+            }
             $d = $db->content($jid, $job['result']['plan'] ?? []);
             foreach ($d['workers'] as &$person) {
                 if (! $person['revision']) {
@@ -264,23 +288,16 @@ final class ProjectService
             }
             unset($person);
             $check = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $job['result']['plan'] ?? []);
-            if ($op === 'report') {
-                $this->sameRevision($b, $job);
-                $db->log($pid, $jid, $op, $b);
-                foreach ($d['workers'] as &$w) {
-                    unset($w['payload']);
-                }
-                $homeInfo = $db->home($pid, false);
-                $jobs = $homeInfo['jobs'];
-                $meta = $homeInfo['meta'];
-
-                return compact('job', 'check', 'jobs', 'meta') + $d;
-            }
+            $this->sameRevision($b, $job);
+            $db->log($pid, $jid, $op, $b);
             foreach ($d['workers'] as &$w) {
                 unset($w['payload']);
             }
+            $homeInfo = $db->home($pid, false);
+            $jobs = $homeInfo['jobs'];
+            $meta = $homeInfo['meta'];
 
-            return compact('job', 'check') + $d;
+            return compact('job', 'check', 'jobs', 'meta') + $d;
         }
         if (in_array($op, ['survey', 'history', 'photo', 'upload', 'save', 'recover', 'exposure'], true)) {
             $wid = whole($b['worker'] ?? null);
@@ -484,6 +501,31 @@ final class ProjectService
         $db->log($pid, $jid, $op, $audit, $wid ?? null);
 
         return $out + ['jobRevision' => $job['revision'] + 1];
+    }
+
+    private function openJobPayload(OccRepository $db, int $pid, int $jid, ?array $preloadedJob = null): array
+    {
+        if ($preloadedJob === null) {
+            $job = $db->one('SELECT * FROM occ_jobs WHERE project=? AND id=?', [$pid, $jid]);
+            $job['rules'] = unpackOcc($job['rules']);
+            $job['result'] = unpackOcc($job['result']);
+        } else {
+            $job = $preloadedJob;
+        }
+        $d = $db->content($jid, $job['result']['plan'] ?? []);
+        foreach ($d['workers'] as &$person) {
+            if (! $person['revision']) {
+                $person['missing'] = ['Chưa nhập phiếu'];
+            }
+        }
+        unset($person);
+        $check = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $job['result']['plan'] ?? []);
+        foreach ($d['workers'] as &$w) {
+            unset($w['payload']);
+        }
+        unset($w);
+
+        return compact('job', 'check') + $d;
     }
 
     private function saveSurvey(OccRepository $db, array $job, array $w, array $b): array
