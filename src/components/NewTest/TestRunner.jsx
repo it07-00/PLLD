@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react'
 import MemoryTest from '../Tests/MemoryTest'
 import SoundTest from '../Tests/SoundTest'
 import VisualTest from '../Tests/VisualTest'
+import AttentionTest from '../Tests/AttentionTest'
 import { Button } from '../UI/UI'
 import styles from './NewTest.module.css'
 
@@ -9,6 +10,7 @@ const TESTS = [
   { key: 'sound', name: 'Phản xạ thính vận động', Component: SoundTest },
   { key: 'visual', name: 'Phản xạ thị vận động', Component: VisualTest },
   { key: 'memory', name: 'Trí nhớ', Component: MemoryTest },
+  { key: 'attention', name: 'Khả năng chú ý', Component: AttentionTest },
 ]
 
 export default function TestRunner({ onComplete, selectedTests, initialResults = {}, initialProgress = {}, onProgress }) {

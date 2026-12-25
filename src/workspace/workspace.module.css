@@ -1,0 +1,734 @@
+/* ── System Portal & Project Workspace Shared Paces Styles ── */
+.portal {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.kpiGrid4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.kpiCard {
+  background: #ffffff;
+  border: 1px solid #eceef3;
+  border-radius: 10px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  text-align: left;
+}
+
+.kpiCardBtn {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kpiCardBtn:hover {
+  transform: translateY(-2px);
+  border-color: #e4c696;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05);
+}
+
+.kpiHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kpiLabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #7c8498;
+}
+
+.kpiBadgeIcon {
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  background: #fff5e6;
+  color: #e0912a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kpiBadgeGreen {
+  background: #ecfdf5;
+  color: #16a34a;
+}
+
+.kpiBadgeBlue {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.kpiValue {
+  display: block;
+  margin: 10px 0 6px;
+  font-size: 26px;
+  font-weight: 700;
+  color: #181c29;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.kpiSub {
+  font-size: 12px;
+  color: #7c8498;
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.searchWrap {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 440px;
+}
+
+.searchWrap svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #8a92a6;
+  pointer-events: none;
+}
+
+.searchBox {
+  width: 100%;
+  height: 38px;
+  padding: 0 13px 0 38px;
+  border: 1px solid #dfe3ec;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 13.5px;
+  color: #181c29;
+}
+
+.searchBox:focus {
+  outline: none;
+  border-color: #1b1e29;
+  box-shadow: 0 0 0 3px rgba(244, 188, 113, 0.22);
+}
+
+.btnGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── Project Cards (Image 1) ── */
+.projectList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.projectCard {
+  background: #ffffff;
+  border: 1px solid #eceef3;
+  border-radius: 10px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.projectCard:hover {
+  border-color: #dfc395;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.055);
+  transform: translateY(-1px);
+}
+
+.projectCardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.projectCompany {
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #181c29;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.projectSubtitle {
+  font-size: 13.5px;
+  color: #5b6475;
+  margin-top: 2px;
+}
+
+.projectTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: #6c7486;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f4f5f8;
+  color: #4b5563;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.35;
+}
+
+.tagBlue {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.tagAmber {
+  background: #fff5e6;
+  color: #b86e14;
+  border: 1px solid #f5d4a1;
+}
+
+.tagGreen {
+  background: #ecfdf5;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.formatIcons {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.fmtIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.fmtIcon b {
+  font-weight: 700;
+}
+
+.fmtWord {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.fmtExcel {
+  background: #ecfdf5;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+
+.fmtPdf {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.iconTrashBtn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #8a92a6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.iconTrashBtn:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.progressTrack {
+  width: 100%;
+  height: 7px;
+  background: #eef0f5;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e59a38 0%, #16a34a 100%);
+  transition: width 0.35s ease;
+}
+
+.projectCardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  flex-wrap: wrap;
+}
+
+.progressLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #4b5563;
+}
+
+/* ── Customer Hierarchy Tree (Image 2) ── */
+.treeNote {
+  padding: 12px 16px;
+  border-radius: 9px;
+  background: #fffaf2;
+  border: 1px solid #f2d5a4;
+  font-size: 13px;
+  color: #374151;
+  line-height: 1.55;
+}
+
+.treeContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.treeCompany {
+  border: 1px solid #eceef3;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.treeCompanyBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: none;
+  background: #fafbfc;
+  color: #181c29;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.treeCompanyBtn:hover {
+  background: #f3f5f8;
+}
+
+.treeCompanyMeta {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6c7486;
+}
+
+.treeFactories {
+  padding: 8px 16px 14px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid #f0f2f6;
+}
+
+.treeFactory {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.treeFactoryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #1f2937;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.treeFactoryBtn:hover {
+  background: #f4f5f8;
+}
+
+.treeProjects {
+  padding-left: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.treeProjectItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid #eceef3;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #181c29;
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.treeProjectItem:hover {
+  background: #1b1e29;
+  border-color: #1b1e29;
+  color: #ffffff;
+}
+
+.treeProjectItem:hover .treeProjMeta {
+  color: #f4bc71;
+}
+
+.treeProjLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+}
+
+.treeProjMeta {
+  font-size: 12px;
+  color: #6c7486;
+  font-weight: 500;
+}
+
+/* ── Clone Modal & Forms (Image 5) ── */
+.panelForm {
+  background: #ffffff;
+  border: 1px solid #e4c696;
+  border-radius: 10px;
+  padding: 20px 22px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.formGrid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.formGrid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cloneCompare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 9px;
+  background: #fafbfc;
+  border: 1px solid #eceef3;
+}
+
+.cloneGood h4 {
+  color: #15803d;
+  font-size: 13px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cloneSkip h4 {
+  color: #dc2626;
+  font-size: 13px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cloneCompare ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  color: #374151;
+}
+
+/* ── Segmented Sub-tabs ── */
+.subTabs {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 5px;
+  background: #ffffff;
+  border: 1px solid #eceef3;
+  border-radius: 9px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.subTab {
+  height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #5b6475;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.subTab:hover {
+  background: #f4f5f8;
+  color: #181c29;
+}
+
+.subTabActive {
+  background: #1b1e29 !important;
+  color: #ffffff !important;
+}
+
+.subTabActive svg {
+  color: #f4bc71;
+}
+
+/* ── Clean Tables & Level Grid ── */
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #5b6475;
+  background: #f8f9fb;
+  border-top: 1px solid #eceef3;
+  border-bottom: 1px solid #eceef3;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid #f1f3f7;
+  color: #181c29;
+  vertical-align: middle;
+}
+
+.table td:first-child,
+.table td:nth-child(2),
+.table td:last-child {
+  white-space: nowrap;
+}
+
+.table tbody tr:hover {
+  background: #fafbfc;
+}
+
+.levelGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.levelBox {
+  padding: 13px 14px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #eceef3;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.levelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.levelBox span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #181c29;
+  white-space: nowrap;
+}
+
+.levelBox strong {
+  font-size: 23px;
+  font-weight: 700;
+  color: #181c29;
+  line-height: 1.15;
+}
+
+.levelBox small {
+  font-size: 11.5px;
+  color: #6c7486;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.levelSafe {
+  background: #f8fcf9;
+  border-color: #d9f0e2;
+}
+.levelSafe svg,
+.levelSafe small {
+  color: #15803d;
+}
+
+.levelWarn {
+  background: #fffbf4;
+  border-color: #f4dcb3;
+}
+.levelWarn svg,
+.levelWarn small {
+  color: #b86e14;
+}
+
+.levelDanger {
+  background: #fff8f8;
+  border-color: #fad1d1;
+}
+.levelDanger svg,
+.levelDanger small {
+  color: #dc2626;
+}
+
+.empty {
+  text-align: center;
+  padding: 34px 16px;
+  color: #6c7486;
+  font-size: 13.5px;
+}
+
+.alertErr {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.alertOk {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@media (max-width: 1100px) {
+  .kpiGrid4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .twoCol,
+  .projectList {
+    grid-template-columns: 1fr;
+  }
+  .levelGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .formGrid3,
+  .formGrid2,
+  .cloneCompare {
+    grid-template-columns: 1fr;
+  }
+  .kpiGrid4 {
+    grid-template-columns: 1fr;
+  }
+  .levelGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

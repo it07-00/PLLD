@@ -2,51 +2,196 @@ import React from 'react'
 import styles from './Layout.module.css'
 import { LOGO_BASE64 } from '../../store/logo'
 import {
-  Building2,
-  ShieldCheck,
-  BriefcaseBusiness,
   LayoutDashboard,
-  FlaskConical,
-  ClipboardList,
+  Building2,
+  FolderKanban,
+  CalendarDays,
   BarChart2,
+  Database,
+  Users,
   Settings,
+  ShieldCheck,
+  ClipboardList,
+  Clock,
+  ListChecks,
+  Thermometer,
+  Brain,
+  Accessibility,
+  Calculator,
+  FileCheck2,
+  FileOutput,
+  ArrowLeft,
   ChevronRight,
+  ChevronDown,
 } from 'lucide-react'
 
-const MAIN_ITEMS = [
-  { key: 'dashboard', label: 'Tổng quan', icon: <LayoutDashboard size={18} /> },
-  { key: 'new-test', label: 'Kiểm tra mới', icon: <FlaskConical size={18} /> },
-  { key: 'history', label: 'Lịch sử', icon: <ClipboardList size={18} /> },
-  { key: 'stats', label: 'Thống kê', icon: <BarChart2 size={18} /> },
+export const SYSTEM_NAV = [
+  { key: 'overview', label: 'Tổng quan', icon: <LayoutDashboard size={18} /> },
+  { key: 'customers', label: 'Khách hàng', icon: <Building2 size={18} /> },
+  { key: 'projects', label: 'Dự án', icon: <FolderKanban size={18} /> },
+  { key: 'schedule', label: 'Lịch khảo sát', icon: <CalendarDays size={18} /> },
+  { key: 'system-stats', label: 'Thống kê', icon: <BarChart2 size={18} /> },
+  { key: 'catalog', label: 'Danh mục chuẩn', icon: <Database size={18} /> },
+  { key: 'staff', label: 'Nhân sự', icon: <Users size={18} /> },
+  { key: 'settings', label: 'Cài đặt', icon: <Settings size={18} /> },
 ]
 
-export default function Sidebar({ currentPage, onNavigate, isOpen, onClose, onToggle, authUser, portal, disabled }) {
-  const appItems = [
-    { key: 'occupation', label: 'Điều kiện lao động', icon: <BriefcaseBusiness size={18} /> },
-    ...(portal ? [{ key: 'projects', label: 'Quản lý dự án', icon: <Building2 size={18} /> }] : []),
-    { key: 'settings', label: 'Cài đặt', icon: <Settings size={18} /> },
-    ...(portal && authUser?.role === 'admin' ? [{ key: 'admin', label: 'Quản trị', icon: <ShieldCheck size={18} /> }] : []),
-  ]
+export const PROJECT_NAV = [
+  { key: 'overview', label: 'Tổng quan dự án', icon: <LayoutDashboard size={18} /> },
+  { key: 'survey-jobs', label: 'Khảo sát', icon: <ClipboardList size={18} /> },
+  { key: 'workers', label: 'Người lao động', icon: <Users size={18} /> },
+  { key: 'time', label: 'Thời gian lao động', icon: <Clock size={18} /> },
+  { key: 'plan', label: 'Phương án đánh giá', icon: <ListChecks size={18} /> },
+  { key: 'group-a', label: 'Nhóm A', icon: <Thermometer size={18} /> },
+  {
+    key: 'group-b',
+    label: 'Nhóm B',
+    icon: <Brain size={18} />,
+    children: [
+      { key: '14.1', label: 'Phản xạ thị – vận động' },
+      { key: '14.2', label: 'Phản xạ thính – vận động' },
+      { key: '15.2', label: 'Trí nhớ' },
+      { key: '17.3', label: 'Khả năng chú ý' },
+      { key: 'other', label: 'Tim mạch & chỉ tiêu khác' },
+    ],
+  },
+  { key: 'group-c', label: 'Nhóm C', icon: <Accessibility size={18} /> },
+  { key: 'score', label: 'Tính điểm', icon: <Calculator size={18} /> },
+  { key: 'review', label: 'Soát xét', icon: <FileCheck2 size={18} /> },
+  { key: 'reports', label: 'Báo cáo', icon: <FileOutput size={18} /> },
+]
 
-  const renderItem = item => {
-    const active = currentPage === item.key
+export default function Sidebar({
+  mode = 'system',
+  currentPage,
+  onNavigate,
+  activeProject,
+  projectTab,
+  onProjectTab,
+  bSub = 'all',
+  onSelectBSub,
+  onExitProject,
+  isOpen,
+  onClose,
+  onToggle,
+  authUser,
+  portal,
+  disabled,
+}) {
+  const isProjectMode = mode === 'project'
+
+  const renderSystemMenu = () => {
+    const items = [
+      ...SYSTEM_NAV,
+      ...(portal && authUser?.role === 'admin'
+        ? [{ key: 'admin', label: 'Quản trị hệ thống', icon: <ShieldCheck size={18} /> }]
+        : []),
+    ]
     return (
-      <button
-        key={item.key}
-        type="button"
-        disabled={disabled}
-        title={item.label}
-        aria-label={item.label}
-        aria-current={active ? 'page' : undefined}
-        className={`${styles.navItem} ${active ? styles.navActive : ''}`}
-        onClick={() => onNavigate(item.key)}
-      >
-        <span className={styles.navIcon}>{item.icon}</span>
-        <span className={styles.navLabel}>{item.label}</span>
-        <ChevronRight size={14} className={styles.navArrow} aria-hidden="true" />
-      </button>
+      <>
+        <div className={styles.navSectionLabel}>QUẢN LÝ TOÀN HỆ THỐNG</div>
+        {items.map(item => {
+          const active = currentPage === item.key
+          return (
+            <button
+              key={item.key}
+              type="button"
+              disabled={disabled}
+              title={item.label}
+              aria-label={item.label}
+              aria-current={active ? 'page' : undefined}
+              className={`${styles.navItem} ${active ? styles.navActive : ''}`}
+              onClick={() => onNavigate(item.key)}
+            >
+              <span className={styles.navIcon}>{item.icon}</span>
+              <span className={styles.navLabel}>{item.label}</span>
+              <ChevronRight size={14} className={styles.navArrow} aria-hidden="true" />
+            </button>
+          )
+        })}
+      </>
     )
   }
+
+  const renderProjectMenu = () => (
+    <>
+      <div className={styles.projectContextBox}>
+        <button
+          type="button"
+          disabled={disabled}
+          className={styles.backToAllBtn}
+          onClick={onExitProject}
+          title="Quay lại danh sách tất cả dự án"
+        >
+          <ArrowLeft size={14} />
+          <span>Tất cả dự án</span>
+        </button>
+        {activeProject && (
+          <div className={styles.projectBadgeInfo}>
+            <strong className={styles.projectBadgeCompany}>{activeProject.company}</strong>
+            <span className={styles.projectBadgeName}>{activeProject.name}</span>
+          </div>
+        )}
+      </div>
+
+      <div className={styles.navSectionLabel}>KHÔNG GIAN DỰ ÁN</div>
+      {PROJECT_NAV.map(item => {
+        const active = projectTab === item.key
+        const hasChildren = Array.isArray(item.children)
+        return (
+          <React.Fragment key={item.key}>
+            <button
+              type="button"
+              disabled={disabled}
+              title={item.label}
+              aria-label={item.label}
+              aria-current={active ? 'page' : undefined}
+              className={`${styles.navItem} ${active ? styles.navActive : ''}`}
+              onClick={() => {
+                onProjectTab(item.key)
+                if (item.key === 'group-b') onSelectBSub?.('all')
+              }}
+            >
+              <span className={styles.navIcon}>{item.icon}</span>
+              <span className={styles.navLabel}>{item.label}</span>
+              {hasChildren ? (
+                <ChevronDown
+                  size={14}
+                  className={styles.navArrow}
+                  style={{ transform: active ? 'rotate(0deg)' : 'rotate(-90deg)' }}
+                  aria-hidden="true"
+                />
+              ) : (
+                <ChevronRight size={14} className={styles.navArrow} aria-hidden="true" />
+              )}
+            </button>
+
+            {hasChildren && active && isOpen && (
+              <div className={styles.subNavList}>
+                {item.children.map(sub => {
+                  const subActive = bSub === sub.key
+                  return (
+                    <button
+                      key={sub.key}
+                      type="button"
+                      disabled={disabled}
+                      className={`${styles.subNavItem} ${subActive ? styles.subNavActive : ''}`}
+                      onClick={() => {
+                        onProjectTab('group-b')
+                        onSelectBSub?.(sub.key)
+                      }}
+                    >
+                      {sub.label}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </React.Fragment>
+        )
+      })}
+    </>
+  )
 
   return (
     <>
@@ -56,8 +201,8 @@ export default function Sidebar({ currentPage, onNavigate, isOpen, onClose, onTo
           <div className={styles.brandGroup}>
             <img src={`data:image/png;base64,${LOGO_BASE64}`} alt="Bảo Châu" className={styles.logoImg} />
             <div className={styles.logoText}>
-              <span className={styles.logoTitle}>Bảo Châu</span>
-              <span className={styles.logoSub}>Phân loại lao động</span>
+              <span className={styles.logoTitle}>BẢO CHÂU PLLĐ</span>
+              <span className={styles.logoSub}>Hệ thống quản lý phân loại LĐ</span>
             </div>
           </div>
           {onToggle && (
@@ -77,11 +222,7 @@ export default function Sidebar({ currentPage, onNavigate, isOpen, onClose, onTo
         </div>
 
         <nav className={styles.nav} aria-label="Trình đơn chính">
-          <div className={styles.navSectionLabel}>CHÍNH</div>
-          {MAIN_ITEMS.map(renderItem)}
-
-          <div className={styles.navSectionLabel}>NGHIỆP VỤ &amp; QUẢN LÝ</div>
-          {appItems.map(renderItem)}
+          {isProjectMode ? renderProjectMenu() : renderSystemMenu()}
         </nav>
 
         <div className={styles.sidebarFooter}>

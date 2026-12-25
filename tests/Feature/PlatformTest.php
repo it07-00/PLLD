@@ -96,4 +96,82 @@ class PlatformTest extends TestCase
         $this->assertSame($staff->password_hash, $staff->fresh()->password_hash);
         $this->assertCount(0, $staff->tokens()->get());
     }
+
+    public function test_project_workspace_supports_plan_schedule_shared_catalog_and_clean_cloning(): void
+    {
+        $admin = $this->account();
+        $token = $admin->issueToken();
+        $url = '/api/v1/occupation';
+
+        // Shared catalog & devices
+        $this->withToken($token)->postJson($url, ['op' => 'sharedCatalog'])
+            ->assertOk()
+            ->assertJsonCount(54, 'rules')
+            ->assertJsonPath('devices.0.code', 'TB-A01');
+
+        // Create project 2026 with job, assessment plan, worker, and A measurement
+        $pid2026 = $this->withToken($token)->postJson($url, [
+            'op' => 'create',
+            'company' => 'Thermtrol',
+            'name' => 'PLLĐ năm 2026',
+            'agency' => 'Môi Trường Bảo Châu',
+            'meta' => ['factory' => 'Nhà máy 1', 'startDate' => '2026-03-01'],
+        ])->assertOk()->json('id');
+
+        $jobId = $this->withToken($token)->postJson($url, [
+            'op' => 'job',
+            'project' => $pid2026,
+            'revision' => 1,
+            'factory' => 'Nhà máy 1',
+            'department' => 'Xưởng ép',
+            'name' => 'Vận hành máy',
+            'site' => 'Khu A',
+            'population' => 50,
+            'margin' => 10,
+            'basis' => 'Mẫu đại diện Điều 4',
+        ])->assertOk()->json('id');
+
+        // Save assessment plan (prevent duplicate factor 14.1 + 14.2)
+        $this->withToken($token)->postJson($url, [
+            'op' => 'savePlan',
+            'project' => $pid2026,
+            'job' => $jobId,
+            'revision' => 1,
+            'plan' => [['code' => '14.1'], ['code' => '14.2']],
+        ])->assertStatus(422);
+
+        $plan = [['code' => '4'], ['code' => '14.1'], ['code' => '15.2'], ['code' => '17.3'], ['code' => '21.3'], ['code' => '22.2']];
+        $this->withToken($token)->postJson($url, [
+            'op' => 'savePlan',
+            'project' => $pid2026,
+            'job' => $jobId,
+            'revision' => 1,
+            'plan' => $plan,
+        ])->assertOk();
+
+        // Add worker & measurement to 2026 project
+        $this->withToken($token)->postJson($url, [
+            'op' => 'workers',
+            'project' => $pid2026,
+            'job' => $jobId,
+            'revision' => 2,
+            'rows' => [['code' => 'NV01', 'name' => 'Lê Minh', 'shift' => 'Ca 1', 'minutes' => 480]],
+        ])->assertOk();
+
+        // Clone structure into 2027 project: copies jobs & assessment plan, excludes old workers/measurements/scores
+        $clone = $this->withToken($token)->postJson($url, [
+            'op' => 'clone',
+            'source' => $pid2026,
+            'name' => 'PLLĐ năm 2027',
+        ])->assertOk()->json();
+
+        $this->assertSame(1, $clone['jobsCopied']);
+        $home2027 = $this->withToken($token)->postJson($url, ['op' => 'home', 'project' => $clone['id']])
+            ->assertOk()
+            ->json();
+        $this->assertCount(1, $home2027['jobs']);
+        $this->assertCount(0, $home2027['workers']);
+        $this->assertSame(6, $home2027['jobs'][0]['planCount']);
+        $this->assertSame('draft', $home2027['jobs'][0]['state']);
+    }
 }

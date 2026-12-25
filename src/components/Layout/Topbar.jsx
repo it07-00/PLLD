@@ -61,8 +61,8 @@ export default function Topbar({
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Tìm kiếm nhanh hồ sơ..."
-            aria-label="Tìm kiếm nhanh hồ sơ"
+            placeholder="Tìm dự án, khách hàng..."
+            aria-label="Tìm kiếm dự án hoặc khách hàng"
             className={styles.searchInput}
           />
         </form>

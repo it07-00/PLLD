@@ -35,14 +35,109 @@ final class ProjectService
         $admin = $user['role'] === 'admin';
         $op = field($b, 'op', 25);
         if ($op === 'list') {
-            return ['projects' => $db->rows("SELECT p.id,p.company,p.name,p.agency,p.revision,CASE WHEN CAST(? AS SIGNED)=1 THEN 'admin' ELSE m.role END role FROM occ_projects p LEFT JOIN occ_members m ON m.project=p.id AND m.user_id=? WHERE CAST(? AS SIGNED)=1 OR m.user_id IS NOT NULL ORDER BY p.id DESC", [(int) $admin, $uid, (int) $admin])];
+            $assignments = $admin ? $db->rows('SELECT m.project,m.user_id,m.role,u.username,u.full_name,p.company,p.name project_name FROM occ_members m JOIN plld_users u ON u.id=m.user_id JOIN occ_projects p ON p.id=m.project ORDER BY p.id DESC,u.username') : [];
+
+            return ['projects' => $db->enrichedProjects($admin, $uid), 'assignments' => $assignments];
+        }
+        if ($op === 'sharedCatalog') {
+            $sub = field($b, 'sub', 20, false);
+            if ($sub === '') {
+                return ['rules' => $db->sharedRules(), 'devices' => $db->sharedDevices()];
+            }
+            $this->occAccess($admin);
+            if ($sub === 'rule') {
+                $r = ruleInput($b['rule'] ?? []);
+                $rules = $db->sharedRules();
+                $rules[$r['code']] = $r;
+                $db->saveSetting('occ_catalog:shared', $rules);
+
+                return ['rules' => $rules];
+            }
+            if ($sub === 'devices') {
+                $items = $b['devices'] ?? null;
+                insist(is_array($items) && count($items) <= 200, 'Danh mục thiết bị không hợp lệ.');
+                $clean = [];
+                foreach ($items as $item) {
+                    insist(is_array($item), 'Thiết bị không hợp lệ.');
+                    $clean[] = [
+                        'code' => field($item, 'code', 40),
+                        'name' => field($item, 'name', 180),
+                        'group' => in_array($item['group'] ?? 'A', ['A', 'B', 'C'], true) ? $item['group'] : 'A',
+                        'model' => field($item, 'model', 140, false),
+                        'calibrationDate' => field($item, 'calibrationDate', 32, false),
+                        'status' => field($item, 'status', 64, false) ?: 'Đạt hiệu chuẩn',
+                    ];
+                }
+                $db->saveSetting('occ_devices:shared', $clean);
+
+                return ['devices' => $clean];
+            }
+            insist(false, 'Thao tác danh mục chuẩn không hợp lệ.');
         }
         if ($op === 'create') {
             $this->occAccess($admin);
-            $id = $db->insert('INSERT INTO occ_projects(company,name,agency,rules) VALUES(?,?,?,?)', [field($b, 'company', 180), field($b, 'name', 180), field($b, 'agency', 200), packOcc(occCatalog())]);
+            $id = $db->insert('INSERT INTO occ_projects(company,name,agency,rules) VALUES(?,?,?,?)', [field($b, 'company', 180), field($b, 'name', 180), field($b, 'agency', 200), packOcc($db->sharedRules())]);
+            if (! empty($b['meta']) && is_array($b['meta'])) {
+                $this->saveProjectMeta($db, $id, $b['meta']);
+            }
             $db->log($id, null, $op, $b);
 
             return ['id' => $id];
+        }
+        if ($op === 'clone') {
+            $this->occAccess($admin);
+            $sourceId = whole($b['source'] ?? null);
+            $source = $db->one('SELECT * FROM occ_projects WHERE id=?', [$sourceId]);
+            $company = field($b, 'company', 180, false) ?: $source['company'];
+            $name = field($b, 'name', 180);
+            $agency = field($b, 'agency', 200, false) ?: $source['agency'];
+            $rulesRaw = ! empty($b['useSharedRules']) ? packOcc($db->sharedRules()) : $source['rules'];
+            $newId = $db->insert('INSERT INTO occ_projects(company,name,agency,rules) VALUES(?,?,?,?)', [$company, $name, $agency, $rulesRaw]);
+
+            $sourceMeta = $db->projectMeta($sourceId);
+            $metaInput = is_array($b['meta'] ?? null) ? $b['meta'] : [];
+            $this->saveProjectMeta($db, $newId, [
+                'factory' => $metaInput['factory'] ?? $sourceMeta['factory'],
+                'startDate' => $metaInput['startDate'] ?? '',
+                'endDate' => $metaInput['endDate'] ?? '',
+                'lead' => $metaInput['lead'] ?? $sourceMeta['lead'],
+                'note' => $metaInput['note'] ?? ('Sao chép cấu trúc từ dự án #'.$sourceId.' ('.$source['name'].')'),
+                'scheduleStatus' => 'planned',
+            ]);
+
+            $sourceJobs = $db->rows('SELECT * FROM occ_jobs WHERE project=? ORDER BY id', [$sourceId]);
+            foreach ($sourceJobs as $sj) {
+                $oldResult = unpackOcc($sj['result']);
+                $cleanPlan = [];
+                foreach ($oldResult['plan'] ?? [] as $pItem) {
+                    if (! empty($pItem['code'])) {
+                        $row = ['code' => (string) $pItem['code']];
+                        if (! empty($pItem['limit'])) {
+                            $row['limit'] = $pItem['limit'];
+                        }
+                        if (! empty($pItem['reference'])) {
+                            $row['reference'] = $pItem['reference'];
+                        }
+                        $cleanPlan[] = $row;
+                    }
+                }
+                $clonedResult = $cleanPlan ? packOcc(['plan' => $cleanPlan]) : null;
+                $newJobId = $db->insert(
+                    'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                    [$newId, $sj['factory'], $sj['department'], $sj['name'], $sj['site'], $sj['population'], $sj['margin'], $sj['basis'], ! empty($b['useSharedRules']) ? $rulesRaw : $sj['rules'], 'draft', $clonedResult]
+                );
+                foreach ($db->rows('SELECT name FROM occ_positions WHERE job=? ORDER BY id', [$sj['id']]) as $pos) {
+                    $db->position($newJobId, $pos['name']);
+                }
+            }
+            if (($b['copyMembers'] ?? true) === true) {
+                foreach ($db->rows('SELECT user_id,role FROM occ_members WHERE project=?', [$sourceId]) as $mem) {
+                    $db->grant($newId, (int) $mem['user_id'], $mem['role']);
+                }
+            }
+            $db->log($newId, null, 'clone', ['source' => $sourceId, 'company' => $company, 'name' => $name, 'jobsCopied' => count($sourceJobs)]);
+
+            return ['id' => $newId, 'jobsCopied' => count($sourceJobs)];
         }
         $pid = whole($b['project'] ?? null);
         $read = in_array($op, ['home', 'open', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage'], true);
@@ -54,6 +149,13 @@ final class ProjectService
         $project['rules'] = unpackOcc($project['rules']);
         if ($op === 'home') {
             return ['project' => $project] + $db->home($pid, $manager);
+        }
+        if ($op === 'projectMeta') {
+            $this->occAccess($manager);
+            $meta = $this->saveProjectMeta($db, $pid, is_array($b['meta'] ?? null) ? $b['meta'] : $b);
+            $db->log($pid, null, 'projectMeta', $meta);
+
+            return ['meta' => $meta];
         }
         if ($op === 'audit') {
             $rows = $db->rows('SELECT a.id,a.op,a.created,a.worker,a.job,u.username FROM occ_audit a JOIN plld_users u ON u.id=a.actor WHERE a.project=? AND a.id<? ORDER BY a.id DESC LIMIT 80', [$pid, $b['before'] ?? PHP_INT_MAX]);
@@ -157,10 +259,10 @@ final class ProjectService
         insist($job['state'] !== 'approved', 'Hồ sơ đã phê duyệt và khóa.', 409);
         $rights = [
             'admin' => ['applyRules'],
-            'manager' => ['workers', 'removeWorker', 'editWorker', 'editJob'],
+            'manager' => ['workers', 'removeWorker', 'editWorker', 'editJob', 'savePlan'],
             'surveyor' => ['upload', 'save', 'recover'],
             'technician' => ['measures', 'deleteMeasure', 'exposure'],
-            'reviewer' => ['calculate', 'confirm', 'return'],
+            'reviewer' => ['calculate', 'confirm', 'return', 'savePlan'],
             'approver' => ['approve', 'return'],
         ];
         $this->occAccess(in_array($op, $admin ? array_merge(...array_values($rights)) : $rights[$role] ?? [], true));
@@ -201,7 +303,46 @@ final class ProjectService
             $audit = ['revision' => $out['revision'], 'form' => $b['form'], 'done' => $b['done'] === true];
         } else {
             $this->sameRevision($b, $job);
-            if (in_array($op, ['calculate', 'confirm', 'approve', 'return'], true)) {
+            if ($op === 'savePlan') {
+                insist($job['state'] === 'draft', 'Chỉ lập hoặc sửa phương án khi hồ sơ đang ở trạng thái thu thập.');
+                $plan = $b['plan'] ?? null;
+                insist(is_array($plan) && count($plan) <= 60, 'Danh sách yếu tố phương án không hợp lệ.');
+                $seenFactors = [];
+                $cleanPlan = [];
+                foreach ($plan as $row) {
+                    insist(is_array($row), 'Dòng phương án không hợp lệ.');
+                    $c = field($row, 'code', 40);
+                    $rule = $job['rules'][$c] ?? null;
+                    insist($rule, "Mã chỉ tiêu $c không tồn tại trong danh mục nghề.");
+                    $factor = $rule['factor'];
+                    if (isset($seenFactors[$factor])) {
+                        throw new DomainException("Yếu tố $factor đã có chỉ tiêu chính ({$seenFactors[$factor]}), không chọn trùng chỉ tiêu cùng yếu tố.", 422);
+                    }
+                    $seenFactors[$factor] = $c;
+                    $entry = ['code' => $c];
+                    if (isset($row['worker']) && $row['worker'] !== '') {
+                        $entry['worker'] = whole($row['worker']);
+                    }
+                    if (! empty($row['sources']) && is_array($row['sources'])) {
+                        $entry['sources'] = array_values(array_map(fn ($x) => whole($x), $row['sources']));
+                    }
+                    if (! empty($row['minutes'])) {
+                        $entry['minutes'] = whole($row['minutes'], 0, 1440);
+                    }
+                    if (! empty($row['reason'])) {
+                        $entry['reason'] = field($row, 'reason', 1000, false);
+                    }
+                    if (! empty($row['limit'])) {
+                        $entry['limit'] = numberOf($row['limit'], 1, 1440);
+                    }
+                    if (! empty($row['reference'])) {
+                        $entry['reference'] = field($row, 'reference', 500, false);
+                    }
+                    $cleanPlan[] = $entry;
+                }
+                $result = ['plan' => $cleanPlan];
+                $audit = $result;
+            } elseif (in_array($op, ['calculate', 'confirm', 'approve', 'return'], true)) {
                 $existing = $job['result'];
                 if ($op === 'return') {
                     insist(in_array($job['state'], ['calculated', 'confirmed'], true), 'Chưa có kết quả.');
@@ -353,5 +494,26 @@ final class ProjectService
         }
 
         return ['rows' => $rows, 'previous' => $previous ?? []];
+    }
+
+    private function saveProjectMeta(OccRepository $db, int $pid, array $input): array
+    {
+        $current = $db->projectMeta($pid);
+        $status = $input['scheduleStatus'] ?? $current['scheduleStatus'];
+        if (! in_array($status, ['planned', 'in_progress', 'completed', 'paused'], true)) {
+            $status = 'in_progress';
+        }
+        $meta = [
+            'projectCode' => field($input, 'projectCode', 64, false) ?: $current['projectCode'],
+            'factory' => field($input, 'factory', 140, false),
+            'startDate' => field($input, 'startDate', 20, false),
+            'endDate' => field($input, 'endDate', 20, false),
+            'scheduleStatus' => $status,
+            'lead' => field($input, 'lead', 140, false),
+            'note' => field($input, 'note', 1000, false),
+        ];
+        $db->saveSetting('occ_meta:'.$pid, $meta);
+
+        return $meta;
     }
 }

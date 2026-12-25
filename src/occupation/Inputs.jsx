@@ -57,7 +57,7 @@ export function Workers(ctx){
     <Field label="Tìm theo mã hoặc họ tên" type="search" value={q} onChange={search}/>
     <Table heads={['Người lao động','Ca','Phiếu','Người ghi','Lần cuối','Thao tác']} rows={list.map(w=>()=>[
       person(w),w.shift+' · '+w.minutes+' phút',<Badge state={w.done?'ok':w.revision?'pending':'empty'}>{w.done?'Hoàn tất':w.revision?'Nháp':'Chưa khảo sát'}</Badge>,w.username,when(w.modified),
-      <div className="oc-actions"><button onClick={()=>go(3,w.id)}>Phiếu</button><button onClick={()=>go(5,w.id)}>Tiếp xúc</button>
+      <div className="oc-actions"><button onClick={()=>go('group-b',w.id)}>Nhóm B</button><button onClick={()=>go('group-c',w.id)}>Nhóm C</button><button onClick={()=>go('time',w.id)}>Thời gian</button>
       {edit&&!w.revision&&<><button onClick={()=>set({worker:w.id,code:w.code,name:w.name,shift:w.shift,minutes:w.minutes})}>Sửa</button>
       <button className="danger" onClick={()=>confirm('Gỡ '+person(w)+' khỏi mẫu?')&&mutate('removeWorker',{worker:w.id})}>Gỡ</button></>}</div>
     ])}/>

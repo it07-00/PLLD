@@ -39,7 +39,10 @@
 .oc-stats:has(>div:nth-child(9)){grid-template-columns:repeat(3,minmax(0,1fr))}
 .oc-stats>div,.oc-levels>div{display:flex;flex-direction:column;justify-content:center;gap:4px;border-radius:9px;padding:14px;background:#fafaf9;border:1px solid #f0f1f5;color:#5b6475;font-size:13px}
 .occ strong{font-size:23px;line-height:1.2;color:#181c29;font-variant-numeric:tabular-nums}
-.oc-levels>div{border-left:3px solid #e0912a;background:#fffaf2}
+.oc-levels>div{background:#ffffff;border:1px solid #eceef3}
+.oc-levels>div:nth-child(-n+3){background:#f8fcf9;border-color:#d9f0e2}
+.oc-levels>div:nth-child(4){background:#fffbf4;border-color:#f4dcb3}
+.oc-levels>div:nth-child(n+5){background:#fff8f8;border-color:#fad1d1}
 .oc-progress{display:grid;grid-template-columns:180px 1fr 144px;align-items:center;gap:16px;font-size:13px;margin:12px 0}
 .oc-progress b{text-align:right}
 .oc-progress progress{width:100%;accent-color:#e0912a;height:10px}

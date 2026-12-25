@@ -26,7 +26,8 @@ final class AuditResource extends Resource
             TextColumn::make('projectInfo.name')->label('Dự án')->searchable(),
             TextColumn::make('author.username')->label('Tài khoản')->searchable(),
             TextColumn::make('op')->label('Thao tác')->badge()->formatStateUsing(fn ($state) => [
-                'create' => 'Khởi tạo', 'member' => 'Phân quyền', 'rule' => 'Danh mục', 'applyRules' => 'Cập nhật quy tắc', 'job' => 'Thêm nghề', 'editJob' => 'Sửa mẫu',
+                'create' => 'Khởi tạo', 'clone' => 'Sao chép dự án', 'projectMeta' => 'Lịch dự án', 'savePlan' => 'Lập phương án',
+                'member' => 'Phân quyền', 'rule' => 'Danh mục', 'applyRules' => 'Cập nhật quy tắc', 'job' => 'Thêm nghề', 'editJob' => 'Sửa mẫu',
                 'workers' => 'Nhập người', 'save' => 'Lưu phiếu', 'upload' => 'Ảnh', 'recover' => 'Khôi phục', 'measures' => 'Đo A', 'exposure' => 'Tiếp xúc',
                 'deleteMeasure' => 'Xóa bộ đo', 'removeWorker' => 'Gỡ người', 'editWorker' => 'Sửa người', 'calculate' => 'Tính điểm',
                 'confirm' => 'Xác nhận', 'approve' => 'Phê duyệt', 'return' => 'Trả về sửa', 'report' => 'Báo cáo',
