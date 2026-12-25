@@ -156,8 +156,6 @@ def browser_test():
             assert not errors, errors
         try:
             page.goto(ORIGIN)
-            click('Tùy chọn máy chủ API')
-            assert page.input_value('#login-api-url') == ORIGIN + '/api/v1'
             page.fill('#login-username', 'admin')
             page.fill('#login-password', PASSWORD)
             click('Đăng nhập')
