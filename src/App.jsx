@@ -57,6 +57,7 @@ function Workspace({ api, auth, locked, login }) {
   const [activeProjectInfo, setActiveProjectInfo] = useState(null)
   const [projectTab, setProjectTab] = useState(Number(urlParams.get('report')) === 1 ? 'reports' : 'overview')
   const [bSub, setBSub] = useState('all')
+  const [quickQuery, setQuickQuery] = useState('')
 
   // Global project directory cache
   const [projects, setProjects] = useState([])
@@ -272,9 +273,10 @@ function Workspace({ api, auth, locked, login }) {
           authUser={currentUser}
           onLogout={logout}
           onOpenSettings={() => navigateSystem('settings')}
-          onQuickSearch={() => {
+          onQuickSearch={q => {
+            setQuickQuery(q || '')
             if (activeProjectId) exitProject('projects')
-            else navigateSystem('projects')
+            else if (!['projects', 'customers'].includes(systemSection)) navigateSystem('projects')
           }}
           actions={
             <>
@@ -385,6 +387,7 @@ function Workspace({ api, auth, locked, login }) {
               records={records}
               authUser={data.user}
               onLogout={logout}
+              onOpenStaff={() => navigateSystem('staff')}
               api={api}
               onToken={token => login({ ...auth, token })}
               initialSettings={data.settings}
@@ -409,6 +412,8 @@ function Workspace({ api, auth, locked, login }) {
               section={systemSection}
               api={api}
               authUser={data.user}
+              defaultAgency={data.settings?.companyName || 'Môi Trường Bảo Châu'}
+              externalSearch={quickQuery}
               projects={projects}
               assignments={assignments}
               onReloadProjects={loadProjects}

@@ -1,4 +1,6 @@
-import React, { useId } from 'react'
+import React, { useEffect, useId, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { X, AlertTriangle } from 'lucide-react'
 import styles from './UI.module.css'
 
 export function Card({ children, className = '', style = {}, ...props }) {
@@ -234,5 +236,132 @@ export function ProgressBar({ value, max, color = '#185FA5', danger = false }) {
         }}
       />
     </div>
+  )
+}
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  subtitle,
+  size = 'md',
+  footer,
+  busy = false,
+  error = '',
+  className = '',
+  children,
+}) {
+  const titleId = useId()
+  const downOnBackdrop = useRef(false)
+
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = e => {
+      if (e.key === 'Escape' && !busy) onClose?.()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open, busy, onClose])
+
+  if (!open || typeof document === 'undefined') return null
+
+  return createPortal(
+    <div
+      className={styles.modalOverlay}
+      onMouseDown={e => {
+        downOnBackdrop.current = e.target === e.currentTarget
+      }}
+      onClick={e => {
+        if (downOnBackdrop.current && e.target === e.currentTarget && !busy) {
+          onClose?.()
+        }
+        downOnBackdrop.current = false
+      }}
+    >
+      <div
+        className={`${styles.modalDialog} ${styles[`modal_${size}`] || styles.modal_md}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+      >
+        <div className={styles.modalHeader}>
+          <div className={styles.modalTitleWrap}>
+            {title && (
+              <h3 id={titleId} className={styles.modalTitle}>
+                {title}
+              </h3>
+            )}
+            {subtitle && <p className={styles.modalSubtitle}>{subtitle}</p>}
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              className={styles.modalClose}
+              onClick={() => !busy && onClose()}
+              disabled={busy}
+              aria-label="Đóng hộp thoại"
+            >
+              <X size={18} />
+            </button>
+          )}
+        </div>
+
+        <div className={`${styles.modalBody} ${className}`}>
+          {error && (
+            <div className={styles.modalAlert} role="alert">
+              <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>{error}</span>
+            </div>
+          )}
+          {children}
+        </div>
+
+        {footer && <div className={styles.modalFooter}>{footer}</div>}
+      </div>
+    </div>,
+    document.body
+  )
+}
+
+export function ConfirmModal({
+  open,
+  onClose,
+  onConfirm,
+  title = 'Xác nhận thao tác',
+  message,
+  confirmLabel = 'Xác nhận xóa',
+  cancelLabel = 'Hủy',
+  variant = 'danger',
+  busy = false,
+  error = '',
+  children,
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      size="sm"
+      busy={busy}
+      error={error}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
+            {cancelLabel}
+          </Button>
+          <Button type="button" variant={variant} onClick={onConfirm} disabled={busy}>
+            {busy ? 'Đang xử lý...' : confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      {message && <p className={styles.confirmMessage}>{message}</p>}
+      {children}
+    </Modal>
   )
 }

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react'
-import { Card, Button, Badge } from '../UI/UI'
+import { Card, Button, Badge, ConfirmModal } from '../UI/UI'
 import { Trash2, ArrowDownUp } from 'lucide-react'
 import RecordDetail from './RecordDetail'
 import Filters from './Filters'
@@ -7,6 +7,9 @@ import { displayDate, filterRecords } from '../../utils/analysis.mjs'
 import styles from './History.module.css'
 
 export function ResultsTable({ rows, view, onDelete }) {
+  const [deletingRow, setDeletingRow] = useState(null)
+  const [busy, setBusy] = useState(false)
+
   return <div className={styles.tableWrap}>
     <table className={styles.table}>
       <thead><tr>
@@ -28,11 +31,30 @@ export function ResultsTable({ rows, view, onDelete }) {
         })}
         <td><Badge label={r.overall.rank} color={r.overall.color} /></td>
         {onDelete && <td><button className={styles.deleteBtn} aria-label={'Chuyển vào thùng rác · ' + r.worker.name}
-          onClick={() => { if (confirm('Chuyển kết quả của ' + r.worker.name + ' vào thùng rác?')) onDelete(r) }}>
+          onClick={() => setDeletingRow(r)}>
           <Trash2 size={16} />
         </button></td>}
       </tr>)}</tbody>
     </table>
+
+    <ConfirmModal
+      open={Boolean(deletingRow)}
+      onClose={() => setDeletingRow(null)}
+      title="Chuyển hồ sơ vào thùng rác"
+      message={deletingRow ? `Chuyển kết quả kiểm tra của "${deletingRow.worker.name}" vào thùng rác?` : ''}
+      confirmLabel="Chuyển vào thùng rác"
+      busy={busy}
+      onConfirm={async () => {
+        if (!deletingRow) return
+        setBusy(true)
+        try {
+          await onDelete(deletingRow)
+          setDeletingRow(null)
+        } finally {
+          setBusy(false)
+        }
+      }}
+    />
   </div>
 }
 

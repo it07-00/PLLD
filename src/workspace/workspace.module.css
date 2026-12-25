@@ -274,18 +274,25 @@
   border-color: #fecaca;
 }
 
+.iconEditBtn,
 .iconTrashBtn {
   width: 30px;
   height: 30px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: #8a92a6;
+  color: #6c7486;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.iconEditBtn:hover {
+  background: #f3f5f8;
+  border-color: #d5dae5;
+  color: #181c29;
 }
 
 .iconTrashBtn:hover {

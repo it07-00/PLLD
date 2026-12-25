@@ -64,6 +64,15 @@
 .oc-busy{position:fixed;right:20px;bottom:20px;padding:10px 16px;background:#1b1e29;color:#ffffff;border-radius:9px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:8}
 .occ pre{white-space:pre-wrap;overflow:auto;max-height:360px;padding:12px;background:#f8f9fb;border:1px solid #eceef3;border-radius:8px;font-size:12px;min-width:200px}
 .occ .oc-none{text-align:center;border:1px dashed #d5dae5;padding:24px;border-radius:10px;color:#6c7486}
+.oc-subbox{margin:14px 0;padding:16px 18px;border-radius:9px;background:#fafbfc;border:1px solid #e4c696}
+.oc-trials{display:flex;flex-direction:column;gap:6px;margin:8px 0 10px}
+.oc-trial{padding:8px 12px;border-radius:7px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12.5px;color:#334155}
+.oc-trial small{color:#64748b}
+.oc-checks{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}
+.oc-checkrow{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:7px;border:1px solid #dfe3ec;background:#fafbfc;font-size:12.5px;cursor:pointer}
+.oc-checkrow:hover{background:#fff;border-color:#c6cddb}
+.occ details{margin:10px 0}
+.occ details[open]>summary{margin-bottom:8px}
 @media(max-width:850px){
  .oc-head,.oc-head:not(:has(> :nth-child(3))){grid-template-columns:1fr;padding:14px}
  .oc-actions{height:auto}

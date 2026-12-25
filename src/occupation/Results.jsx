@@ -1,27 +1,22 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Panel, Table, Field, bind, Badge, Scale, person, when, fmt } from './ui'
 import { Rules, Audit } from './Projects'
 
 export function AssessmentPlan(ctx) {
-  const { job, check, allow, locked, mutate, go } = ctx
+  const { job, check, allow, locked, mutate, go, busy, error, clearError } = ctx
   const canEditSample = allow('manager') && job.state === 'draft'
-  const canEditPlan = (allow('manager') || allow('reviewer')) && !locked
-  const [sample, setSample] = useState({
-    population: job.population,
-    margin: job.margin,
-    basis: job.basis,
-  })
-  const s = bind(sample, setSample)
-  const [plan, setPlan] = useState(check.plan || [])
-  const [code, choose] = useState('')
+  const canEditPlan = (allow('manager') || allow('reviewer')) && !locked && job.state === 'draft'
+
+  const [sampleModal, setSampleModal] = useState(null)
+  const sm = bind(sampleModal || {}, setSampleModal)
+
+  const plan = check.plan || []
+  const [planModal, setPlanModal] = useState(null)
+  const pm = bind(planModal || {}, setPlanModal)
+  const [deletingPlanIdx, setDeletingPlanIdx] = useState(null)
 
   const rules = Object.values(job.rules)
-  const selectedFactors = new Set(plan.map(x => job.rules[x.code]?.factor).filter(Boolean))
-  const options = Object.fromEntries(
-    rules
-      .filter(r => !selectedFactors.has(r.factor))
-      .map(r => [r.code, `Nhóm ${r.group} · Yếu tố ${r.factor} · ${r.code} — ${r.name}`])
-  )
 
   const groupCounts = { A: 0, B: 0, C: 0 }
   for (const item of plan) {
@@ -30,60 +25,154 @@ export function AssessmentPlan(ctx) {
   }
   const planValid = plan.length >= 6 && groupCounts.A > 0 && groupCounts.B > 0 && groupCounts.C > 0
 
-  // Live preview of sample formula n = ceil(N / (1 + N*e^2))
-  const nVal = Number(sample.population) || 0
-  const eVal = Number(String(sample.margin).replace(',', '.')) || 0
+  const currentN = Number(job.population) || 0
+  const currentE = Number(String(job.margin).replace(',', '.')) || 0
+  const currentRequired = check.required
+
+  // Live preview inside Sample Modal
+  const modalN = Number(sampleModal?.population) || 0
+  const modalE = Number(String(sampleModal?.margin ?? 0).replace(',', '.')) || 0
   const previewSample =
-    nVal > 0 ? (eVal === 0 ? nVal : Math.min(nVal, Math.ceil(nVal / (1 + nVal * (eVal / 100) ** 2)))) : 0
+    modalN > 0 ? (modalE === 0 ? modalN : Math.min(modalN, Math.ceil(modalN / (1 + modalN * (modalE / 100) ** 2)))) : 0
+
+  // Available indicators for Plan Modal (excludes factors used by other plan rows)
+  const usedFactorsOtherRows = new Set(
+    plan
+      .filter((_, k) => k !== planModal?.idx)
+      .map(x => job.rules[x.code]?.factor)
+      .filter(Boolean)
+  )
+  const modalRuleOptions = Object.fromEntries(
+    rules
+      .filter(r => !usedFactorsOtherRows.has(r.factor))
+      .map(r => [r.code, `Nhóm ${r.group} · Yếu tố ${r.factor} · ${r.code} — ${r.name}`])
+  )
 
   return (
     <>
       <Panel
         title="1. Cỡ mẫu đại diện theo Điều 4 Thông tư 03/2025/TT-BLĐTBXH"
-        sub={`Công thức: n = N / (1 + N × e²). Doanh nghiệp < 1.000 NLĐ làm nghề: e ≤ 20%; từ 1.000 NLĐ trở lên: e ≤ 10%.`}
+        sub="Công thức: n = N / (1 + N × e²). Doanh nghiệp < 1.000 NLĐ làm nghề: e ≤ 20%; từ 1.000 NLĐ trở lên: e ≤ 10%."
+        action={
+          canEditSample && (
+            <button
+              onClick={() => {
+                clearError?.()
+                setSampleModal({
+                  population: job.population,
+                  margin: job.margin,
+                  basis: job.basis,
+                })
+              }}
+            >
+              Chỉnh sửa cỡ mẫu
+            </button>
+          )
+        }
       >
         <div className="oc-stats">
           <div>
-            <strong>{nVal}</strong>Tổng số NLĐ làm nghề (N)
+            <strong>{currentN}</strong>Tổng số NLĐ làm nghề (N)
           </div>
           <div>
-            <strong>{eVal}%</strong>Sai số chọn mẫu (e)
+            <strong>{currentE}%</strong>Sai số chọn mẫu (e)
           </div>
           <div className="ok">
-            <strong>{previewSample}</strong>Cỡ mẫu tối thiểu (n)
+            <strong>{currentRequired}</strong>Cỡ mẫu tối thiểu (n)
           </div>
           <div>
             <strong>{ctx.workers.length}</strong>Đã đưa vào danh sách mẫu
           </div>
         </div>
-
-        {canEditSample ? (
-          <>
-            <div className="oc-grid">
-              {s('population', 'Tổng số người làm nghề (N)', { type: 'number', min: 1 })}
-              {s('margin', 'Sai số e (%) · điều tra toàn bộ nhập 0')}
-              {s('basis', 'Căn cứ lựa chọn mẫu đại diện & ca đánh giá', { area: true })}
-            </div>
-            <button
-              onClick={() =>
-                mutate('editJob', {
-                  population: sample.population,
-                  margin: sample.margin,
-                  basis: sample.basis,
-                })
-              }
-            >
-              Cập nhật cỡ mẫu nghề
-            </button>
-          </>
-        ) : (
-          <p>Căn cứ lấy mẫu: {job.basis}</p>
-        )}
+        <p>Căn cứ lấy mẫu &amp; mô tả nghề: {job.basis}</p>
       </Panel>
+
+      <Modal
+        open={Boolean(sampleModal && canEditSample)}
+        onClose={() => {
+          clearError?.()
+          setSampleModal(null)
+        }}
+        title="Chỉnh sửa cỡ mẫu đại diện nghề"
+        subtitle={`${job.name} · ${job.site}`}
+        size="md"
+        className="occ"
+        busy={busy}
+        error={error}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                clearError?.()
+                setSampleModal(null)
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              onClick={async () => {
+                if (!sampleModal) return
+                if (
+                  await mutate('editJob', {
+                    population: sampleModal.population,
+                    margin: sampleModal.margin,
+                    basis: sampleModal.basis,
+                  })
+                ) {
+                  setSampleModal(null)
+                }
+              }}
+            >
+              {busy ? 'Đang lưu...' : 'Lưu cập nhật cỡ mẫu'}
+            </Button>
+          </>
+        }
+      >
+        {sampleModal && (
+          <fieldset disabled={busy}>
+            <div className="oc-grid">
+              {sm('population', 'Tổng số người làm nghề (N) *', { type: 'number', min: 1 })}
+              {sm('margin', 'Sai số e (%) · điều tra toàn bộ nhập 0 *')}
+            </div>
+            <p style={{ margin: '6px 0 12px' }}>
+              Cỡ mẫu tối thiểu tương ứng (n): <b>{previewSample} người</b>
+            </p>
+            {sm('basis', 'Căn cứ lựa chọn mẫu đại diện & ca đánh giá *', { area: true })}
+          </fieldset>
+        )}
+      </Modal>
 
       <Panel
         title="2. Lựa chọn yếu tố đặc trưng & lập phương án đánh giá"
         sub="Chọn tối thiểu 6 yếu tố đặc trưng thuộc đủ cả ba nhóm A, B, C; mỗi yếu tố chỉ chọn một chỉ tiêu chính để tính điểm. Sau khi lưu phương án, các nhóm A, B, C triển khai đo song song."
+        action={
+          canEditPlan && (
+            <button
+              className="primary"
+              onClick={() => {
+                clearError?.()
+                const used = new Set(plan.map(x => job.rules[x.code]?.factor).filter(Boolean))
+                const firstAvail = rules.find(r => !used.has(r.factor))
+                setPlanModal({
+                  idx: null,
+                  code: firstAvail?.code || '',
+                  limit: '',
+                  reference: '',
+                })
+              }}
+            >
+              + Thêm yếu tố phương án
+            </button>
+          )
+        }
       >
         <div className="oc-stats">
           <div className={plan.length >= 6 ? 'ok' : 'pending'}>
@@ -100,69 +189,54 @@ export function AssessmentPlan(ctx) {
           </div>
         </div>
 
-        {canEditPlan && (
-          <div className="oc-grid">
-            <Field label="Chọn chỉ tiêu chính đưa vào phương án" value={code} onChange={choose} options={options} />
-            <button
-              type="button"
-              disabled={!code}
-              onClick={() => {
-                setPlan([...plan, { code }])
-                choose('')
-              }}
-            >
-              + Thêm vào phương án
-            </button>
-          </div>
-        )}
-
-        {plan.length === 0 ? (
-          <div className="oc-none">Chưa chọn yếu tố nào cho phương án đánh giá nghề này.</div>
-        ) : (
-          <Table
-            heads={['Nhóm', 'Yếu tố', 'Mã', 'Chỉ tiêu chính đánh giá', 'Đơn vị', 'Giới hạn TG cho phép (nếu có)', '']}
-            rows={plan.map((item, idx) => {
-              const r = job.rules[item.code]
-              if (!r) return []
-              return [
-                <span className="oc-tag">Nhóm {r.group}</span>,
-                'Yếu tố ' + r.factor,
-                <b>{r.code}</b>,
-                r.name,
-                r.unit,
-                canEditPlan ? (
-                  <input
-                    type="number"
-                    placeholder="Phút cho phép"
-                    value={item.limit || ''}
-                    style={{ width: 120, height: 34, padding: '0 8px', border: '1px solid #dfe3ec', borderRadius: 6 }}
-                    onChange={e =>
-                      setPlan(plan.map((x, k) => (k === idx ? { ...x, limit: e.target.value } : x)))
-                    }
-                  />
-                ) : (
-                  item.limit || 'Theo ca'
-                ),
-                canEditPlan && (
+        <Table
+          heads={['Nhóm', 'Yếu tố', 'Chỉ tiêu chính đánh giá', 'Đơn vị', 'Giới hạn TG cho phép', 'Căn cứ TG', 'Thao tác']}
+          empty="Chưa chọn yếu tố nào cho phương án đánh giá nghề này. Bấm “+ Thêm yếu tố phương án” để bắt đầu."
+          rows={plan.map((item, idx) => {
+            const r = job.rules[item.code]
+            if (!r) return []
+            return [
+              <span className="oc-tag">Nhóm {r.group}</span>,
+              'Yếu tố ' + r.factor,
+              <span>
+                <b>{r.code}</b> — {r.name}
+              </span>,
+              r.unit,
+              item.limit ? `${item.limit} phút` : 'Theo ca',
+              item.reference || '—',
+              canEditPlan && (
+                <div className="oc-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearError?.()
+                      setPlanModal({
+                        idx,
+                        code: item.code,
+                        limit: item.limit || '',
+                        reference: item.reference || '',
+                      })
+                    }}
+                  >
+                    Sửa
+                  </button>
                   <button
                     type="button"
                     className="danger"
-                    onClick={() => setPlan(plan.filter((_, k) => k !== idx))}
+                    onClick={() => {
+                      clearError?.()
+                      setDeletingPlanIdx(idx)
+                    }}
                   >
-                    Bỏ
+                    Xóa
                   </button>
-                ),
-              ]
-            })}
-          />
-        )}
+                </div>
+              ),
+            ]
+          })}
+        />
 
         <div className="oc-actions" style={{ marginTop: 14 }}>
-          {canEditPlan && (
-            <button className="primary" onClick={() => mutate('savePlan', { plan })}>
-              Lưu phương án ({plan.length} yếu tố)
-            </button>
-          )}
           <button type="button" onClick={() => go('group-a')}>
             Nhập Nhóm A →
           </button>
@@ -173,12 +247,105 @@ export function AssessmentPlan(ctx) {
             Khảo sát Nhóm C →
           </button>
           {planValid && (
-            <button type="button" onClick={() => go('score')}>
+            <button type="button" className="primary" onClick={() => go('score')}>
               Sang Tính điểm →
             </button>
           )}
         </div>
       </Panel>
+
+      <Modal
+        open={Boolean(planModal && canEditPlan)}
+        onClose={() => {
+          clearError?.()
+          setPlanModal(null)
+        }}
+        title={planModal?.idx !== null ? 'Chỉnh sửa yếu tố trong phương án' : 'Thêm yếu tố đặc trưng vào phương án'}
+        subtitle="Mỗi yếu tố (1 – 23) chỉ chọn một chỉ tiêu chính đại diện để chấm điểm nghề."
+        size="lg"
+        className="occ"
+        busy={busy}
+        error={error}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                clearError?.()
+                setPlanModal(null)
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={busy || !planModal?.code}
+              onClick={async () => {
+                if (!planModal?.code) return
+                const existing = planModal.idx !== null ? plan[planModal.idx] || {} : {}
+                const entry = {
+                  ...existing,
+                  code: planModal.code,
+                  ...(existing.code !== planModal.code ? { sources: [] } : {}),
+                  limit: planModal.limit,
+                  reference: planModal.reference,
+                }
+                const nextPlan =
+                  planModal.idx !== null ? plan.map((x, k) => (k === planModal.idx ? entry : x)) : [...plan, entry]
+                if (await mutate('savePlan', { plan: nextPlan })) {
+                  setPlanModal(null)
+                }
+              }}
+            >
+              {busy ? 'Đang lưu...' : 'Lưu vào phương án'}
+            </Button>
+          </>
+        }
+      >
+        {planModal && (
+          <fieldset disabled={busy}>
+            {pm('code', 'Chỉ tiêu chính đánh giá *', { options: modalRuleOptions, empty: null })}
+            {job.rules[planModal.code] && <Scale r={job.rules[planModal.code]} />}
+            <div className="oc-grid">
+              {pm('limit', 'Thời gian tiếp xúc tối đa cho phép (phút · nếu có quy định riêng)', {
+                type: 'number',
+                min: 1,
+                max: 1440,
+              })}
+              {pm('reference', 'Căn cứ pháp lý về giới hạn thời gian')}
+            </div>
+          </fieldset>
+        )}
+      </Modal>
+
+      <ConfirmModal
+        open={deletingPlanIdx !== null && canEditPlan}
+        onClose={() => {
+          clearError?.()
+          setDeletingPlanIdx(null)
+        }}
+        title="Gỡ yếu tố khỏi phương án đánh giá"
+        message={
+          deletingPlanIdx !== null && plan[deletingPlanIdx]
+            ? `Gỡ chỉ tiêu "${plan[deletingPlanIdx].code} — ${job.rules[plan[deletingPlanIdx].code]?.name || ''}" khỏi phương án đánh giá nghề này?`
+            : ''
+        }
+        confirmLabel="Xóa khỏi phương án"
+        busy={busy}
+        error={error}
+        onConfirm={async () => {
+          if (deletingPlanIdx === null) return
+          const nextPlan = plan.filter((_, k) => k !== deletingPlanIdx)
+          if (await mutate('savePlan', { plan: nextPlan })) {
+            setDeletingPlanIdx(null)
+          }
+        }}
+      />
     </>
   )
 }
@@ -294,14 +461,51 @@ export function Trace({ job, check }) {
 }
 
 export function Calculation(ctx) {
-  const { job, check, allow, locked, workers, measures, exposures, mutate, go } = ctx
+  const { job, check, allow, locked, workers, measures, exposures, mutate, go, busy, error, clearError } = ctx
   const [plan, set] = useState(check.plan || [])
-  const [code, choose] = useState('')
+  const [factorModal, setFactorModal] = useState(null)
+  const [deletingIdx, setDeletingIdx] = useState(null)
+
+  useEffect(() => {
+    set(check.plan || [])
+  }, [job.id, job.revision])
+
   const rules = Object.values(job.rules)
-  const selected = new Set(plan.map(x => job.rules[x.code]?.factor).filter(Boolean))
-  const options = Object.fromEntries(
-    rules.filter(x => !selected.has(x.factor)).map(r => [r.code, r.group + ' · ' + r.code + ' · ' + r.name])
+  const usedOtherFactors = new Set(
+    plan
+      .filter((_, k) => k !== factorModal?.idx)
+      .map(x => job.rules[x.code]?.factor)
+      .filter(Boolean)
   )
+  const modalOptions = Object.fromEntries(
+    rules
+      .filter(x => !usedOtherFactors.has(x.factor))
+      .map(r => [r.code, `Nhóm ${r.group} · Yếu tố ${r.factor} · ${r.code} — ${r.name}`])
+  )
+
+  const modalRule = factorModal ? job.rules[factorModal.code] : null
+  const modalWorker = factorModal ? workers.find(x => x.id === +factorModal.worker) : null
+  const modalRelated = exposures.filter(x => x.worker === modalWorker?.id)
+  const modalLinks = modalRule
+    ? measures.filter(
+        m =>
+          m.code === modalRule.code &&
+          m.shift === modalWorker?.shift &&
+          modalRelated.some(e => e.position_id === m.position_id)
+      )
+    : []
+  const fm = bind(factorModal || {}, setFactorModal)
+
+  const persistOrSetPlan = async nextPlan => {
+    if (job.state === 'draft') {
+      const ok = await mutate('savePlan', { plan: nextPlan })
+      if (ok) set(nextPlan)
+      return ok
+    }
+    set(nextPlan)
+    return true
+  }
+
   return (
     <>
       {job.result.returned && (
@@ -312,93 +516,261 @@ export function Calculation(ctx) {
       {allow('reviewer') && !locked && (
         <Panel
           title="Tổng hợp nguồn đại diện & tính điểm phân loại"
-          sub="Đối với mỗi chỉ tiêu chính trong phương án (≥ 6 yếu tố, đủ A/B/C), chỉ định nguồn đại diện và thời gian tiếp xúc để tính điểm nghề."
+          sub="Đối với mỗi chỉ tiêu chính trong phương án (≥ 6 yếu tố, đủ A/B/C), bấm “Sửa” để chỉ định phiếu NLĐ đại diện, thời gian tiếp xúc và căn cứ tính điểm nghề."
+          action={
+            <div className="oc-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  clearError?.()
+                  const used = new Set(plan.map(x => job.rules[x.code]?.factor).filter(Boolean))
+                  const firstAvail = rules.find(r => !used.has(r.factor))
+                  setFactorModal({
+                    idx: null,
+                    code: firstAvail?.code || '',
+                    worker: String(workers[0]?.id || ''),
+                    sources: [],
+                    minutes: '',
+                    reason: '',
+                    limit: '',
+                    reference: '',
+                  })
+                }}
+              >
+                + Thêm yếu tố
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={!plan.length}
+                onClick={() => mutate('calculate', { plan })}
+              >
+                Tính điểm phân loại ({plan.length} yếu tố)
+              </button>
+            </div>
+          }
         >
-          <div className="oc-grid">
-            <Field label="Bổ sung chỉ tiêu chính" value={code} onChange={choose} options={options} />
-            <button
-              disabled={!code}
-              onClick={() => {
-                set([...plan, { code }])
-                choose('')
-              }}
-            >
-              Thêm yếu tố
-            </button>
-          </div>
-          {plan.map((a, i) => {
-            const r = job.rules[a.code]
-            if (!r) return null
-            const w = workers.find(x => x.id === +a.worker)
-            const update = v => set(plan.map((x, j) => (i === j ? v : x)))
-            const f = bind(a, update)
-            const related = exposures.filter(x => x.worker === w?.id)
-            const links = measures.filter(
-              m => m.code === r.code && m.shift === w?.shift && related.some(e => e.position_id === m.position_id)
-            )
-            return (
-              <div className="oc-item" key={a.code}>
-                <div className="oc-line">
-                  <h4>
-                    {r.group} · {r.code} · {r.name}
-                  </h4>
-                  <button className="danger" onClick={() => set(plan.filter((_, k) => k !== i))}>
-                    Bỏ
+          <Table
+            heads={['Nhóm', 'Chỉ tiêu chính', 'Phiếu đại diện', 'Nguồn đo / Phút tiếp xúc', 'Căn cứ đại diện', 'Thao tác']}
+            empty="Chưa có yếu tố nào trong bảng tính. Hãy lập Phương án đánh giá hoặc bấm “+ Thêm yếu tố”."
+            rows={plan.map((a, i) => {
+              const r = job.rules[a.code]
+              if (!r) return []
+              const w = workers.find(x => x.id === +a.worker)
+              const srcSummary =
+                r.group === 'A'
+                  ? a.sources?.length
+                    ? a.sources.map(id => '#' + id).join(', ')
+                    : 'Tất cả bộ đo liên kết'
+                  : a.minutes
+                    ? `${a.minutes} phút`
+                    : 'Chưa nhập phút'
+              return [
+                <span className="oc-tag">Nhóm {r.group}</span>,
+                <span>
+                  <b>{r.code}</b> · {r.name}
+                </span>,
+                w ? person(w) : <span className="oc-error">Chưa chọn phiếu</span>,
+                srcSummary,
+                a.reason || <span className="oc-error">Chưa ghi căn cứ</span>,
+                <div className="oc-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearError?.()
+                      setFactorModal({
+                        idx: i,
+                        code: a.code,
+                        worker: a.worker ? String(a.worker) : '',
+                        sources: a.sources || [],
+                        minutes: a.minutes ?? '',
+                        reason: a.reason || '',
+                        limit: a.limit || '',
+                        reference: a.reference || '',
+                      })
+                    }}
+                  >
+                    Sửa
                   </button>
-                </div>
-                <Scale r={r} />
-                <div className="oc-grid">
-                  <Field
-                    label="Phiếu đại diện"
-                    value={a.worker}
-                    onChange={v => update({ ...a, worker: v, sources: [] })}
-                    options={Object.fromEntries(workers.map(w => [w.id, person(w)]))}
-                  />
-                  {r.group !== 'A' && f('minutes', 'Thời gian tiếp xúc (phút)', { type: 'number', min: 0, max: w?.minutes })}
-                  {f('reason', 'Căn cứ đại diện và điều kiện áp dụng', { area: true })}
-                </div>
-                {r.group === 'A' && (
-                  <>
-                    <p>
-                      Để trống để dùng toàn bộ bộ đo đã liên kết. Nếu có nhiều vị trí, cần căn cứ tổng hợp tuyến tính trong quy tắc hoặc chọn một nguồn đại diện.
-                    </p>
-                    {links.map(m => (
-                      <label key={m.id}>
-                        <input
-                          type="checkbox"
-                          checked={a.sources?.includes(m.id) || false}
-                          onChange={e =>
-                            update({
-                              ...a,
-                              sources: e.target.checked
-                                ? [...(a.sources || []), m.id]
-                                : a.sources.filter(id => id !== m.id),
-                            })
-                          }
-                        />{' '}
-                        #{m.id} · {m.positionName} · {m.measured} · {m.payload.values[m.payload.pick - 1]} {r.unit}{' '}
-                      </label>
-                    ))}
-                  </>
-                )}
-                <details open={!!a.limit}>
-                  <summary>Có quy định thời gian tiếp xúc cho phép</summary>
-                  <div className="oc-grid">
-                    {f('limit', 'Thời gian cho phép (phút)')}
-                    {f('reference', 'Căn cứ quy định')}
-                  </div>
-                </details>
-              </div>
-            )
-          })}
-          <div className="oc-actions">
-            <button className="primary" onClick={() => mutate('calculate', { plan })}>
-              Lưu và tính {plan.length} yếu tố
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => {
+                      clearError?.()
+                      setDeletingIdx(i)
+                    }}
+                  >
+                    Xóa
+                  </button>
+                </div>,
+              ]
+            })}
+          />
+          <div className="oc-actions" style={{ marginTop: 12 }}>
+            <button type="button" onClick={() => go('review')}>
+              Kiểm tra &amp; Soát xét →
             </button>
-            <button onClick={() => go('review')}>Kiểm tra &amp; Soát xét →</button>
           </div>
         </Panel>
       )}
+
+      <Modal
+        open={Boolean(factorModal && allow('reviewer') && !locked)}
+        onClose={() => {
+          clearError?.()
+          setFactorModal(null)
+        }}
+        title={
+          factorModal?.idx !== null
+            ? 'Cấu hình nguồn đại diện & thời gian tiếp xúc'
+            : 'Thêm yếu tố & nguồn đại diện tính điểm'
+        }
+        size="lg"
+        className="occ"
+        busy={busy}
+        error={error}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                clearError?.()
+                setFactorModal(null)
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={busy || !factorModal?.code}
+              onClick={async () => {
+                if (!factorModal?.code) return
+                const entry = {
+                  code: factorModal.code,
+                  worker: factorModal.worker,
+                  sources: factorModal.sources || [],
+                  minutes: factorModal.minutes,
+                  reason: factorModal.reason,
+                  limit: factorModal.limit,
+                  reference: factorModal.reference,
+                }
+                const nextPlan =
+                  factorModal.idx !== null
+                    ? plan.map((x, k) => (k === factorModal.idx ? entry : x))
+                    : [...plan, entry]
+                if (await persistOrSetPlan(nextPlan)) {
+                  setFactorModal(null)
+                }
+              }}
+            >
+              {busy ? 'Đang lưu...' : 'Lưu cấu hình yếu tố'}
+            </Button>
+          </>
+        }
+      >
+        {factorModal && (
+          <fieldset disabled={busy}>
+            <Field
+              label="Chỉ tiêu chính *"
+              value={factorModal.code}
+              empty={null}
+              options={modalOptions}
+              onChange={v => setFactorModal({ ...factorModal, code: v, sources: [] })}
+            />
+            {modalRule && <Scale r={modalRule} />}
+            <div className="oc-grid">
+              <Field
+                label="Phiếu người lao động đại diện *"
+                value={factorModal.worker}
+                onChange={v => setFactorModal({ ...factorModal, worker: v, sources: [] })}
+                options={Object.fromEntries(workers.map(w => [w.id, person(w)]))}
+              />
+              {modalRule &&
+                modalRule.group !== 'A' &&
+                fm('minutes', 'Thời gian tiếp xúc trong ca (phút) *', {
+                  type: 'number',
+                  min: 0,
+                  max: modalWorker?.minutes,
+                })}
+            </div>
+
+            {modalRule?.group === 'A' && (
+              <>
+                <p>
+                  Để trống để dùng toàn bộ bộ đo A đã liên kết với ca &amp; vị trí của phiếu đại diện, hoặc tích chọn cụ thể bộ đo đại diện:
+                </p>
+                {modalLinks.length === 0 ? (
+                  <p className="oc-error">
+                    Chưa có bộ đo {modalRule.code} nào khớp với vị trí tiếp xúc và ca làm việc của phiếu đại diện này.
+                  </p>
+                ) : (
+                  <div className="oc-checks">
+                    {modalLinks.map(m => (
+                      <label key={m.id} className="oc-checkrow">
+                        <input
+                          type="checkbox"
+                          checked={factorModal.sources?.includes(m.id) || false}
+                          onChange={e =>
+                            setFactorModal({
+                              ...factorModal,
+                              sources: e.target.checked
+                                ? [...(factorModal.sources || []), m.id]
+                                : factorModal.sources.filter(id => id !== m.id),
+                            })
+                          }
+                        />
+                        <span>
+                          <b>#{m.id}</b> · {m.positionName} · {m.measured} ·{' '}
+                          <b>
+                            {m.payload.values[m.payload.pick - 1]} {modalRule.unit}
+                          </b>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+
+            {fm('reason', 'Căn cứ đại diện và điều kiện áp dụng *', { area: true })}
+
+            <div className="oc-grid">
+              {fm('limit', 'Thời gian cho phép tối đa (phút · nếu có)')}
+              {fm('reference', 'Căn cứ quy định thời gian cho phép')}
+            </div>
+          </fieldset>
+        )}
+      </Modal>
+
+      <ConfirmModal
+        open={deletingIdx !== null && allow('reviewer') && !locked}
+        onClose={() => {
+          clearError?.()
+          setDeletingIdx(null)
+        }}
+        title="Xóa yếu tố khỏi bảng tính"
+        message={
+          deletingIdx !== null && plan[deletingIdx]
+            ? `Xóa chỉ tiêu "${plan[deletingIdx].code} — ${job.rules[plan[deletingIdx].code]?.name || ''}" khỏi phương án & bảng tính nghề này?`
+            : ''
+        }
+        confirmLabel="Xóa yếu tố"
+        busy={busy}
+        error={error}
+        onConfirm={async () => {
+          if (deletingIdx === null) return
+          const nextPlan = plan.filter((_, k) => k !== deletingIdx)
+          if (await persistOrSetPlan(nextPlan)) {
+            setDeletingIdx(null)
+          }
+        }}
+      />
+
       <Trace {...ctx} />
       {job.state === 'calculated' && (
         <button className="primary" onClick={() => go('review')}>
@@ -410,10 +782,9 @@ export function Calculation(ctx) {
 }
 
 export function Review(ctx) {
-  const { allow, job, mutate, go } = ctx
+  const { allow, job, mutate, go, busy, error, clearError } = ctx
   const [subTab, setSubTab] = useState('approval')
-  const [note, set] = useState('')
-  const [verified, verify] = useState(false)
+  const [reviewModal, setReviewModal] = useState(null)
   const next =
     job.state === 'calculated' && allow('reviewer')
       ? 'confirm'
@@ -448,7 +819,38 @@ export function Review(ctx) {
       {subTab === 'approval' && (
         <>
           <Trace {...ctx} />
-          <Panel title="Soát xét nội bộ và phê duyệt hồ sơ">
+          <Panel
+            title="Soát xét nội bộ và phê duyệt hồ sơ"
+            action={
+              job.state !== 'approved' &&
+              job.state !== 'draft' &&
+              (allow('reviewer') || allow('approver')) && (
+                <div className="oc-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearError?.()
+                      setReviewModal({ mode: 'return', note: '', verified: false })
+                    }}
+                  >
+                    Trả về sửa
+                  </button>
+                  {next && (
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => {
+                        clearError?.()
+                        setReviewModal({ mode: next, note: '', verified: false })
+                      }}
+                    >
+                      {next === 'approve' ? 'Phê duyệt và khóa hồ sơ' : 'Xác nhận kết quả soát xét'}
+                    </button>
+                  )}
+                </div>
+              )
+            }
+          >
             {Object.entries(job.result.signatures || {}).map(([state, v]) => (
               <p key={state}>
                 <Badge state={state} /> {v.by} · {when(v.at)} · {v.note}
@@ -464,46 +866,111 @@ export function Review(ctx) {
                 </button>
               </div>
             ) : (
-              (allow('reviewer') || allow('approver')) && (
-                <>
-                  {next && (
-                    <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '10px 0', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={verified}
-                        onChange={e => verify(e.target.checked)}
-                        style={{ marginTop: 3 }}
-                      />
-                      <span>
-                        Đã đối chiếu quy mô mẫu, ba thời điểm, thiết bị, nguồn đại diện, mức tiếp xúc và điều kiện áp dụng phương pháp tính điểm tại khoản 1 Điều 4 Thông tư 03/2025/TT-BLĐTBXH. Trường hợp thuộc khoản 2 chuyển xử lý riêng theo thẩm quyền.
-                      </span>
-                    </label>
-                  )}
-                  <Field label="Nhận xét soát xét và căn cứ quyết định" area value={note} onChange={set} />
-                  <div className="oc-actions" style={{ marginTop: 10 }}>
-                    {next && (
-                      <button
-                        disabled={!verified || !note.trim()}
-                        className="primary"
-                        onClick={() =>
-                          confirm(
-                            next === 'approve'
-                              ? 'Phê duyệt sẽ khóa hồ sơ nghề này. Tiếp tục?'
-                              : 'Xác nhận đã kiểm tra mẫu, phép đo, thời gian và điểm?'
-                          ) && mutate(next, { note, verified })
-                        }
-                      >
-                        {next === 'approve' ? 'Phê duyệt và khóa hồ sơ' : 'Xác nhận kết quả soát xét'}
-                      </button>
-                    )}
-                    <button disabled={!note.trim()} onClick={() => mutate('return', { note })}>
-                      Trả về sửa
-                    </button>
-                  </div>
-                </>
-              )
+              <p>
+                Hồ sơ đang ở trạng thái <Badge state={job.state} />. Sử dụng nút thao tác góc trên để ký xác nhận soát xét, phê duyệt khóa hồ sơ hoặc trả về bổ sung dữ liệu.
+              </p>
             )}
           </Panel>
+
+          <Modal
+            open={Boolean(reviewModal)}
+            onClose={() => {
+              clearError?.()
+              setReviewModal(null)
+            }}
+            title={
+              reviewModal?.mode === 'approve'
+                ? 'Phê duyệt và khóa hồ sơ nghề'
+                : reviewModal?.mode === 'confirm'
+                  ? 'Xác nhận kết quả soát xét nội bộ'
+                  : 'Trả hồ sơ về chỉnh sửa'
+            }
+            subtitle={`${job.name} · ${job.site}`}
+            size="md"
+            className="occ"
+            busy={busy}
+            error={error}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    clearError?.()
+                    setReviewModal(null)
+                  }}
+                >
+                  Hủy
+                </Button>
+                <Button
+                  type="button"
+                  variant={reviewModal?.mode === 'return' ? 'danger' : 'primary'}
+                  size="sm"
+                  disabled={
+                    busy ||
+                    !reviewModal?.note?.trim() ||
+                    (reviewModal?.mode !== 'return' && !reviewModal?.verified)
+                  }
+                  onClick={async () => {
+                    if (!reviewModal) return
+                    const payload =
+                      reviewModal.mode === 'return'
+                        ? { note: reviewModal.note }
+                        : { note: reviewModal.note, verified: reviewModal.verified }
+                    if (await mutate(reviewModal.mode, payload)) {
+                      setReviewModal(null)
+                    }
+                  }}
+                >
+                  {busy
+                    ? 'Đang xử lý...'
+                    : reviewModal?.mode === 'approve'
+                      ? 'Ký phê duyệt & Khóa hồ sơ'
+                      : reviewModal?.mode === 'confirm'
+                        ? 'Ký xác nhận soát xét'
+                        : 'Xác nhận trả về sửa'}
+                </Button>
+              </>
+            }
+          >
+            {reviewModal && (
+              <fieldset disabled={busy}>
+                {reviewModal.mode !== 'return' && (
+                  <label
+                    style={{
+                      display: 'flex',
+                      gap: 10,
+                      alignItems: 'flex-start',
+                      marginBottom: 14,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={reviewModal.verified}
+                      onChange={e => setReviewModal(s => ({ ...s, verified: e.target.checked }))}
+                      style={{ marginTop: 3 }}
+                    />
+                    <span>
+                      Đã đối chiếu quy mô mẫu, ba thời điểm, thiết bị, nguồn đại diện, mức tiếp xúc và điều kiện áp dụng phương pháp tính điểm tại khoản 1 Điều 4 Thông tư 03/2025/TT-BLĐTBXH.
+                    </span>
+                  </label>
+                )}
+                <Field
+                  label={
+                    reviewModal.mode === 'return'
+                      ? 'Lý do trả hồ sơ về chỉnh sửa *'
+                      : 'Nhận xét soát xét và căn cứ quyết định *'
+                  }
+                  area
+                  value={reviewModal.note}
+                  onChange={v => setReviewModal(s => ({ ...s, note: v }))}
+                />
+              </fieldset>
+            )}
+          </Modal>
         </>
       )}
     </>

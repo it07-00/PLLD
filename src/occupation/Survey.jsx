@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
+import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind } from './ui'
 import { Picker } from './Inputs'
 import TestRunner from '../components/NewTest/TestRunner'
@@ -30,7 +31,33 @@ const B_SUBFILTERS = [
   ['other', 'Tim mạch & chỉ tiêu khác'],
 ]
 
-function Answer({ r, a, set, x, photo, upload, disabled }) {
+function TrialTrace({ label, data }) {
+  if (!data) return null
+  const timeStr = data.at ? when(data.at) : ''
+  return (
+    <div className="oc-trial">
+      <b>{label}:</b>{' '}
+      {Array.isArray(data.rounds) && (
+        <span>
+          TB <b>{Math.round(data.avg)} ms</b> (Min {data.min} – Max {data.max} ms · 10 lượt: [{data.rounds.join(', ')}])
+        </span>
+      )}
+      {data.score != null && !data.rounds && (
+        <span>
+          Đúng <b>{data.score}/6</b> hình ({data.pct}%)
+        </span>
+      )}
+      {data.seconds != null && (
+        <span>
+          Hoàn thành 25 ô trong <b>{data.seconds}s</b> · Bấm nhầm: <b>{data.errors || 0}</b> lần
+        </span>
+      )}
+      {timeStr && <small> · Ghi nhận {timeStr}</small>}
+    </div>
+  )
+}
+
+function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
   const [test, start] = useState('')
   const [image, show] = useState('')
   const f = bind(a, set)
@@ -56,6 +83,22 @@ function Answer({ r, a, set, x, photo, upload, disabled }) {
             a.status === 'na' ? 'Lý do không áp dụng' : r.evidence || 'Ghi chú / thiết bị / nguồn số liệu',
             { area: true }
           )}
+          {r.group === 'B' && !a.status && bDevices.length > 0 && (
+            <Field
+              label="Chèn thiết bị đo Nhóm B"
+              value=""
+              empty="— Chọn thiết bị gắn vào nguồn số liệu —"
+              options={Object.fromEntries(
+                bDevices.map(d => [d.code, `${d.code} · ${d.name} (${d.model || d.status})`])
+              )}
+              onChange={code => {
+                const dev = bDevices.find(d => d.code === code)
+                if (!dev) return
+                const tag = `[${dev.code} · ${dev.name}${dev.model ? ' · ' + dev.model : ''}]`
+                set({ ...a, note: a.note ? `${a.note} ${tag}` : tag })
+              }}
+            />
+          )}
         </div>
         {!a.status && (
           <>
@@ -68,36 +111,45 @@ function Answer({ r, a, set, x, photo, upload, disabled }) {
                 set(v)
               }}
             />
-            {testName && ['increase', 'decrease'].includes(r.type) && (
-              <div className="oc-actions" style={{ margin: '10px 0' }}>
-                <button type="button" className={test === 'value' ? 'primary' : ''} onClick={() => start('value')}>
-                  ▶ Đo đầu ca bằng công cụ tích hợp
-                </button>
-                <button type="button" className={test === 'end' ? 'primary' : ''} onClick={() => start('end')}>
-                  ▶ Đo cuối ca bằng công cụ tích hợp
-                </button>
-                {test && (
-                  <button type="button" onClick={() => start('')}>
-                    Hủy đo
-                  </button>
-                )}
+            {(a.valueTest || a.endTest) && (
+              <div className="oc-trials">
+                <TrialTrace label="Phiên đo Đầu ca" data={a.valueTest} />
+                <TrialTrace label="Phiên đo Cuối ca" data={a.endTest} />
               </div>
             )}
-            {test && (
-              <TestRunner
-                key={test}
-                selectedTests={{ [testName]: true }}
-                onComplete={v => {
-                  const result = v[testName]
-                  set({
-                    ...a,
-                    [test]: result.avg ?? result.score,
-                    [test + 'Test']: { ...result, at: new Date().toISOString() },
-                  })
-                  start('')
-                }}
-              />
+            {testName && ['increase', 'decrease'].includes(r.type) && (
+              <div className="oc-actions" style={{ margin: '10px 0' }}>
+                <button type="button" onClick={() => start('value')}>
+                  ▶ Đo đầu ca bằng công cụ tích hợp
+                </button>
+                <button type="button" onClick={() => start('end')}>
+                  ▶ Đo cuối ca bằng công cụ tích hợp
+                </button>
+              </div>
             )}
+            <Modal
+              open={Boolean(test)}
+              onClose={() => start('')}
+              title={`${r.code} · ${r.name}`}
+              subtitle={test === 'value' ? 'Phiên đo Đầu ca bằng công cụ tích hợp' : 'Phiên đo Cuối ca bằng công cụ tích hợp'}
+              size="xl"
+            >
+              {test && (
+                <TestRunner
+                  key={test}
+                  selectedTests={{ [testName]: true }}
+                  onComplete={v => {
+                    const result = v[testName]
+                    set({
+                      ...a,
+                      [test]: result.avg ?? result.score,
+                      [test + 'Test']: { ...result, at: new Date().toISOString() },
+                    })
+                    start('')
+                  }}
+                />
+              )}
+            </Modal>
             <div className="oc-grid">
               {f('observations', 'Ghi nhận ba thời điểm hoặc mã biên bản (bắt buộc khi hoàn tất)', {
                 area: true,
@@ -120,11 +172,23 @@ function Answer({ r, a, set, x, photo, upload, disabled }) {
         )}
       </fieldset>
       {a.photo && (
-        <button type="button" onClick={async () => show(image ? '' : await photo(a.photo))}>
-          {image ? 'Ẩn ảnh' : 'Xem ảnh #' + a.photo}
+        <button type="button" onClick={async () => show(await photo(a.photo))}>
+          Xem ảnh minh chứng #{a.photo}
         </button>
       )}
-      {image && <img src={image} alt={'Minh chứng ' + r.code} />}
+      <Modal
+        open={Boolean(image)}
+        onClose={() => show('')}
+        title={`Ảnh minh chứng · ${r.code} — ${r.name}`}
+        size="lg"
+        footer={
+          <Button type="button" variant="ghost" size="sm" onClick={() => show('')}>
+            Đóng
+          </Button>
+        }
+      >
+        {image && <img src={image} alt={'Minh chứng ' + r.code} style={{ width: '100%', borderRadius: 8 }} />}
+      </Modal>
       {x?.error && <p className="oc-error">{x.error}</p>}
       {x?.base != null && (
         <p>
@@ -145,6 +209,10 @@ export default function Survey(ctx) {
   const [group, select] = useState(fixedGroup || 'B')
   const [query, search] = useState('')
   const [history, list] = useState([])
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [recoverTarget, setRecoverTarget] = useState(null)
+  const [bulkNaOpen, setBulkNaOpen] = useState(false)
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false)
   const [remote, compare] = useState(null)
   const [reason, explain] = useState('')
   const [pending, wait] = useState(false)
@@ -287,6 +355,7 @@ export default function Survey(ctx) {
   const empty = visible.filter(
     r => !form.answers[r.code] || Object.values(form.answers[r.code]).every(v => v === '')
   )
+  const bDevices = (ctx.devices || []).filter(d => d.group === 'B')
   const answer = (code, a) => change({ ...q.form, answers: { ...q.form.answers, [code]: a } })
 
   return (
@@ -298,6 +367,17 @@ export default function Survey(ctx) {
           person(data)
         }
         sub={project.company + ' / ' + jobTitle(job) + ' · ' + data.shift + ' · ' + data.minutes + ' phút'}
+        action={
+          <button
+            type="button"
+            onClick={() => {
+              setHistoryOpen(true)
+              run(async () => list((await request('history', { worker })).rows))
+            }}
+          >
+            Lịch sử phiên bản
+          </button>
+        }
       >
         <Picker {...ctx} />
         <p>
@@ -307,35 +387,63 @@ export default function Survey(ctx) {
         <fieldset disabled={!edit}>
           <Times data={form} set={change} />
         </fieldset>
-        <details>
-          <summary onClick={() => run(async () => list((await request('history', { worker })).rows))}>
-            Lịch sử phiên bản &amp; Khôi phục phiếu
-          </summary>
-          <Table
-            heads={['Mã', 'Người ghi', 'Thời điểm', '']}
-            rows={history.map(h => [
-              h.id,
-              h.username,
-              when(h.created),
-              edit && (
-                <button
-                  disabled={pending || dirty.current}
-                  onClick={() =>
-                    confirm('Khôi phục thành bản nháp mới?') &&
-                    run(async () => {
-                      await request('recover', { worker, id: h.id, revision: q.revision })
-                      const x = await request('survey', { worker })
-                      accept(x.worker, x.inspection)
-                    })
-                  }
-                >
-                  Khôi phục
-                </button>
-              ),
-            ])}
-          />
-        </details>
       </Panel>
+
+      <Modal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        title="Lịch sử phiên bản & Khôi phục phiếu"
+        subtitle={person(data)}
+        size="lg"
+        className="occ"
+        footer={
+          <Button type="button" variant="ghost" size="sm" onClick={() => setHistoryOpen(false)}>
+            Đóng
+          </Button>
+        }
+      >
+        <Table
+          heads={['Mã phiên bản', 'Người ghi', 'Thời điểm', 'Thao tác']}
+          empty="Chưa có lịch sử phiên bản được ghi nhận cho phiếu này."
+          rows={history.map(h => [
+            h.id,
+            h.username,
+            when(h.created),
+            edit && (
+              <button
+                disabled={pending || dirty.current}
+                onClick={() => setRecoverTarget(h)}
+              >
+                Khôi phục
+              </button>
+            ),
+          ])}
+        />
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(recoverTarget)}
+        onClose={() => setRecoverTarget(null)}
+        title="Khôi phục phiên bản phiếu"
+        message={
+          recoverTarget
+            ? `Khôi phục phiên bản #${recoverTarget.id} (${when(recoverTarget.created)}) thành bản nháp hiện tại của ${person(data)}?`
+            : ''
+        }
+        confirmLabel="Khôi phục phiên bản"
+        variant="primary"
+        busy={ctx.busy}
+        onConfirm={async () => {
+          if (!recoverTarget) return
+          await run(async () => {
+            await request('recover', { worker, id: recoverTarget.id, revision: q.revision })
+            const x = await request('survey', { worker })
+            accept(x.worker, x.inspection)
+          })
+          setRecoverTarget(null)
+          setHistoryOpen(false)
+        }}
+      />
 
       <div className="oc-save">
         <span className="oc-tag ok">
@@ -373,34 +481,57 @@ export default function Survey(ctx) {
         )}
       </div>
 
-      {remote && (
-        <Panel title="Phiếu trên máy chủ đã thay đổi">
-          <p>Bản đang nhập vẫn còn trên màn hình. Đối chiếu trước khi chọn phiên bản.</p>
-          <pre>{JSON.stringify(remote.worker.payload, null, 2)}</pre>
-          <div className="oc-actions">
-            <button
+      <Modal
+        open={Boolean(remote)}
+        onClose={() => {}}
+        title="Phiếu trên máy chủ đã thay đổi"
+        subtitle="Bản bạn đang nhập vẫn được giữ an toàn. Hãy đối chiếu và chọn phiên bản sử dụng."
+        size="lg"
+        className="occ"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => {
+                if (!remote) return
                 q.conflict = false
                 accept(remote.worker, remote.inspection)
               }}
             >
               Dùng bản máy chủ
-            </button>
-            <button
-              onClick={() => {
-                if (confirm('Lưu toàn bộ bản đang nhập thay cho bản vừa xem?')) {
-                  q.conflict = false
-                  q.revision = remote.worker.revision
-                  compare(null)
-                  save()
-                }
-              }}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => setConfirmOverwrite(true)}
             >
               Lưu bản của tôi sau đối chiếu
-            </button>
-          </div>
-        </Panel>
-      )}
+            </Button>
+          </>
+        }
+      >
+        {remote && <pre>{JSON.stringify(remote.worker.payload, null, 2)}</pre>}
+      </Modal>
+
+      <ConfirmModal
+        open={confirmOverwrite}
+        onClose={() => setConfirmOverwrite(false)}
+        title="Ghi đè bằng bản đang nhập"
+        message="Lưu toàn bộ bản bạn đang nhập trên màn hình thay cho phiên bản mới trên máy chủ?"
+        confirmLabel="Xác nhận ghi đè"
+        variant="primary"
+        onConfirm={() => {
+          setConfirmOverwrite(false)
+          if (!remote) return
+          q.conflict = false
+          q.revision = remote.worker.revision
+          compare(null)
+          save()
+        }}
+      />
 
       {activeGroup === 'B' && onChangeBSub && (
         <nav aria-label="Công cụ Nhóm B" style={{ marginTop: 0 }}>
@@ -423,35 +554,62 @@ export default function Survey(ctx) {
             ? 'Danh mục chỉ tiêu Tâm sinh lý lao động (Yếu tố 11 – 17)'
             : 'Phiếu khảo sát Ecgônômi & Tổ chức lao động (Yếu tố 18 – 23)'
         }
+        action={
+          edit &&
+          empty.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                explain('')
+                setBulkNaOpen(true)
+              }}
+            >
+              Không áp dụng hàng loạt ({empty.length})
+            </button>
+          )
+        }
       >
         <Field label="Lọc nhanh theo tên hoặc mã chỉ tiêu" type="search" value={query} onChange={search} />
-        {edit && !!empty.length && (
-          <details>
-            <summary>Đánh dấu không áp dụng cho {empty.length} mục trống đang hiển thị</summary>
-            <div className="oc-grid">
-              <Field label="Căn cứ loại trừ chung" value={reason} onChange={explain} />
-              <button
+        <Modal
+          open={bulkNaOpen && edit && empty.length > 0}
+          onClose={() => setBulkNaOpen(false)}
+          title={`Đánh dấu không áp dụng (${empty.length} chỉ tiêu trống)`}
+          subtitle={`Áp dụng cho: ${empty.map(r => r.code).join(', ')}`}
+          size="md"
+          className="occ"
+          footer={
+            <>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setBulkNaOpen(false)}>
+                Hủy
+              </Button>
+              <Button
                 type="button"
+                variant="primary"
+                size="sm"
                 disabled={!reason.trim()}
                 onClick={() => {
                   const answers = { ...form.answers }
                   empty.forEach(r => {
-                    answers[r.code] = { status: 'na', note: reason }
+                    answers[r.code] = { status: 'na', note: reason.trim() }
                   })
                   change({ ...form, answers })
                   explain('')
+                  setBulkNaOpen(false)
                 }}
               >
-                Áp dụng cho {empty.map(r => r.code).join(', ')}
-              </button>
-            </div>
-          </details>
-        )}
+                Áp dụng cho {empty.length} mục
+              </Button>
+            </>
+          }
+        >
+          <Field label="Căn cứ loại trừ / lý do không áp dụng chung *" area value={reason} onChange={explain} />
+        </Modal>
         {visible.map(r => (
           <Answer
             key={r.code}
             r={r}
             disabled={!edit}
+            bDevices={bDevices}
             a={form.answers[r.code] || {}}
             x={
               locked && check?.answers[r.code]?.base

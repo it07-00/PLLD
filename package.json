@@ -1,14 +1,15 @@
 {
   "name": "worker-test",
   "version": "1.0.0",
-  "main": "electron-main.js",
+  "type": "module",
+  "main": "electron-main.cjs",
   "private": true,
   "scripts": {
     "test": "node --test src/utils/*.test.mjs src/store/*.test.mjs",
     "dev": "vite",
     "build": "npm run build:web && npm run build:desktop",
     "build:web": "vite build --mode laravel",
-    "build:desktop": "vite build && node -e \"require('node:fs').copyFileSync('public/logo.png','dist/logo.png')\"",
+    "build:desktop": "vite build && node -e \"import('node:fs').then(f=>f.copyFileSync('public/logo.png','dist/logo.png'))\"",
     "preview": "vite preview",
     "build:exe": "npm run build && electron-builder --win portable"
   },
@@ -37,7 +38,7 @@
     },
     "files": [
       "dist/**/*",
-      "electron-main.js",
+      "electron-main.cjs",
       "package.json"
     ],
     "win": {

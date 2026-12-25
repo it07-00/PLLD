@@ -1,114 +1,765 @@
-import React,{useState} from 'react'
+import React, { useState } from 'react'
 import ExcelJS from 'exceljs'
-import {saveAs} from 'file-saver'
-import {Panel,Badge,Table,Field,Times,Values,Scale,bind,person,when} from './ui'
+import { saveAs } from 'file-saver'
+import { Modal, ConfirmModal, Button } from '../components/UI/UI'
+import { Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
 
-const headers={workers:['Mã','Họ tên','Ca','Phút'],measures:['Chỉ tiêu','Vị trí','Ca','Thời điểm 1','Thời điểm 2','Thời điểm 3','Kết quả 1','Kết quả 2','Kết quả 3','Lần đại diện','Căn cứ','Độ ẩm','Tốc độ gió','Điều kiện áp dụng']}
-function ExcelInput({op,mutate,run}){
-  const [rows,set]=useState([])
-  const cols=headers[op]
-  async function template(){
-    const wb=new ExcelJS.Workbook(), sheet=wb.addWorksheet('Nhập liệu')
-    sheet.addRow(cols).font={bold:true}
-    sheet.columns.forEach(c=>{c.width=24;c.numFmt='@'})
-    sheet.views=[{state:'frozen',ySplit:1}]
-    saveAs(new Blob([await wb.xlsx.writeBuffer()]),'Mau-'+op+'.xlsx')
-  }
-  async function load(file){
-    set([])
-    const wb=new ExcelJS.Workbook()
-    await wb.xlsx.load(await file.arrayBuffer())
-    const sheet=wb.worksheets[0], list=[], seen=new Set()
-    if(!sheet||cols.some((c,i)=>sheet.getCell(1,i+1).text.trim()!==c))throw Error('Tiêu đề không khớp. Hãy dùng tệp mẫu.')
-    sheet.eachRow((row,i)=>{
-      if(i===1)return
-      const data=cols.map((_,k)=>{
-        const cell=row.getCell(k+1)
-        if(cell.formula)throw Error('Dòng '+i+' chứa công thức. Dán giá trị trước khi nhập.')
-        return cell.value instanceof Date?cell.value.toISOString().slice(0,16):cell.text.trim()
-      })
-      if(!data.some(Boolean))return
-      const [code,name,shift,v]=data
-      const key=(op==='workers'?code:data.slice(0,4).join('|')).toLowerCase()
-      if(!code||seen.has(key))throw Error('Dòng '+i+' thiếu hoặc trùng mã / bộ đo.')
-      seen.add(key)
-      list.push(op==='workers'?{code,name,shift,minutes:v}:{code,position:name,shift,times:data.slice(3,6),values:data.slice(6,9),pick:data[9],basis:data[10],humidity:data[11],wind:data[12],scope:data[13]})
+const headers = {
+  workers: ['Mã', 'Họ tên', 'Ca', 'Phút'],
+  measures: [
+    'Chỉ tiêu',
+    'Vị trí',
+    'Ca',
+    'Thời điểm 1',
+    'Thời điểm 2',
+    'Thời điểm 3',
+    'Kết quả 1',
+    'Kết quả 2',
+    'Kết quả 3',
+    'Lần đại diện',
+    'Căn cứ',
+    'Độ ẩm',
+    'Tốc độ gió',
+    'Điều kiện áp dụng',
+  ],
+}
+
+function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
+  const [rows, set] = useState([])
+  const cols = headers[op]
+
+  async function template() {
+    const wb = new ExcelJS.Workbook()
+    const sheet = wb.addWorksheet('Nhập liệu')
+    sheet.addRow(cols).font = { bold: true }
+    sheet.columns.forEach(c => {
+      c.width = 24
+      c.numFmt = '@'
     })
-    if(!list.length||list.length>5000)throw Error('Chọn tệp chứa từ 1 đến 5.000 dòng.')
+    sheet.views = [{ state: 'frozen', ySplit: 1 }]
+    saveAs(new Blob([await wb.xlsx.writeBuffer()]), 'Mau-' + op + '.xlsx')
+  }
+
+  async function load(file) {
+    set([])
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await file.arrayBuffer())
+    const sheet = wb.worksheets[0]
+    const list = []
+    const seen = new Set()
+    if (!sheet || cols.some((c, i) => sheet.getCell(1, i + 1).text.trim() !== c))
+      throw Error('Tiêu đề không khớp. Hãy dùng tệp mẫu.')
+    sheet.eachRow((row, i) => {
+      if (i === 1) return
+      const data = cols.map((_, k) => {
+        const cell = row.getCell(k + 1)
+        if (cell.formula) throw Error('Dòng ' + i + ' chứa công thức. Dán giá trị trước khi nhập.')
+        return cell.value instanceof Date ? cell.value.toISOString().slice(0, 16) : cell.text.trim()
+      })
+      if (!data.some(Boolean)) return
+      const [code, name, shift, v] = data
+      const key = (op === 'workers' ? code : data.slice(0, 4).join('|')).toLowerCase()
+      if (!code || seen.has(key)) throw Error('Dòng ' + i + ' thiếu hoặc trùng mã / bộ đo.')
+      seen.add(key)
+      list.push(
+        op === 'workers'
+          ? { code, name, shift, minutes: v }
+          : {
+              code,
+              position: name,
+              shift,
+              times: data.slice(3, 6),
+              values: data.slice(6, 9),
+              pick: data[9],
+              basis: data[10],
+              humidity: data[11],
+              wind: data[12],
+              scope: data[13],
+            }
+      )
+    })
+    if (!list.length || list.length > 5000) throw Error('Chọn tệp chứa từ 1 đến 5.000 dòng.')
     set(list)
   }
-  return <details><summary>Nhập Excel · Tải mẫu</summary>
-    <p>{op==='measures'?'Nhập thời điểm dạng 2026-01-31T08:00. Với đáp án theo mức, nhập số cột điểm. ':'Giữ cột mã ở định dạng văn bản. '}Máy chủ kiểm tra toàn bộ trước khi lưu.</p>
-    <div className="oc-actions"><button onClick={()=>run(template)}>Tải mẫu Excel</button><input type="file" accept=".xlsx" aria-label="Chọn tệp Excel" onChange={e=>{const file=e.target.files[0];e.target.value='';if(file)run(()=>load(file))}}/></div>
-    {!!rows.length&&<><Table heads={cols.slice(0,4)} rows={rows.map(r=>()=>[r.code,r.name||r.position,r.shift,r.minutes||r.times[0]])} size={5}/>
-      <button className="primary" onClick={()=>mutate(op,{rows})}>Nhập {rows.length} dòng</button></>}
-  </details>
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        set([])
+        onClose()
+      }}
+      title={op === 'workers' ? 'Nhập danh sách NLĐ từ Excel' : 'Nhập kết quả đo Nhóm A từ Excel'}
+      subtitle="Máy chủ kiểm tra tính hợp lệ toàn bộ các dòng trước khi ghi vào cơ sở dữ liệu dự án."
+      size="lg"
+      className="occ"
+      busy={busy}
+      error={error}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              set([])
+              onClose()
+            }}
+          >
+            Đóng
+          </Button>
+          {rows.length > 0 && (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              onClick={async () => {
+                if (await mutate(op, { rows })) {
+                  set([])
+                  onClose()
+                }
+              }}
+            >
+              {busy ? 'Đang nhập...' : `Nhập ${rows.length} dòng`}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <p style={{ marginTop: 0 }}>
+        {op === 'measures'
+          ? 'Nhập thời điểm dạng 2026-01-31T08:00. Với đáp án theo mức, nhập số cột điểm (1 – 6).'
+          : 'Giữ cột mã NLĐ ở định dạng văn bản để bảo toàn số 0 ở đầu.'}
+      </p>
+      <div className="oc-actions" style={{ height: 'auto', marginBottom: 12 }}>
+        <button type="button" onClick={() => run(template)}>
+          Tải tệp Excel mẫu
+        </button>
+        <input
+          type="file"
+          accept=".xlsx"
+          aria-label="Chọn tệp Excel"
+          onChange={e => {
+            const file = e.target.files[0]
+            e.target.value = ''
+            if (file) run(() => load(file))
+          }}
+        />
+      </div>
+      {rows.length > 0 && (
+        <Table
+          heads={cols.slice(0, 4)}
+          rows={rows.map(r => () => [r.code, r.name || r.position, r.shift, r.minutes || r.times[0]])}
+          size={5}
+        />
+      )}
+    </Modal>
+  )
 }
-export function Workers(ctx){
-  const {workers,allow,locked,mutate,go,check}=ctx
-  const [q,search]=useState(''),[data,set]=useState({}), f=bind(data,set)
-  const edit=allow('manager')&&!locked
-  const list=workers.filter(w=>person(w).toLowerCase().includes(q.trim().toLowerCase()))
-  return <Panel title={'Danh sách khảo sát · '+workers.length+' người'} sub={'Cỡ mẫu tối thiểu '+check.required+' người. Mỗi người có một phiếu riêng trong dự án.'}>
-    {edit&&<><div className="oc-grid">{f('code','Mã người lao động')}{f('name','Họ và tên')}{f('shift','Ca làm việc')}{f('minutes','Tổng phút trong ca',{type:'number',min:1,max:1440})}
-      <button className="primary" onClick={()=>data.worker?mutate('editWorker',data):mutate('workers',{rows:[data]})}>{data.worker?'Lưu thay đổi':'Thêm người'}</button>
-      {data.worker&&<button onClick={()=>set({})}>Hủy sửa</button>}</div>
-      <ExcelInput {...ctx} op="workers"/></>}
-    <Field label="Tìm theo mã hoặc họ tên" type="search" value={q} onChange={search}/>
-    <Table heads={['Người lao động','Ca','Phiếu','Người ghi','Lần cuối','Thao tác']} rows={list.map(w=>()=>[
-      person(w),w.shift+' · '+w.minutes+' phút',<Badge state={w.done?'ok':w.revision?'pending':'empty'}>{w.done?'Hoàn tất':w.revision?'Nháp':'Chưa khảo sát'}</Badge>,w.username,when(w.modified),
-      <div className="oc-actions"><button onClick={()=>go('group-b',w.id)}>Nhóm B</button><button onClick={()=>go('group-c',w.id)}>Nhóm C</button><button onClick={()=>go('time',w.id)}>Thời gian</button>
-      {edit&&!w.revision&&<><button onClick={()=>set({worker:w.id,code:w.code,name:w.name,shift:w.shift,minutes:w.minutes})}>Sửa</button>
-      <button className="danger" onClick={()=>confirm('Gỡ '+person(w)+' khỏi mẫu?')&&mutate('removeWorker',{worker:w.id})}>Gỡ</button></>}</div>
-    ])}/>
-  </Panel>
-}
-export function Measures(ctx){
-  const {allow,locked,job,measures,mutate,exposures,workers}=ctx
-  const [data,set]=useState({}), f=bind(data,set)
-  const rules=Object.values(job.rules).filter(r=>r.group==='A'),r=job.rules[data.code]
-  const edit=allow('technician')&&!locked
-  return <>
-    {edit&&<Panel title="Đo môi trường tại vị trí" sub="Ghi ba thời điểm. Chỉ rõ lần đo dùng để đối chiếu và căn cứ lựa chọn. Dùng cùng tên ca, vị trí khi phân bổ thời gian.">
-      <div className="oc-grid">{f('code','Chỉ tiêu A',{options:Object.fromEntries(rules.map(x=>[x.code,x.code+' · '+x.name]))})}{f('position','Vị trí làm việc')}{f('shift','Ca làm việc')}</div>
-      {r&&<><Scale r={r}/><Times data={data} set={set}/><Values r={r} data={data} set={set} measure/>
-        <div className="oc-grid">{f('pick','Lần đo đại diện',{options:{1:'Lần 1',2:'Lần 2',3:'Lần 3'}})}{f('basis','Căn cứ chọn kết quả / số biên bản',{area:true})}
-        <button className="primary" onClick={()=>mutate('measures',{rows:[data]})}>Lưu bộ đo</button></div></>}
-      <ExcelInput {...ctx} op="measures"/>
-    </Panel>}
-    <Panel title={'Kết quả đo A · '+measures.length}>
-      <Table heads={['Mã đo','Chỉ tiêu','Vị trí / ca','Thời điểm và kết quả','Liên kết','']} rows={measures.map(m=>()=>{
-        const related=new Set(exposures.filter(e=>e.position_id===m.position_id).map(e=>e.worker))
-        const n=workers.filter(w=>related.has(w.id)&&w.shift===m.shift).length
-        return ['#'+m.id,m.code+' · '+job.rules[m.code].name,m.positionName+' / '+m.shift,<details><summary>{m.payload.values[m.payload.pick-1]} {job.rules[m.code].unit}</summary>{m.payload.times.map((t,i)=><div key={t}>{t} · {m.payload.values[i]}</div>)}{m.payload.basis}</details>,<Badge state={n?'ok':'invalid'}>{n} người</Badge>,edit&&<button className="danger" onClick={()=>confirm('Xóa bộ đo #'+m.id+'? Kết quả tính sẽ hết hiệu lực.')&&mutate('deleteMeasure',{id:m.id})}>Xóa</button>]
-      })}/>
+
+export function Workers(ctx) {
+  const { workers, allow, locked, mutate, go, check, busy, error, clearError } = ctx
+  const [q, search] = useState('')
+  const [workerModal, setWorkerModal] = useState(null)
+  const [removingWorker, setRemovingWorker] = useState(null)
+  const [excelOpen, setExcelOpen] = useState(false)
+  const f = bind(workerModal || {}, setWorkerModal)
+  const edit = allow('manager') && !locked
+  const list = workers.filter(w => person(w).toLowerCase().includes(q.trim().toLowerCase()))
+
+  return (
+    <Panel
+      title={'Danh sách khảo sát · ' + workers.length + ' người'}
+      sub={'Cỡ mẫu tối thiểu ' + check.required + ' người. Mỗi người có một phiếu riêng trong dự án.'}
+      action={
+        edit && (
+          <div className="oc-actions">
+            <button
+              type="button"
+              onClick={() => {
+                clearError?.()
+                setExcelOpen(true)
+              }}
+            >
+              Nhập Excel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                clearError?.()
+                setWorkerModal({ code: '', name: '', shift: 'Ca 1', minutes: 480 })
+              }}
+            >
+              + Thêm người lao động
+            </button>
+          </div>
+        )
+      }
+    >
+      <Field label="Tìm theo mã hoặc họ tên" type="search" value={q} onChange={search} />
+      <Table
+        heads={['Người lao động', 'Ca', 'Phiếu', 'Người ghi', 'Lần cuối', 'Thao tác']}
+        rows={list.map(w => () => [
+          person(w),
+          w.shift + ' · ' + w.minutes + ' phút',
+          <Badge state={w.done ? 'ok' : w.revision ? 'pending' : 'empty'}>
+            {w.done ? 'Hoàn tất' : w.revision ? 'Nháp' : 'Chưa khảo sát'}
+          </Badge>,
+          w.username,
+          when(w.modified),
+          <div className="oc-actions">
+            <button onClick={() => go('group-b', w.id)}>Nhóm B</button>
+            <button onClick={() => go('group-c', w.id)}>Nhóm C</button>
+            <button onClick={() => go('time', w.id)}>Thời gian</button>
+            {edit && (
+              <button
+                onClick={() => {
+                  clearError?.()
+                  setWorkerModal({
+                    worker: w.id,
+                    code: w.code,
+                    name: w.name,
+                    shift: w.shift,
+                    minutes: w.minutes,
+                  })
+                }}
+              >
+                Sửa
+              </button>
+            )}
+            {edit && !w.revision && (
+              <button
+                className="danger"
+                onClick={() => {
+                  clearError?.()
+                  setRemovingWorker(w)
+                }}
+              >
+                Gỡ
+              </button>
+            )}
+          </div>,
+        ])}
+      />
+
+      <Modal
+        open={Boolean(workerModal && edit)}
+        onClose={() => {
+          clearError?.()
+          setWorkerModal(null)
+        }}
+        title={workerModal?.worker ? 'Chỉnh sửa thông tin người lao động' : 'Thêm người lao động vào mẫu'}
+        size="md"
+        className="occ"
+        busy={busy}
+        error={error}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                clearError?.()
+                setWorkerModal(null)
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              onClick={async () => {
+                if (!workerModal) return
+                const ok = workerModal.worker
+                  ? await mutate('editWorker', workerModal)
+                  : await mutate('workers', { rows: [workerModal] })
+                if (ok) setWorkerModal(null)
+              }}
+            >
+              {busy ? 'Đang lưu...' : workerModal?.worker ? 'Lưu thay đổi' : 'Thêm người'}
+            </Button>
+          </>
+        }
+      >
+        {workerModal && (
+          <fieldset disabled={busy}>
+            <div className="oc-grid">
+              {f('code', 'Mã người lao động *')}
+              {f('name', 'Họ và tên *')}
+              {f('shift', 'Ca làm việc *')}
+              {f('minutes', 'Tổng phút trong ca *', { type: 'number', min: 1, max: 1440 })}
+            </div>
+          </fieldset>
+        )}
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(removingWorker && edit)}
+        onClose={() => {
+          clearError?.()
+          setRemovingWorker(null)
+        }}
+        title="Gỡ người lao động khỏi mẫu"
+        message={removingWorker ? `Gỡ "${person(removingWorker)}" khỏi danh sách mẫu khảo sát của nghề này?` : ''}
+        confirmLabel="Gỡ khỏi mẫu"
+        busy={busy}
+        error={error}
+        onConfirm={async () => {
+          if (!removingWorker) return
+          if (await mutate('removeWorker', { worker: removingWorker.id })) {
+            setRemovingWorker(null)
+          }
+        }}
+      />
+
+      {edit && (
+        <ExcelImportModal
+          open={excelOpen}
+          onClose={() => {
+            clearError?.()
+            setExcelOpen(false)
+          }}
+          op="workers"
+          mutate={mutate}
+          run={ctx.run}
+          busy={busy}
+          error={error}
+        />
+      )}
     </Panel>
-  </>
+  )
 }
-export function Picker({wid,workers,go,tab}){
-  return <Field label="Người lao động" value={wid} empty={null} options={Object.fromEntries(workers.map(w=>[w.id,person(w)+' · '+w.shift]))} onChange={id=>go(tab,id)}/>
+
+export function Measures(ctx) {
+  const { allow, locked, job, measures, mutate, exposures, workers, devices = [], busy, error, clearError } = ctx
+  const [measureModal, setMeasureModal] = useState(null)
+  const [deletingMeasure, setDeletingMeasure] = useState(null)
+  const [excelOpen, setExcelOpen] = useState(false)
+  const f = bind(measureModal || {}, setMeasureModal)
+  const rules = Object.values(job.rules).filter(r => r.group === 'A')
+  const r = measureModal ? job.rules[measureModal.code] : null
+  const aDevices = devices.filter(d => d.group === 'A')
+  const edit = allow('technician') && !locked
+
+  return (
+    <>
+      <Panel
+        title={'Kết quả đo môi trường Nhóm A · ' + measures.length + ' bộ đo'}
+        sub="Mỗi bộ đo ghi nhận 3 thời điểm trong ca, lần đo đại diện, thiết bị đo và căn cứ lựa chọn. Liên kết tự động với NLĐ có cùng vị trí và ca làm việc."
+        action={
+          edit && (
+            <div className="oc-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  clearError?.()
+                  setExcelOpen(true)
+                }}
+              >
+                Nhập Excel
+              </button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  clearError?.()
+                  setMeasureModal({
+                    code: rules[0]?.code || '',
+                    position: '',
+                    shift: workers[0]?.shift || 'Ca 1',
+                    pick: '1',
+                    times: [],
+                    values: [],
+                    basis: '',
+                  })
+                }}
+              >
+                + Thêm bộ đo A
+              </button>
+            </div>
+          )
+        }
+      >
+        <Table
+          heads={['Mã đo', 'Chỉ tiêu', 'Vị trí / ca', 'Thời điểm và kết quả', 'Liên kết', 'Thao tác']}
+          rows={measures.map(m => () => {
+            const related = new Set(exposures.filter(e => e.position_id === m.position_id).map(e => e.worker))
+            const n = workers.filter(w => related.has(w.id) && w.shift === m.shift).length
+            return [
+              '#' + m.id,
+              m.code + ' · ' + job.rules[m.code].name,
+              m.positionName + ' / ' + m.shift,
+              <details>
+                <summary>
+                  {m.payload.values[m.payload.pick - 1]} {job.rules[m.code].unit}
+                </summary>
+                {m.payload.times.map((t, i) => (
+                  <div key={t}>
+                    {t} · {m.payload.values[i]}
+                  </div>
+                ))}
+                {m.payload.basis}
+              </details>,
+              <Badge state={n ? 'ok' : 'invalid'}>{n} người</Badge>,
+              edit && (
+                <div className="oc-actions">
+                  <button
+                    onClick={() => {
+                      clearError?.()
+                      setMeasureModal({
+                        ...m.payload,
+                        position: m.positionName,
+                        shift: m.shift,
+                        code: m.code,
+                        editId: m.id,
+                      })
+                    }}
+                  >
+                    Sửa
+                  </button>
+                  <button
+                    className="danger"
+                    onClick={() => {
+                      clearError?.()
+                      setDeletingMeasure(m)
+                    }}
+                  >
+                    Xóa
+                  </button>
+                </div>
+              ),
+            ]
+          })}
+        />
+      </Panel>
+
+      <Modal
+        open={Boolean(measureModal && edit)}
+        onClose={() => {
+          clearError?.()
+          setMeasureModal(null)
+        }}
+        title={
+          measureModal?.editId
+            ? `Chỉnh sửa bộ đo #${measureModal.editId} (Nhóm A)`
+            : 'Thêm bộ đo môi trường tại vị trí (Nhóm A)'
+        }
+        subtitle="Ghi nhận ba thời điểm đo tăng dần trong ca, chỉ rõ lần đại diện và thiết bị hiệu chuẩn."
+        size="xl"
+        className="occ"
+        busy={busy}
+        error={error}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                clearError?.()
+                setMeasureModal(null)
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={busy || !r}
+              onClick={async () => {
+                if (!measureModal) return
+                const ok = measureModal.editId
+                  ? await mutate('editMeasure', { id: measureModal.editId, row: measureModal })
+                  : await mutate('measures', { rows: [measureModal] })
+                if (ok) setMeasureModal(null)
+              }}
+            >
+              {busy ? 'Đang lưu...' : measureModal?.editId ? 'Lưu cập nhật bộ đo' : 'Lưu bộ đo'}
+            </Button>
+          </>
+        }
+      >
+        {measureModal && (
+          <fieldset disabled={busy}>
+            <div className="oc-grid">
+              {f('code', 'Chỉ tiêu A *', {
+                options: Object.fromEntries(rules.map(x => [x.code, x.code + ' · ' + x.name])),
+              })}
+              {f('position', 'Vị trí làm việc *')}
+              {f('shift', 'Ca làm việc *')}
+            </div>
+            {r && (
+              <>
+                <Scale r={r} />
+                <Times data={measureModal} set={setMeasureModal} />
+                <Values r={r} data={measureModal} set={setMeasureModal} measure />
+                <div className="oc-grid">
+                  {f('pick', 'Lần đo đại diện *', { options: { 1: 'Lần 1', 2: 'Lần 2', 3: 'Lần 3' } })}
+                  {aDevices.length > 0 && (
+                    <Field
+                      label="Chèn thiết bị đo chuẩn"
+                      value=""
+                      empty="— Chọn thiết bị gắn vào căn cứ —"
+                      options={Object.fromEntries(
+                        aDevices.map(d => [d.code, `${d.code} · ${d.name} (${d.model || d.status})`])
+                      )}
+                      onChange={code => {
+                        const dev = aDevices.find(x => x.code === code)
+                        if (!dev) return
+                        const tag = `[${dev.code} · ${dev.name}${dev.model ? ' · ' + dev.model : ''}${dev.calibrationDate ? ' · HC ' + dev.calibrationDate : ''}]`
+                        setMeasureModal({
+                          ...measureModal,
+                          basis: measureModal.basis ? `${measureModal.basis} ${tag}` : tag,
+                        })
+                      }}
+                    />
+                  )}
+                </div>
+                {f('basis', 'Căn cứ chọn kết quả / thiết bị / số biên bản *', { area: true })}
+              </>
+            )}
+          </fieldset>
+        )}
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(deletingMeasure && edit)}
+        onClose={() => {
+          clearError?.()
+          setDeletingMeasure(null)
+        }}
+        title="Xóa bộ đo Nhóm A"
+        message={
+          deletingMeasure
+            ? `Xóa bộ đo #${deletingMeasure.id} (${deletingMeasure.code} tại ${deletingMeasure.positionName} / ${deletingMeasure.shift})? Nếu nghề đã tính điểm, hồ sơ sẽ quay về trạng thái thu thập để tính lại.`
+            : ''
+        }
+        confirmLabel="Xóa bộ đo"
+        busy={busy}
+        error={error}
+        onConfirm={async () => {
+          if (!deletingMeasure) return
+          if (await mutate('deleteMeasure', { id: deletingMeasure.id })) {
+            setDeletingMeasure(null)
+          }
+        }}
+      />
+
+      {edit && (
+        <ExcelImportModal
+          open={excelOpen}
+          onClose={() => {
+            clearError?.()
+            setExcelOpen(false)
+          }}
+          op="measures"
+          mutate={mutate}
+          run={ctx.run}
+          busy={busy}
+          error={error}
+        />
+      )}
+    </>
+  )
 }
-export function Exposure(ctx){
-  const {workers,wid,exposures,measures,allow,locked,mutate}=ctx
-  const w=workers.find(w=>w.id===+wid)
-  return !w?<Panel title="Chưa có người trong mẫu"/>:<Panel title="Phân bổ thời gian tiếp xúc">
-    <Picker {...ctx}/><Allocation key={wid} {...{w,exposures,measures,mutate}} edit={allow('technician')&&!locked}/>
-  </Panel>
+
+export function Picker({ wid, workers, go, tab }) {
+  return (
+    <Field
+      label="Người lao động"
+      value={wid}
+      empty={null}
+      options={Object.fromEntries(workers.map(w => [w.id, person(w) + ' · ' + w.shift]))}
+      onChange={id => go(tab, id)}
+    />
+  )
 }
-function Allocation({w,exposures,measures,mutate,edit}){
-  const [rows,set]=useState(()=>exposures.filter(e=>e.worker===w.id).map(e=>({position:e.positionName,minutes:e.minutes,basis:e.basis})))
-  const total=rows.reduce((s,r)=>s+(parseInt(r.minutes)||0),0)
-  return <>
-    <p>{w.shift} · <Badge state={total===w.minutes?'ok':'invalid'}>{total} / {w.minutes} phút</Badge> · Mỗi vị trí liên kết các bộ đo cùng ca. Chỉ lưu khi đã kiểm tra điều kiện tương ứng.</p>
-    <datalist id="oc-positions">{[...new Set(measures.filter(m=>m.shift===w.shift).map(m=>m.positionName))].map(x=><option key={x}>{x}</option>)}</datalist>
-    <fieldset disabled={!edit}>{rows.map((row,i)=>{
-      const f=bind(row,v=>set(rows.map((x,k)=>i===k?v:x)))
-      const matches=measures.filter(m=>m.shift===w.shift&&m.positionName===row.position)
-      return <div key={i} className="oc-item"><div className="oc-grid">{f('position','Vị trí',{list:'oc-positions'})}{f('minutes','Phút',{type:'number'})}{f('basis','Căn cứ áp dụng phép đo',{area:true})}
-        <button className="danger" onClick={()=>set(rows.filter((_,k)=>i!==k))}>Bỏ vị trí</button></div>
-        {matches.length?'Bộ đo liên kết '+matches.map(x=>'#'+x.id+' ('+x.code+')').join(', '):'Chưa có phép đo trùng vị trí và ca'}</div>
-    })}
-    {edit&&<div className="oc-actions"><button onClick={()=>set([...rows,{}])}>Thêm vị trí</button>
-      <button className="primary" onClick={()=>mutate('exposure',{worker:w.id,rows})}>Lưu phân bổ</button></div>}</fieldset>
-  </>
+
+export function Exposure(ctx) {
+  const { workers, wid, exposures, measures, allow, locked, mutate, busy, error, clearError } = ctx
+  const w = workers.find(x => x.id === +wid)
+  const edit = allow('technician') && !locked
+  const [posModal, setPosModal] = useState(null)
+  const [deletingIdx, setDeletingIdx] = useState(null)
+  const f = bind(posModal || {}, setPosModal)
+
+  if (!w) return <Panel title="Chưa có người trong mẫu" />
+
+  const rows = exposures
+    .filter(e => e.worker === w.id)
+    .map(e => ({ position: e.positionName, minutes: e.minutes, basis: e.basis }))
+  const total = rows.reduce((s, r) => s + (parseInt(r.minutes) || 0), 0)
+  const knownPositions = [...new Set(measures.filter(m => m.shift === w.shift).map(m => m.positionName))]
+
+  return (
+    <Panel
+      title="Phân bổ thời gian tiếp xúc theo vị trí trong ca"
+      action={
+        edit && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              clearError?.()
+              setPosModal({
+                idx: null,
+                position: knownPositions[0] || '',
+                minutes: Math.max(1, w.minutes - total),
+                basis: '',
+              })
+            }}
+          >
+            + Thêm vị trí tiếp xúc
+          </button>
+        )
+      }
+    >
+      <Picker {...ctx} />
+      <p>
+        {w.shift} ·{' '}
+        <Badge state={total === w.minutes ? 'ok' : 'invalid'}>
+          {total} / {w.minutes} phút đã phân bổ
+        </Badge>{' '}
+        · Mỗi vị trí tự động liên kết các bộ đo Nhóm A cùng ca làm việc.
+      </p>
+
+      <Table
+        heads={['Vị trí làm việc', 'Thời gian (phút)', 'Bộ đo A liên kết cùng ca', 'Căn cứ áp dụng', 'Thao tác']}
+        empty="Chưa phân bổ vị trí làm việc nào cho người lao động này."
+        rows={rows.map((row, idx) => {
+          const matches = measures.filter(m => m.shift === w.shift && m.positionName === row.position)
+          return [
+            <b>{row.position}</b>,
+            row.minutes + ' phút',
+            matches.length ? (
+              matches.map(x => '#' + x.id + ' (' + x.code + ')').join(', ')
+            ) : (
+              <span className="oc-error">Chưa có phép đo trùng vị trí &amp; ca</span>
+            ),
+            row.basis,
+            edit && (
+              <div className="oc-actions">
+                <button
+                  onClick={() => {
+                    clearError?.()
+                    setPosModal({ idx, ...row })
+                  }}
+                >
+                  Sửa
+                </button>
+                <button
+                  className="danger"
+                  onClick={() => {
+                    clearError?.()
+                    setDeletingIdx(idx)
+                  }}
+                >
+                  Xóa
+                </button>
+              </div>
+            ),
+          ]
+        })}
+      />
+
+      <Modal
+        open={Boolean(posModal && edit)}
+        onClose={() => {
+          clearError?.()
+          setPosModal(null)
+        }}
+        title={posModal?.idx !== null ? 'Chỉnh sửa vị trí tiếp xúc' : 'Thêm vị trí tiếp xúc trong ca'}
+        subtitle={`${person(w)} · ${w.shift} (${w.minutes} phút)`}
+        size="md"
+        className="occ"
+        busy={busy}
+        error={error}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                clearError?.()
+                setPosModal(null)
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              onClick={async () => {
+                if (!posModal) return
+                const entry = {
+                  position: posModal.position,
+                  minutes: posModal.minutes,
+                  basis: posModal.basis,
+                }
+                const nextRows =
+                  posModal.idx !== null ? rows.map((x, k) => (k === posModal.idx ? entry : x)) : [...rows, entry]
+                if (await mutate('exposure', { worker: w.id, rows: nextRows })) {
+                  setPosModal(null)
+                }
+              }}
+            >
+              {busy ? 'Đang lưu...' : 'Lưu phân bổ vị trí'}
+            </Button>
+          </>
+        }
+      >
+        {posModal && (
+          <fieldset disabled={busy}>
+            <datalist id="oc-modal-positions">
+              {knownPositions.map(x => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
+            <div className="oc-grid">
+              {f('position', 'Vị trí làm việc *', { list: 'oc-modal-positions' })}
+              {f('minutes', 'Thời gian tiếp xúc (phút) *', { type: 'number', min: 1, max: w.minutes })}
+            </div>
+            {f('basis', 'Căn cứ áp dụng phép đo tại vị trí *', { area: true })}
+          </fieldset>
+        )}
+      </Modal>
+
+      <ConfirmModal
+        open={deletingIdx !== null && edit}
+        onClose={() => {
+          clearError?.()
+          setDeletingIdx(null)
+        }}
+        title="Xóa vị trí tiếp xúc"
+        message={
+          deletingIdx !== null && rows[deletingIdx]
+            ? `Xóa vị trí "${rows[deletingIdx].position}" (${rows[deletingIdx].minutes} phút) khỏi phân bổ ca làm việc của ${person(w)}?`
+            : ''
+        }
+        confirmLabel="Xóa vị trí"
+        busy={busy}
+        error={error}
+        onConfirm={async () => {
+          if (deletingIdx === null) return
+          const nextRows = rows.filter((_, k) => k !== deletingIdx)
+          if (await mutate('exposure', { worker: w.id, rows: nextRows })) {
+            setDeletingIdx(null)
+          }
+        }}
+      />
+    </Panel>
+  )
 }

@@ -173,5 +173,105 @@ class PlatformTest extends TestCase
         $this->assertCount(0, $home2027['workers']);
         $this->assertSame(6, $home2027['jobs'][0]['planCount']);
         $this->assertSame('draft', $home2027['jobs'][0]['state']);
+        $this->assertNotEmpty($home2027['devices']);
+
+        // Edit project metadata & company/name
+        $this->withToken($token)->postJson($url, [
+            'op' => 'editProject',
+            'project' => $clone['id'],
+            'revision' => $home2027['project']['revision'],
+            'company' => 'Thermtrol Việt Nam',
+            'name' => 'PLLĐ năm 2027 (Chính thức)',
+            'agency' => 'Môi Trường Bảo Châu',
+            'meta' => ['projectCode' => 'PLLD-2027-001', 'factory' => 'Nhà máy 2'],
+        ])->assertOk()->assertJsonPath('meta.projectCode', 'PLLD-2027-001');
+
+        // Edit full job details while in draft
+        $job2027 = $home2027['jobs'][0];
+        $this->withToken($token)->postJson($url, [
+            'op' => 'editJob',
+            'project' => $clone['id'],
+            'job' => $job2027['id'],
+            'revision' => $job2027['revision'],
+            'factory' => 'Nhà máy 2',
+            'department' => 'Phân xưởng lắp ráp',
+            'name' => 'Vận hành dây chuyền',
+            'site' => 'Khu B',
+            'population' => 60,
+            'margin' => 10,
+            'basis' => 'Cập nhật mẫu 2027',
+        ])->assertOk();
+
+        // Edit Group A measurement & edit worker even after survey draft exists
+        $measureRes = $this->withToken($token)->postJson($url, [
+            'op' => 'measures',
+            'project' => $pid2026,
+            'job' => $jobId,
+            'revision' => 3,
+            'rows' => [[
+                'code' => '4',
+                'position' => 'Máy ép 1',
+                'shift' => 'Ca 1',
+                'times' => ['2026-03-01T08:00', '2026-03-01T11:00', '2026-03-01T15:00'],
+                'values' => [1.2, 1.5, 1.4],
+                'pick' => 2,
+                'basis' => 'Biên bản lần 1',
+            ]],
+        ])->assertOk();
+
+        $open2026 = $this->withToken($token)->postJson($url, ['op' => 'open', 'project' => $pid2026, 'job' => $jobId])->assertOk()->json();
+        $mid = $open2026['measures'][0]['id'];
+        $wid = $open2026['workers'][0]['id'];
+
+        $this->withToken($token)->postJson($url, [
+            'op' => 'editMeasure',
+            'project' => $pid2026,
+            'job' => $jobId,
+            'revision' => $open2026['job']['revision'],
+            'id' => $mid,
+            'row' => [
+                'code' => '4',
+                'position' => 'Máy ép 1 (Đã hiệu chỉnh)',
+                'shift' => 'Ca 1',
+                'times' => ['2026-03-01T08:00', '2026-03-01T11:00', '2026-03-01T15:00'],
+                'values' => [1.2, 1.8, 1.4],
+                'pick' => 2,
+                'basis' => 'Biên bản hiệu chỉnh [TB-A04]',
+            ],
+        ])->assertOk();
+
+        // Save survey draft first, then verify editWorker still works cleanly
+        $this->withToken($token)->postJson($url, [
+            'op' => 'save',
+            'project' => $pid2026,
+            'job' => $jobId,
+            'worker' => $wid,
+            'revision' => 0,
+            'done' => false,
+            'form' => ['answers' => ['14.1' => ['value' => 240, 'end' => 270]]],
+        ])->assertOk();
+
+        $revAfterEditM = $this->withToken($token)->postJson($url, ['op' => 'open', 'project' => $pid2026, 'job' => $jobId])->json('job.revision');
+        $this->withToken($token)->postJson($url, [
+            'op' => 'editWorker',
+            'project' => $pid2026,
+            'job' => $jobId,
+            'revision' => $revAfterEditM,
+            'worker' => $wid,
+            'code' => 'NV01-A',
+            'name' => 'Lê Minh Tuấn',
+            'shift' => 'Ca 1',
+            'minutes' => 480,
+        ])->assertOk();
+
+        // Update staff account info & delete draft job/project
+        $staff = $this->account('staff_edit');
+        $this->withToken($token)->postJson('/api/v1/update_user', [
+            'userId' => $staff->id,
+            'fullName' => 'Nguyễn Kỹ Thuật',
+            'role' => 'staff',
+        ])->assertOk()->assertJsonPath('user.fullName', 'Nguyễn Kỹ Thuật');
+
+        $this->withToken($token)->postJson($url, ['op' => 'deleteProject', 'project' => $clone['id']])->assertOk();
     }
 }

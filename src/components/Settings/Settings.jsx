@@ -1,16 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Card, Button, Input, Select } from '../UI/UI'
+import { Card, Button, Input } from '../UI/UI'
 import DataPanel from './DataPanel'
+import History from '../History/History'
+import { normalizeWorker } from '../../utils/records.mjs'
 import {
   CheckCircle2,
   ShieldCheck,
   LogOut,
-  UserPlus,
+  Users,
   Building2,
   Database,
   KeyRound,
   Eye,
   EyeOff,
+  ClipboardList,
+  ArrowRight,
 } from 'lucide-react'
 import styles from './Settings.module.css'
 
@@ -38,16 +42,16 @@ function PasswordInput({ label, id, value, onChange, placeholder, className = ''
   )
 }
 
-const TABS = [
-  { key: 'account', label: 'Tài khoản', icon: ShieldCheck },
-  { key: 'general', label: 'Thông tin mặc định', icon: Building2 },
-  { key: 'data', label: 'Dữ liệu & Sao lưu', icon: Database },
-]
-
 export default function Settings({
-  api, onToken, initialSettings, onSaveSettings, tools,
+  api,
+  onToken,
+  initialSettings,
+  onSaveSettings,
+  tools,
+  records = [],
   authUser,
   onLogout,
+  onOpenStaff,
 }) {
   const [activeTab, setActiveTab] = useState(authUser ? 'account' : 'general')
 
@@ -57,33 +61,14 @@ export default function Settings({
   const [saveError, setSaveError] = useState('')
   const fileRef = useRef(null)
 
-  // Account & Users
+  // Account password
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
   const [pwMsg, setPwMsg] = useState('')
   const [pwErr, setPwErr] = useState('')
-  const [users, setUsers] = useState([])
-  const [usersErr, setUsersErr] = useState('')
-  const [newUser, setNewUser] = useState({ username: '', fullName: '', password: '', role: 'staff' })
-  const [userMsg, setUserMsg] = useState('')
 
   const [saving, setSaving] = useState(false)
   const [dataBusy, setDataBusy] = useState(false)
   useEffect(() => setSettings(initialSettings), [initialSettings])
-
-  const loadUsers = async () => {
-    if (authUser?.role !== 'admin') return
-    try {
-      const res = await api('users')
-      setUsers(res.users || [])
-      setUsersErr('')
-    } catch (error) {
-      setUsersErr(error.message || 'Không tải được danh sách tài khoản.')
-    }
-  }
-
-  useEffect(() => {
-    if (authUser?.role === 'admin') loadUsers()
-  }, [authUser?.role])
 
   const updateSetting = (key, val) => {
     setSettings(s => ({ ...s, [key]: val }))
@@ -100,24 +85,26 @@ export default function Settings({
     } catch (error) {
       setSaved(false)
       setSaveError(error.message)
-    } finally { setSaving(false) }
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const handleLogo = (e) => {
+  const handleLogo = e => {
     const file = e.target.files[0]
     if (!file) return
-    if (file.size > 2000000) return setSaveError("Logo tối đa 2 MB.")
+    if (file.size > 2000000) return setSaveError('Logo tối đa 2 MB.')
     if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) {
       setSaveError('Chọn ảnh PNG, JPEG, WebP, GIF hoặc SVG')
       return
     }
     const reader = new FileReader()
-    reader.onload = (ev) => updateSetting('logo', ev.target.result)
+    reader.onload = ev => updateSetting('logo', ev.target.result)
     reader.onerror = () => setSaveError('Không đọc được ảnh logo')
     reader.readAsDataURL(file)
   }
 
-  const handleChangePassword = async (e) => {
+  const handleChangePassword = async e => {
     e.preventDefault()
     setPwMsg('')
     setPwErr('')
@@ -130,7 +117,10 @@ export default function Settings({
       return
     }
     try {
-      const res = await api('change_password', { currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword })
+      const res = await api('change_password', {
+        currentPassword: pwForm.currentPassword,
+        newPassword: pwForm.newPassword,
+      })
       onToken(res.token)
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
       setPwMsg('Đổi mật khẩu thành công!')
@@ -139,57 +129,27 @@ export default function Settings({
     }
   }
 
-  const handleCreateUser = async (e) => {
-    e.preventDefault()
-    setUserMsg('')
-    setUsersErr('')
-    try {
-      await api('create_user', newUser)
-      setNewUser({ username: '', fullName: '', password: '', role: 'staff' })
-      setUserMsg('Đã tạo tài khoản mới thành công.')
-      await loadUsers()
-    } catch (error) {
-      setUsersErr(error.message || 'Không tạo được tài khoản.')
-    }
-  }
-
-  const handleToggleUser = async (userId) => {
-    try {
-      await api('toggle_user', { userId })
-      await loadUsers()
-    } catch (error) {
-      setUsersErr(error.message || 'Không cập nhật được trạng thái tài khoản.')
-    }
-  }
-
-  const [reset, setReset] = useState(null)
-  const handleResetUserPassword = async (event) => {
-    event.preventDefault()
-    const { user, password: nextPw } = reset
-    if (nextPw.length < 6) return setUsersErr('Mật khẩu phải có ít nhất 6 ký tự.')
-    setUsersErr('')
-    setUserMsg('')
-    try {
-      await api('reset_password', { userId: user.id, newPassword: nextPw })
-      setReset(null)
-      setUserMsg(`Đã đặt lại mật khẩu cho "${user.username}".`)
-    } catch (error) {
-      setUsersErr(error.message || 'Không đặt lại được mật khẩu.')
-    }
-  }
+  const tabs = [
+    ...(authUser ? [{ key: 'account', label: 'Tài khoản & Bảo mật', icon: ShieldCheck }] : []),
+    { key: 'general', label: 'Đơn vị & Biểu mẫu', icon: Building2 },
+    { key: 'data', label: 'Dữ liệu & Sao lưu', icon: Database },
+    ...(records.length > 0
+      ? [{ key: 'legacy', label: `Kho hồ sơ đo lẻ (${records.length})`, icon: ClipboardList }]
+      : []),
+  ]
 
   const avatarLetter = (authUser?.fullName || authUser?.username || 'U').trim().charAt(0).toUpperCase()
 
   return (
     <div className={styles.settings}>
       <nav className={styles.tabBar} aria-label="Danh mục cài đặt">
-        {TABS.map(tab => {
-          if (tab.key === 'account' && !authUser) return null
+        {tabs.map(tab => {
           const Icon = tab.icon
           const active = activeTab === tab.key
           return (
             <button
-              key={tab.key} disabled={dataBusy || saving}
+              key={tab.key}
+              disabled={dataBusy || saving}
               type="button"
               aria-pressed={active}
               className={`${styles.tabBtn} ${active ? styles.tabActive : ''}`}
@@ -231,7 +191,7 @@ export default function Settings({
                 </div>
                 <div className={styles.profileStatBox}>
                   <small>Quyền hạn</small>
-                  <strong>{authUser.role === 'admin' ? 'Toàn quyền hệ thống' : 'Nhập liệu & Tra cứu'}</strong>
+                  <strong>{authUser.role === 'admin' ? 'Toàn quyền hệ thống' : 'Theo dự án được giao'}</strong>
                 </div>
               </div>
             </Card>
@@ -239,9 +199,11 @@ export default function Settings({
             <Card>
               <h3 className={styles.sectionTitle}>
                 <KeyRound size={17} />
-                Đổi mật khẩu
+                Đổi mật khẩu cá nhân
               </h3>
-              <p className={styles.sectionDesc}>Cập nhật mật khẩu định kỳ để bảo vệ dữ liệu kiểm tra.</p>
+              <p className={styles.sectionDesc}>
+                Khi đổi mật khẩu, các mã phiên đăng nhập cũ trên thiết bị khác sẽ tự động bị thu hồi để bảo mật.
+              </p>
               <form onSubmit={handleChangePassword}>
                 <div className={styles.formGrid3}>
                   <PasswordInput
@@ -264,7 +226,9 @@ export default function Settings({
                   />
                 </div>
                 <div className={styles.formActions}>
-                  <Button type="submit" variant="primary" size="sm">Cập nhật mật khẩu</Button>
+                  <Button type="submit" variant="primary" size="sm">
+                    Cập nhật mật khẩu
+                  </Button>
                 </div>
               </form>
               {pwMsg && <div className={styles.msgSuccess}>{pwMsg}</div>}
@@ -272,93 +236,21 @@ export default function Settings({
             </Card>
           </div>
 
-          {authUser.role === 'admin' && (
+          {authUser.role === 'admin' && onOpenStaff && (
             <Card>
-              <h3 className={styles.sectionTitle}>
-                <UserPlus size={17} />
-                Quản lý tài khoản nhân viên
-              </h3>
-              <p className={styles.sectionDesc}>Tạo tài khoản cho nhân viên đi hiện trường, đặt lại mật khẩu hoặc khóa tài khoản khi cần.</p>
-              <form onSubmit={handleCreateUser}>
-                <div className={styles.formGrid}>
-                  <Input
-                    label="Tên đăng nhập"
-                    id="new-user-name"
-                    value={newUser.username}
-                    onChange={e => setNewUser(u => ({ ...u, username: e.target.value }))}
-                    placeholder="vd: nhanvien1"
-                  />
-                  <Input
-                    label="Họ và tên"
-                    id="new-user-fullname"
-                    value={newUser.fullName}
-                    onChange={e => setNewUser(u => ({ ...u, fullName: e.target.value }))}
-                    placeholder="Nguyễn Văn A"
-                  />
-                  <PasswordInput
-                    label="Mật khẩu"
-                    id="new-user-pw"
-                    value={newUser.password}
-                    onChange={e => setNewUser(u => ({ ...u, password: e.target.value }))}
-                    placeholder="Tối thiểu 6 ký tự"
-                  />
-                  <Select
-                    label="Vai trò"
-                    id="new-user-role"
-                    value={newUser.role}
-                    onChange={e => setNewUser(u => ({ ...u, role: e.target.value }))}
-                  >
-                    <option value="staff">Nhân viên</option>
-                    <option value="admin">Quản trị viên (Admin)</option>
-                  </Select>
+              <div className={styles.profileRow}>
+                <div>
+                  <h3 className={styles.sectionTitle}>
+                    <Users size={17} /> Quản lý tài khoản nhân sự &amp; phân quyền dự án
+                  </h3>
+                  <p className={styles.sectionDesc} style={{ marginBottom: 0 }}>
+                    Tạo mới, đặt lại mật khẩu, khóa tài khoản nhân viên Bảo Châu và giao quyền dự án tập trung tại phân hệ Nhân sự.
+                  </p>
                 </div>
-                <div className={styles.formActions}>
-                  <Button type="submit" variant="primary" size="sm">Tạo tài khoản</Button>
-                </div>
-              </form>
-              {reset && <form className={styles.dangerBlock} onSubmit={handleResetUserPassword}>
-                <PasswordInput id="reset-password" label={'Mật khẩu mới cho ' + reset.user.username}
-                  value={reset.password} onChange={e => setReset({ ...reset, password: e.target.value })} />
-                <div className="app-notice-actions">
-                  <Button size="sm" type="submit">Đặt lại mật khẩu</Button>
-                  <Button variant="ghost" size="sm" type="button" onClick={() => setReset(null)}>Hủy</Button>
-                </div>
-              </form>}
-              {userMsg && <div className={styles.msgSuccess}>{userMsg}</div>}
-              {usersErr && <div className={styles.msgError} role="alert">{usersErr}</div>}
-
-              {users.length > 0 && (
-                <div className={styles.userList}>
-                  {users.map(u => (
-                    <div key={u.id} className={styles.userRow}>
-                      <div className={styles.userRowLeft}>
-                        <div className={styles.userMiniAvatar} aria-hidden="true">
-                          {(u.fullName || u.username || 'U').trim().charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                          <div className={styles.userRowTitle}>
-                            <strong>{u.fullName || u.username}</strong>
-                            <span className={`${styles.statusBadge} ${u.isActive ? styles.statusActive : styles.statusLocked}`}>
-                              {u.isActive ? 'Hoạt động' : 'Đã khóa'}
-                            </span>
-                          </div>
-                          <div className={styles.userRowMeta}>
-                            @{u.username} · {u.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}
-                          </div>
-                        </div>
-                      </div>
-                      <div className={styles.userRowActions}>
-                        <Button variant="ghost" size="sm" disabled={u.id === authUser.id} onClick={() => setReset({ user: u, password: '' })}>Đặt lại MK</Button>
-                        {u.id !== authUser.id && (
-                          <Button variant="ghost" size="sm" onClick={() => handleToggleUser(u.id)}>
-                            {u.isActive ? 'Khóa' : 'Mở khóa'}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                <Button variant="primary" size="sm" onClick={onOpenStaff}>
+                  Mở phân hệ Nhân sự <ArrowRight size={14} />
+                </Button>
+              </div>
             </Card>
           )}
         </div>
@@ -369,52 +261,58 @@ export default function Settings({
           <Card>
             <h3 className={styles.sectionTitle}>
               <Building2 size={17} />
-              Thông tin mặc định
+              Đơn vị đánh giá &amp; Biểu mẫu in báo cáo
             </h3>
-            <p className={styles.sectionDesc}>Cài đặt riêng của tài khoản sẽ được áp dụng khi tạo kiểm tra mới và in báo cáo.</p>
+            <p className={styles.sectionDesc}>
+              Thông tin đơn vị mặc định sẽ tự động điền khi khởi tạo dự án mới và hiển thị trên tiêu đề phiếu in.
+            </p>
             <div className={styles.formGrid}>
               <Input
-                label="Tên đơn vị mặc định"
-                id="default-unit"
-                value={settings.defaultUnit || ''}
-                onChange={e => updateSetting('defaultUnit', e.target.value)}
-                placeholder="Phân xưởng A"
-              />
-              <Input
-                label="Tên công ty / tổ chức"
+                label="Tên đơn vị đánh giá mặc định"
                 id="company-name"
                 value={settings.companyName || ''}
                 onChange={e => updateSetting('companyName', e.target.value)}
-                placeholder="Công ty ABC"
+                placeholder="Môi Trường Bảo Châu"
+              />
+              <Input
+                label="Phòng ban / Bộ phận chuyên môn mặc định"
+                id="default-unit"
+                value={settings.defaultUnit || ''}
+                onChange={e => updateSetting('defaultUnit', e.target.value)}
+                placeholder="Phòng Quan trắc & Phân loại LĐ"
               />
             </div>
 
             <div className={styles.logoSection}>
-              <label className={styles.label}>Logo công ty (hiển thị trên báo cáo in)</label>
+              <label className={styles.label}>Logo đơn vị (hiển thị trên phiếu báo cáo in)</label>
               <div className={styles.logoRow}>
                 {settings.logo ? (
                   <div className={styles.logoPreview}>
                     <img src={settings.logo} alt="Logo" />
-                    <button type="button" className={styles.removeLogo} onClick={() => updateSetting('logo', '')}>✕</button>
+                    <button type="button" className={styles.removeLogo} onClick={() => updateSetting('logo', '')}>
+                      ✕
+                    </button>
                   </div>
                 ) : (
                   <div className={styles.logoPlaceholder}>
-                    <span className={styles.logoPlaceholderTitle}>Chưa có logo</span>
-                    <span className={styles.logoPlaceholderHint}>PNG, JPG</span>
+                    <span className={styles.logoPlaceholderTitle}>Logo mặc định</span>
+                    <span className={styles.logoPlaceholderHint}>PNG, JPG ≤ 2MB</span>
                   </div>
                 )}
                 <div className={styles.logoActions}>
                   <Button variant="ghost" size="sm" onClick={() => fileRef.current?.click()}>
-                    {settings.logo ? 'Đổi logo' : 'Tải lên logo'}
+                    {settings.logo ? 'Đổi logo khác' : 'Tải lên logo riêng'}
                   </Button>
-                  <span className={styles.logoHelp}>Logo sẽ được dùng trong file báo cáo xuất ra.</span>
+                  <span className={styles.logoHelp}>Nếu để trống, hệ thống sử dụng logo Môi Trường Bảo Châu mặc định.</span>
                 </div>
                 <input ref={fileRef} type="file" accept="image/*" onChange={handleLogo} style={{ display: 'none' }} />
               </div>
             </div>
 
             <div className={styles.formActions}>
-              <Button variant="primary" size="sm" disabled={saving} onClick={handleSaveSettings}>Lưu cài đặt</Button>
+              <Button variant="primary" size="sm" disabled={saving} onClick={handleSaveSettings}>
+                Lưu cài đặt
+              </Button>
               {saved && (
                 <span className={styles.savedMsg}>
                   <CheckCircle2 size={15} />
@@ -427,10 +325,25 @@ export default function Settings({
         </div>
       )}
 
-      {activeTab === 'data' && <DataPanel key={String(tools.admin)} {...tools} onBusy={value => {
-        setDataBusy(value)
-        tools.setBusy(value)
-      }} />}
+      {activeTab === 'data' && (
+        <DataPanel
+          key={String(tools.admin)}
+          {...tools}
+          onBusy={value => {
+            setDataBusy(value)
+            tools.setBusy(value)
+          }}
+        />
+      )}
+
+      {activeTab === 'legacy' && (
+        <History
+          settings={settings}
+          records={records}
+          onDelete={tools.admin ? r => tools.mutate('archive', [r]) : null}
+          onUpdate={r => tools.mutate('edit', [r], { worker: normalizeWorker(r.worker) })}
+        />
+      )}
     </div>
   )
 }

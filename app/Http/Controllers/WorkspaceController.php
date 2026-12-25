@@ -14,9 +14,9 @@ class WorkspaceController
 {
     public const READ = ['me', 'workspace', 'ping', 'backups', 'users'];
 
-    public const WRITE = ['logout', 'change_password', 'create_user', 'reset_password', 'toggle_user', 'occupation', 'backup_create', 'backup_read', 'backup_remove', 'draft', 'finish', 'preferences', 'edit', 'archive', 'restore', 'assign', 'import', 'purge'];
+    public const WRITE = ['logout', 'change_password', 'create_user', 'update_user', 'reset_password', 'toggle_user', 'occupation', 'backup_create', 'backup_read', 'backup_remove', 'draft', 'finish', 'preferences', 'edit', 'archive', 'restore', 'assign', 'import', 'purge'];
 
-    private const ADMIN = ['create_user', 'toggle_user', 'reset_password', 'users', 'backups', 'backup_create', 'backup_read', 'backup_remove', 'archive', 'restore', 'assign', 'import', 'purge'];
+    private const ADMIN = ['create_user', 'update_user', 'toggle_user', 'reset_password', 'users', 'backups', 'backup_create', 'backup_read', 'backup_remove', 'archive', 'restore', 'assign', 'import', 'purge'];
 
     public function __invoke(Request $request, RecordService $records, BackupService $backups, ProjectService $projects, AccountController $accounts, ?string $operation = null): array
     {
@@ -43,7 +43,7 @@ class WorkspaceController
             'me' => ['user' => $user->profile()],
             'logout' => $this->logout($user),
             'change_password' => $accounts->password($request),
-            'users','create_user','toggle_user','reset_password' => $accounts->manage($request, $action),
+            'users','create_user','update_user','toggle_user','reset_password' => $accounts->manage($request, $action),
             'ping' => ['serverTime' => now()->getTimestampMs(), 'activeRecords' => DB::table('plld_records')->whereNull('deleted_at')->count()],
             'workspace' => $records->workspace($user),
             'backups','backup_create','backup_read','backup_remove' => $backups->execute($user, $action, $body),

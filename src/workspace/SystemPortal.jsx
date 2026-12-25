@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Card, Button, Input, Select } from '../components/UI/UI'
+import { Card, Button, Input, Select, Modal, ConfirmModal } from '../components/UI/UI'
 import TestRunner from '../components/NewTest/TestRunner'
 import { Scale, roles } from '../occupation/ui'
 import { titles as reportTitles } from '../occupation/reports'
@@ -38,6 +38,8 @@ import {
   Hash,
   AlertTriangle,
   ShieldAlert,
+  Pencil,
+  KeyRound,
 } from 'lucide-react'
 import styles from './workspace.module.css'
 
@@ -88,6 +90,8 @@ export default function SystemPortal({
   section,
   api,
   authUser,
+  defaultAgency = 'Môi Trường Bảo Châu',
+  externalSearch = '',
   projects,
   assignments = [],
   onReloadProjects,
@@ -95,18 +99,24 @@ export default function SystemPortal({
   onNavigateSection,
 }) {
   const admin = authUser?.role === 'admin'
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(externalSearch)
   const [showCreate, setShowCreate] = useState(false)
   const [showClone, setShowClone] = useState(false)
+  const [editingProj, setEditingProj] = useState(null)
+  const [deletingProj, setDeletingProj] = useState(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+
+  useEffect(() => {
+    if (externalSearch !== undefined) setSearch(externalSearch)
+  }, [externalSearch])
 
   const [createForm, setCreateForm] = useState({
     company: '',
     factory: '',
     name: `Phân loại lao động – ${new Date().getFullYear()}`,
-    agency: 'Môi Trường Bảo Châu',
+    agency: defaultAgency,
     startDate: '',
     endDate: '',
     lead: '',
@@ -136,6 +146,10 @@ export default function SystemPortal({
   const [ruleQuery, setRuleQuery] = useState('')
   const [selectedRule, setSelectedRule] = useState('14.1')
   const [sandboxTool, setSandboxTool] = useState('')
+  const [deviceModalOpen, setDeviceModalOpen] = useState(false)
+  const [editDeviceIdx, setEditDeviceIdx] = useState(null)
+  const [deletingDeviceIdx, setDeletingDeviceIdx] = useState(null)
+  const [editingSharedRule, setEditingSharedRule] = useState(null)
   const [newDevice, setNewDevice] = useState({
     code: '',
     name: '',
@@ -147,7 +161,13 @@ export default function SystemPortal({
 
   // Staff management state
   const [users, setUsers] = useState([])
+  const [showCreateStaff, setShowCreateStaff] = useState(false)
   const [newStaff, setNewStaff] = useState({ username: '', fullName: '', password: '', role: 'staff' })
+  const [editingStaff, setEditingStaff] = useState(null)
+  const [resetStaff, setResetStaff] = useState(null)
+  const [togglingStaff, setTogglingStaff] = useState(null)
+  const [assignModal, setAssignModal] = useState(null)
+  const [removingAssign, setRemovingAssign] = useState(null)
 
   useEffect(() => {
     setMsg('')
@@ -299,17 +319,166 @@ export default function SystemPortal({
     }
   }
 
+  const handleEditProject = async e => {
+    e.preventDefault()
+    setBusy(true)
+    setErr('')
+    try {
+      await api('occupation', {
+        op: 'editProject',
+        project: editingProj.id,
+        revision: editingProj.revision,
+        company: editingProj.company,
+        name: editingProj.name,
+        agency: editingProj.agency,
+        meta: editingProj.meta,
+      })
+      await onReloadProjects()
+      setEditingProj(null)
+      setMsg('Đã cập nhật thông tin dự án.')
+    } catch (error) {
+      setErr(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDeleteProject = async proj => {
+    if (!proj) return
+    setBusy(true)
+    setErr('')
+    try {
+      await api('occupation', { op: 'deleteProject', project: proj.id })
+      await onReloadProjects()
+      setDeletingProj(null)
+      setEditingProj(null)
+      setMsg(`Đã xóa dự án "${proj.name}".`)
+    } catch (error) {
+      setErr(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const renderCreateAndCloneModals = () => (
     <>
-      {showCreate && admin && (
-        <form className={styles.panelForm} onSubmit={handleCreateProject}>
-          <div className={styles.toolbar}>
-            <h3 style={{ fontSize: 16, fontWeight: 700 }}>Khởi tạo dự án đánh giá mới</h3>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setShowCreate(false)}>
-              Đóng
+      <Modal
+        open={Boolean(editingProj && admin)}
+        onClose={() => {
+          setErr('')
+          setEditingProj(null)
+        }}
+        title={editingProj ? `Chỉnh sửa thông tin dự án #${editingProj.id}` : ''}
+        subtitle={editingProj ? `${editingProj.company} · ${editingProj.name}` : ''}
+        size="lg"
+        busy={busy}
+        error={err}
+        footer={
+          <>
+            {editingProj && !editingProj.approvedJobs && (
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={busy}
+                style={{ marginRight: 'auto' }}
+                onClick={() => setDeletingProj(editingProj)}
+              >
+                <Trash2 size={14} /> Xóa dự án nháp
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setErr('')
+                setEditingProj(null)
+              }}
+            >
+              Hủy
             </Button>
-          </div>
-          <div className={styles.formGrid3}>
+            <Button type="submit" form="modal-edit-project" variant="primary" size="sm" disabled={busy}>
+              {busy ? 'Đang lưu...' : 'Lưu thay đổi'}
+            </Button>
+          </>
+        }
+      >
+        {editingProj && (
+          <form id="modal-edit-project" onSubmit={handleEditProject}>
+            <div className={styles.formGrid2}>
+              <Input
+                label="Công ty / Khách hàng *"
+                required
+                value={editingProj.company}
+                onChange={e => setEditingProj(s => ({ ...s, company: e.target.value }))}
+              />
+              <Input
+                label="Tên dự án / Kỳ đánh giá *"
+                required
+                value={editingProj.name}
+                onChange={e => setEditingProj(s => ({ ...s, name: e.target.value }))}
+              />
+              <Input
+                label="Đơn vị đánh giá *"
+                required
+                value={editingProj.agency}
+                onChange={e => setEditingProj(s => ({ ...s, agency: e.target.value }))}
+              />
+              <Input
+                label="Mã dự án"
+                value={editingProj.meta?.projectCode || ''}
+                onChange={e => setEditingProj(s => ({ ...s, meta: { ...s.meta, projectCode: e.target.value } }))}
+              />
+              <Input
+                label="Nhà máy / Cơ sở chính"
+                value={editingProj.meta?.factory || ''}
+                onChange={e => setEditingProj(s => ({ ...s, meta: { ...s.meta, factory: e.target.value } }))}
+              />
+              <Input
+                label="Trưởng đoàn phụ trách"
+                value={editingProj.meta?.lead || ''}
+                onChange={e => setEditingProj(s => ({ ...s, meta: { ...s.meta, lead: e.target.value } }))}
+              />
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(showCreate && admin)}
+        onClose={() => {
+          setErr('')
+          setShowCreate(false)
+        }}
+        title="Khởi tạo dự án đánh giá mới"
+        subtitle="Mỗi dự án tạo một không gian làm việc độc lập cho khảo sát và nhập liệu A, B, C."
+        size="lg"
+        busy={busy}
+        error={err}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setErr('')
+                setShowCreate(false)
+              }}
+            >
+              Hủy
+            </Button>
+            <Button type="submit" form="modal-create-project" variant="primary" size="sm" disabled={busy}>
+              {busy ? 'Đang tạo...' : 'Tạo và mở không gian dự án →'}
+            </Button>
+          </>
+        }
+      >
+        <form id="modal-create-project" onSubmit={handleCreateProject}>
+          <div className={styles.formGrid2}>
             <Input
               label="Công ty / Khách hàng *"
               required
@@ -349,26 +518,48 @@ export default function SystemPortal({
               onChange={e => setCreateForm(f => ({ ...f, endDate: e.target.value }))}
             />
           </div>
-          <div className={styles.btnGroup}>
-            <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? 'Đang tạo...' : 'Tạo và mở không gian dự án →'}
-            </Button>
-          </div>
         </form>
-      )}
+      </Modal>
 
-      {showClone && admin && (
-        <form className={styles.panelForm} onSubmit={handleCloneProject}>
-          <div className={styles.toolbar}>
-            <h3 style={{ fontSize: 16, fontWeight: 700 }}>
-              Sao chép cấu trúc dự án cho kỳ đánh giá mới
-            </h3>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setShowClone(false)}>
-              Đóng
+      <Modal
+        open={Boolean(showClone && admin)}
+        onClose={() => {
+          setErr('')
+          setShowClone(false)
+        }}
+        title="Sao chép cấu trúc dự án cho kỳ đánh giá mới"
+        subtitle="Giữ nguyên danh mục nghề, vị trí và phương án đánh giá; làm sạch toàn bộ số đo của kỳ cũ."
+        size="lg"
+        busy={busy}
+        error={err}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setErr('')
+                setShowClone(false)
+              }}
+            >
+              Hủy
             </Button>
-          </div>
-
-          <div className={styles.cloneCompare}>
+            <Button
+              type="submit"
+              form="modal-clone-project"
+              variant="primary"
+              size="sm"
+              disabled={busy || !cloneForm.source}
+            >
+              <Copy size={14} /> {busy ? 'Đang sao chép...' : 'Thực hiện sao chép & Mở dự án →'}
+            </Button>
+          </>
+        }
+      >
+        <form id="modal-clone-project" onSubmit={handleCloneProject}>
+          <div className={styles.cloneCompare} style={{ marginBottom: 14 }}>
             <div className={styles.cloneGood}>
               <h4>
                 <CheckCircle2 size={15} /> Được sao chép sang kỳ mới
@@ -428,13 +619,26 @@ export default function SystemPortal({
               placeholder="VD: PLLĐ năm 2027"
             />
           </div>
-          <div className={styles.btnGroup}>
-            <Button type="submit" variant="primary" disabled={busy || !cloneForm.source}>
-              <Copy size={15} /> {busy ? 'Đang sao chép...' : 'Thực hiện sao chép & Mở dự án →'}
-            </Button>
-          </div>
         </form>
-      )}
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(deletingProj && admin)}
+        onClose={() => {
+          setErr('')
+          setDeletingProj(null)
+        }}
+        onConfirm={() => handleDeleteProject(deletingProj)}
+        title="Xóa dự án nháp"
+        message={
+          deletingProj
+            ? `Bạn có chắc muốn xóa dự án "${deletingProj.company} · ${deletingProj.name}" cùng toàn bộ dữ liệu nháp bên trong? Thao tác này không thể hoàn tác.`
+            : ''
+        }
+        confirmLabel="Xóa dự án"
+        busy={busy}
+        error={err}
+      />
     </>
   )
 
@@ -490,7 +694,7 @@ export default function SystemPortal({
                   <Button
                     size="sm"
                     onClick={() => {
-                      onNavigateSection('projects')
+                      setErr('')
                       setShowCreate(true)
                     }}
                   >
@@ -575,6 +779,7 @@ export default function SystemPortal({
             </Card>
           </div>
         </div>
+        {renderCreateAndCloneModals()}
       </div>
     )
   }
@@ -611,7 +816,13 @@ export default function SystemPortal({
             />
           </div>
           {admin && (
-            <Button variant="primary" onClick={() => setShowCreate(v => !v)}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setErr('')
+                setShowCreate(true)
+              }}
+            >
               <Plus size={16} /> Thêm khách hàng / Dự án
             </Button>
           )}
@@ -680,20 +891,52 @@ export default function SystemPortal({
                             {isFacOpen && (
                               <div className={styles.treeProjects}>
                                 {pList.map(proj => (
-                                  <button
-                                    key={proj.id}
-                                    type="button"
-                                    className={styles.treeProjectItem}
-                                    onClick={() => onOpenProject(proj.id)}
-                                  >
-                                    <span className={styles.treeProjLeft}>
-                                      <FolderKanban size={16} />
-                                      <span>{proj.name}</span>
-                                    </span>
-                                    <span className={styles.treeProjMeta}>
-                                      {proj.meta?.projectCode} · {proj.jobsCount || 0} nghề · Tiến độ {proj.progress || 0}% →
-                                    </span>
-                                  </button>
+                                  <div key={proj.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                    <button
+                                      type="button"
+                                      className={styles.treeProjectItem}
+                                      style={{ flex: 1 }}
+                                      onClick={() => onOpenProject(proj.id)}
+                                    >
+                                      <span className={styles.treeProjLeft}>
+                                        <FolderKanban size={16} />
+                                        <span>{proj.name}</span>
+                                      </span>
+                                      <span className={styles.treeProjMeta}>
+                                        {proj.meta?.projectCode} · {proj.jobsCount || 0} nghề · Tiến độ {proj.progress || 0}% →
+                                      </span>
+                                    </button>
+                                    {admin && (
+                                      <div className={styles.btnGroup}>
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          title="Sửa thông tin khách hàng / nhà máy / dự án"
+                                          onClick={() => {
+                                            setErr('')
+                                            setShowCreate(false)
+                                            setShowClone(false)
+                                            setEditingProj({ ...proj, meta: { ...proj.meta } })
+                                          }}
+                                        >
+                                          <Pencil size={13} />
+                                        </Button>
+                                        {!proj.approvedJobs && (
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            title="Xóa dự án nháp"
+                                            onClick={() => {
+                                              setErr('')
+                                              setDeletingProj(proj)
+                                            }}
+                                          >
+                                            <Trash2 size={13} />
+                                          </Button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
                                 ))}
                               </div>
                             )}
@@ -739,8 +982,9 @@ export default function SystemPortal({
               <Button
                 variant="primary"
                 onClick={() => {
+                  setErr('')
                   setShowClone(false)
-                  setShowCreate(v => !v)
+                  setShowCreate(true)
                 }}
               >
                 <Plus size={16} /> Tạo dự án
@@ -790,9 +1034,37 @@ export default function SystemPortal({
                     <span className={styles.progressLabel}>Tiến độ thực hiện: {p.progress || 0}%</span>
                     <div className={styles.btnGroup}>
                       {admin && (
-                        <Button variant="ghost" size="sm" onClick={() => openCloneFor(p)} title="Sao chép cấu trúc sang kỳ mới">
-                          <Copy size={14} /> Sao chép
-                        </Button>
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setErr('')
+                              setShowCreate(false)
+                              setShowClone(false)
+                              setEditingProj({ ...p, meta: { ...p.meta } })
+                            }}
+                            title="Sửa thông tin dự án"
+                          >
+                            <Pencil size={13} /> Sửa
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => openCloneFor(p)} title="Sao chép cấu trúc sang kỳ mới">
+                            <Copy size={14} /> Sao chép
+                          </Button>
+                          {!p.approvedJobs && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setErr('')
+                                setDeletingProj(p)
+                              }}
+                              title="Xóa dự án nháp"
+                            >
+                              <Trash2 size={14} /> Xóa
+                            </Button>
+                          )}
+                        </>
                       )}
                       <Button variant="primary" size="sm" onClick={() => onOpenProject(p.id)}>
                         Mở dự án <ArrowRight size={14} />
@@ -812,71 +1084,90 @@ export default function SystemPortal({
   if (section === 'schedule') {
     return (
       <div className={styles.portal}>
-        {err && <div className={styles.alertErr}>{err}</div>}
+        {err && !editSchedule && <div className={styles.alertErr}>{err}</div>}
         {msg && <div className={styles.alertOk}>{msg}</div>}
 
-        {editSchedule && (
-          <form className={styles.panelForm} onSubmit={handleSaveSchedule}>
-            <div className={styles.toolbar}>
-              <h3 style={{ fontSize: 16, fontWeight: 700 }}>
-                Cập nhật lịch khảo sát · {editSchedule.company} — {editSchedule.name}
-              </h3>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setEditSchedule(null)}>
-                Đóng
-              </Button>
-            </div>
-            <div className={styles.formGrid3}>
-              <Input
-                label="Mã dự án"
-                value={editSchedule.meta.projectCode || ''}
-                onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, projectCode: e.target.value } }))}
-              />
-              <Input
-                label="Nhà máy / Địa điểm khảo sát"
-                value={editSchedule.meta.factory || ''}
-                onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, factory: e.target.value } }))}
-              />
-              <Input
-                label="Trưởng đoàn / Phụ trách"
-                value={editSchedule.meta.lead || ''}
-                onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, lead: e.target.value } }))}
-                placeholder="Họ tên cán bộ phụ trách"
-              />
-              <Input
-                label="Từ ngày"
-                type="date"
-                value={editSchedule.meta.startDate || ''}
-                onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, startDate: e.target.value } }))}
-              />
-              <Input
-                label="Đến ngày"
-                type="date"
-                value={editSchedule.meta.endDate || ''}
-                onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, endDate: e.target.value } }))}
-              />
-              <Select
-                label="Trạng thái lịch"
-                value={editSchedule.meta.scheduleStatus || 'in_progress'}
-                onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, scheduleStatus: e.target.value } }))}
+        <Modal
+          open={Boolean(editSchedule)}
+          onClose={() => {
+            setErr('')
+            setEditSchedule(null)
+          }}
+          title="Cập nhật lịch khảo sát hiện trường"
+          subtitle={editSchedule ? `${editSchedule.company} — ${editSchedule.name}` : ''}
+          size="lg"
+          busy={busy}
+          error={err}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setErr('')
+                  setEditSchedule(null)
+                }}
               >
-                <option value="planned">Kế hoạch</option>
-                <option value="in_progress">Đang thực hiện</option>
-                <option value="completed">Hoàn thành</option>
-                <option value="paused">Tạm dừng</option>
-              </Select>
-            </div>
-            <Input
-              label="Ghi chú lịch đo (ca đo đầu/giữa/cuối ca, chuẩn bị thiết bị...)"
-              value={editSchedule.meta.note || ''}
-              onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, note: e.target.value } }))}
-            />
-            <div>
-              <Button type="submit" variant="primary" size="sm" disabled={busy}>
-                Lưu lịch khảo sát
+                Hủy
               </Button>
-            </div>
-          </form>
-        )}
+              <Button type="submit" form="modal-edit-schedule" variant="primary" size="sm" disabled={busy}>
+                {busy ? 'Đang lưu...' : 'Lưu lịch khảo sát'}
+              </Button>
+            </>
+          }
+        >
+          {editSchedule && (
+            <form id="modal-edit-schedule" onSubmit={handleSaveSchedule}>
+              <div className={styles.formGrid3} style={{ marginBottom: 12 }}>
+                <Input
+                  label="Mã dự án"
+                  value={editSchedule.meta.projectCode || ''}
+                  onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, projectCode: e.target.value } }))}
+                />
+                <Input
+                  label="Nhà máy / Địa điểm khảo sát"
+                  value={editSchedule.meta.factory || ''}
+                  onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, factory: e.target.value } }))}
+                />
+                <Input
+                  label="Trưởng đoàn / Phụ trách"
+                  value={editSchedule.meta.lead || ''}
+                  onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, lead: e.target.value } }))}
+                  placeholder="Họ tên cán bộ phụ trách"
+                />
+                <Input
+                  label="Từ ngày"
+                  type="date"
+                  value={editSchedule.meta.startDate || ''}
+                  onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, startDate: e.target.value } }))}
+                />
+                <Input
+                  label="Đến ngày"
+                  type="date"
+                  value={editSchedule.meta.endDate || ''}
+                  onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, endDate: e.target.value } }))}
+                />
+                <Select
+                  label="Trạng thái lịch"
+                  value={editSchedule.meta.scheduleStatus || 'in_progress'}
+                  onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, scheduleStatus: e.target.value } }))}
+                >
+                  <option value="planned">Kế hoạch</option>
+                  <option value="in_progress">Đang thực hiện</option>
+                  <option value="completed">Hoàn thành</option>
+                  <option value="paused">Tạm dừng</option>
+                </Select>
+              </div>
+              <Input
+                label="Ghi chú lịch đo (ca đo đầu/giữa/cuối ca, chuẩn bị thiết bị...)"
+                value={editSchedule.meta.note || ''}
+                onChange={e => setEditSchedule(s => ({ ...s, meta: { ...s.meta, note: e.target.value } }))}
+              />
+            </form>
+          )}
+        </Modal>
 
         <Card>
           <div className="section-head">
@@ -1051,16 +1342,38 @@ export default function SystemPortal({
     })
     const activeRule = rulesObj[selectedRule] || rulesList[0]
 
-    const addDevice = async e => {
+    const saveDeviceForm = async e => {
       e.preventDefault()
       setBusy(true)
       setErr('')
       try {
-        const next = [...devices, newDevice]
+        const next =
+          editDeviceIdx !== null
+            ? devices.map((item, i) => (i === editDeviceIdx ? newDevice : item))
+            : [...devices, newDevice]
         const res = await api('occupation', { op: 'sharedCatalog', sub: 'devices', devices: next })
         setSharedData(s => ({ ...s, devices: res.devices }))
         setNewDevice({ code: '', name: '', group: 'A', model: '', calibrationDate: '', status: 'Đạt hiệu chuẩn' })
-        setMsg('Đã lưu thiết bị vào danh mục chuẩn dùng chung.')
+        setMsg(editDeviceIdx !== null ? 'Đã cập nhật thông tin thiết bị.' : 'Đã lưu thiết bị vào danh mục chuẩn dùng chung.')
+        setEditDeviceIdx(null)
+        setDeviceModalOpen(false)
+      } catch (error) {
+        setErr(error.message)
+      } finally {
+        setBusy(false)
+      }
+    }
+
+    const saveSharedRule = async e => {
+      e.preventDefault()
+      setBusy(true)
+      setErr('')
+      try {
+        const res = await api('occupation', { op: 'sharedCatalog', sub: 'rule', rule: editingSharedRule })
+        setSharedData(s => ({ ...s, rules: res.rules }))
+        setSelectedRule(editingSharedRule.code)
+        setEditingSharedRule(null)
+        setMsg('Đã cập nhật quy tắc chuẩn toàn hệ thống.')
       } catch (error) {
         setErr(error.message)
       } finally {
@@ -1069,11 +1382,15 @@ export default function SystemPortal({
     }
 
     const removeDevice = async idx => {
+      if (idx === null || idx === undefined) return
       setBusy(true)
+      setErr('')
       try {
         const next = devices.filter((_, i) => i !== idx)
         const res = await api('occupation', { op: 'sharedCatalog', sub: 'devices', devices: next })
         setSharedData(s => ({ ...s, devices: res.devices }))
+        setDeletingDeviceIdx(null)
+        setMsg('Đã xóa thiết bị khỏi danh mục chuẩn.')
       } catch (error) {
         setErr(error.message)
       } finally {
@@ -1081,9 +1398,11 @@ export default function SystemPortal({
       }
     }
 
+    const hasOpenCatalogModal = Boolean(editingSharedRule || deviceModalOpen || deletingDeviceIdx !== null || sandboxTool)
+
     return (
       <div className={styles.portal}>
-        {err && <div className={styles.alertErr}>{err}</div>}
+        {err && !hasOpenCatalogModal && <div className={styles.alertErr}>{err}</div>}
         {msg && <div className={styles.alertOk}>{msg}</div>}
 
         <div className={styles.subTabs} role="tablist">
@@ -1171,9 +1490,23 @@ export default function SystemPortal({
             <Card>
               {activeRule ? (
                 <div className="occ" style={{ marginBottom: 0 }}>
-                  <span className={`${styles.tag} ${styles.tagAmber}`}>
-                    Yếu tố {activeRule.factor} · Nhóm {activeRule.group} · Phiên bản {activeRule.version}
-                  </span>
+                  <div className={styles.toolbar}>
+                    <span className={`${styles.tag} ${styles.tagAmber}`}>
+                      Yếu tố {activeRule.factor} · Nhóm {activeRule.group} · Phiên bản {activeRule.version}
+                    </span>
+                    {admin && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setErr('')
+                          setEditingSharedRule({ ...activeRule, bands: [...activeRule.bands] })
+                        }}
+                      >
+                        <Pencil size={13} /> Chỉnh sửa chỉ tiêu
+                      </Button>
+                    )}
+                  </div>
                   <h3 style={{ marginTop: 10, marginBottom: 8 }}>
                     {activeRule.code} · {activeRule.name}
                   </h3>
@@ -1189,54 +1522,109 @@ export default function SystemPortal({
           </div>
         )}
 
+        <Modal
+          open={Boolean(admin && editingSharedRule)}
+          onClose={() => {
+            setErr('')
+            setEditingSharedRule(null)
+          }}
+          title={editingSharedRule ? `Chỉnh sửa quy tắc chuẩn ${editingSharedRule.code}` : ''}
+          subtitle="Áp dụng cho các dự án khởi tạo mới trong toàn hệ thống."
+          size="lg"
+          busy={busy}
+          error={err}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setErr('')
+                  setEditingSharedRule(null)
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" form="modal-edit-shared-rule" variant="primary" size="sm" disabled={busy}>
+                {busy ? 'Đang lưu...' : 'Lưu quy tắc chuẩn'}
+              </Button>
+            </>
+          }
+        >
+          {editingSharedRule && (
+            <form id="modal-edit-shared-rule" onSubmit={saveSharedRule}>
+              <div className={styles.formGrid2} style={{ marginBottom: 12 }}>
+                <Input
+                  label="Tên chỉ tiêu *"
+                  required
+                  value={editingSharedRule.name}
+                  onChange={e => setEditingSharedRule(s => ({ ...s, name: e.target.value }))}
+                />
+                <Input
+                  label="Phiên bản *"
+                  required
+                  value={editingSharedRule.version}
+                  onChange={e => setEditingSharedRule(s => ({ ...s, version: e.target.value }))}
+                />
+                <Input
+                  label="Đơn vị *"
+                  required
+                  value={editingSharedRule.unit}
+                  onChange={e => setEditingSharedRule(s => ({ ...s, unit: e.target.value }))}
+                />
+                <Input
+                  label="Căn cứ pháp lý *"
+                  required
+                  value={editingSharedRule.legal}
+                  onChange={e => setEditingSharedRule(s => ({ ...s, legal: e.target.value }))}
+                />
+              </div>
+              <div className={styles.formGrid3}>
+                {editingSharedRule.bands.map((b, bi) => (
+                  <Input
+                    key={bi}
+                    label={`${bi + 1} điểm`}
+                    value={b}
+                    onChange={e =>
+                      setEditingSharedRule(s => ({
+                        ...s,
+                        bands: s.bands.map((x, k) => (k === bi ? e.target.value : x)),
+                      }))
+                    }
+                  />
+                ))}
+              </div>
+            </form>
+          )}
+        </Modal>
+
         {catalogTab === 'devices' && (
           <Card>
             <div className="section-head">
               <h2>Danh mục thiết bị đo &amp; hiệu chuẩn dùng chung</h2>
-            </div>
-            {admin && (
-              <form onSubmit={addDevice} className={styles.formGrid3} style={{ marginBottom: 18 }}>
-                <Input
-                  label="Mã thiết bị *"
-                  required
-                  value={newDevice.code}
-                  onChange={e => setNewDevice(d => ({ ...d, code: e.target.value }))}
-                  placeholder="VD: TB-A06"
-                />
-                <Input
-                  label="Tên thiết bị *"
-                  required
-                  value={newDevice.name}
-                  onChange={e => setNewDevice(d => ({ ...d, name: e.target.value }))}
-                  placeholder="Máy đo bức xạ nhiệt..."
-                />
-                <Select
-                  label="Nhóm yếu tố"
-                  value={newDevice.group}
-                  onChange={e => setNewDevice(d => ({ ...d, group: e.target.value }))}
+              {admin && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setErr('')
+                    setEditDeviceIdx(null)
+                    setNewDevice({
+                      code: '',
+                      name: '',
+                      group: 'A',
+                      model: '',
+                      calibrationDate: '',
+                      status: 'Đạt hiệu chuẩn',
+                    })
+                    setDeviceModalOpen(true)
+                  }}
                 >
-                  <option value="A">Nhóm A — Môi trường</option>
-                  <option value="B">Nhóm B — Tâm sinh lý</option>
-                  <option value="C">Nhóm C — Ecgônômi</option>
-                </Select>
-                <Input
-                  label="Model / Hãng"
-                  value={newDevice.model}
-                  onChange={e => setNewDevice(d => ({ ...d, model: e.target.value }))}
-                />
-                <Input
-                  label="Hạn hiệu chuẩn"
-                  type="date"
-                  value={newDevice.calibrationDate}
-                  onChange={e => setNewDevice(d => ({ ...d, calibrationDate: e.target.value }))}
-                />
-                <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-                  <Button type="submit" variant="primary" disabled={busy}>
-                    <Plus size={15} /> Thêm thiết bị
-                  </Button>
-                </div>
-              </form>
-            )}
+                  <Plus size={15} /> Thêm thiết bị
+                </Button>
+              )}
+            </div>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead>
@@ -1267,15 +1655,34 @@ export default function SystemPortal({
                       </td>
                       {admin && (
                         <td>
-                          <button
-                            type="button"
-                            className={styles.iconTrashBtn}
-                            onClick={() => removeDevice(idx)}
-                            title="Xóa thiết bị"
-                            aria-label={`Xóa thiết bị ${d.name}`}
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          <div className={styles.btnGroup}>
+                            <button
+                              type="button"
+                              className={styles.iconEditBtn}
+                              onClick={() => {
+                                setErr('')
+                                setEditDeviceIdx(idx)
+                                setNewDevice({ ...d })
+                                setDeviceModalOpen(true)
+                              }}
+                              title="Chỉnh sửa thiết bị"
+                              aria-label={`Sửa thiết bị ${d.name}`}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.iconTrashBtn}
+                              onClick={() => {
+                                setErr('')
+                                setDeletingDeviceIdx(idx)
+                              }}
+                              title="Xóa thiết bị"
+                              aria-label={`Xóa thiết bị ${d.name}`}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -1285,6 +1692,101 @@ export default function SystemPortal({
             </div>
           </Card>
         )}
+
+        <Modal
+          open={Boolean(admin && deviceModalOpen)}
+          onClose={() => {
+            setErr('')
+            setDeviceModalOpen(false)
+            setEditDeviceIdx(null)
+          }}
+          title={editDeviceIdx !== null ? 'Chỉnh sửa thiết bị đo' : 'Thêm thiết bị đo mới'}
+          subtitle="Thiết bị chuẩn dùng chung để gắn vào biên bản đo Nhóm A và Nhóm B trong các dự án."
+          size="lg"
+          busy={busy}
+          error={err}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setErr('')
+                  setDeviceModalOpen(false)
+                  setEditDeviceIdx(null)
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" form="modal-device-form" variant="primary" size="sm" disabled={busy}>
+                {busy ? 'Đang lưu...' : editDeviceIdx !== null ? 'Lưu cập nhật thiết bị' : 'Thêm thiết bị'}
+              </Button>
+            </>
+          }
+        >
+          <form id="modal-device-form" onSubmit={saveDeviceForm} className={styles.formGrid2}>
+            <Input
+              label="Mã thiết bị *"
+              required
+              value={newDevice.code}
+              onChange={e => setNewDevice(d => ({ ...d, code: e.target.value }))}
+              placeholder="VD: TB-A06"
+            />
+            <Input
+              label="Tên thiết bị *"
+              required
+              value={newDevice.name}
+              onChange={e => setNewDevice(d => ({ ...d, name: e.target.value }))}
+              placeholder="Máy đo bức xạ nhiệt..."
+            />
+            <Select
+              label="Nhóm yếu tố"
+              value={newDevice.group}
+              onChange={e => setNewDevice(d => ({ ...d, group: e.target.value }))}
+            >
+              <option value="A">Nhóm A — Môi trường</option>
+              <option value="B">Nhóm B — Tâm sinh lý</option>
+              <option value="C">Nhóm C — Ecgônômi</option>
+            </Select>
+            <Input
+              label="Model / Hãng"
+              value={newDevice.model}
+              onChange={e => setNewDevice(d => ({ ...d, model: e.target.value }))}
+            />
+            <Input
+              label="Hạn hiệu chuẩn"
+              type="date"
+              value={newDevice.calibrationDate}
+              onChange={e => setNewDevice(d => ({ ...d, calibrationDate: e.target.value }))}
+            />
+            <Input
+              label="Trạng thái hiệu chuẩn"
+              value={newDevice.status}
+              onChange={e => setNewDevice(d => ({ ...d, status: e.target.value }))}
+              placeholder="Đạt hiệu chuẩn"
+            />
+          </form>
+        </Modal>
+
+        <ConfirmModal
+          open={deletingDeviceIdx !== null}
+          onClose={() => {
+            setErr('')
+            setDeletingDeviceIdx(null)
+          }}
+          onConfirm={() => removeDevice(deletingDeviceIdx)}
+          title="Xóa thiết bị khỏi danh mục chuẩn"
+          message={
+            deletingDeviceIdx !== null && devices[deletingDeviceIdx]
+              ? `Xóa thiết bị "${devices[deletingDeviceIdx].code} · ${devices[deletingDeviceIdx].name}" khỏi danh mục dùng chung?`
+              : ''
+          }
+          confirmLabel="Xóa thiết bị"
+          busy={busy}
+          error={err}
+        />
 
         {catalogTab === 'tools' && (
           <div className={styles.twoCol}>
@@ -1312,16 +1814,24 @@ export default function SystemPortal({
                   </Button>
                 ))}
               </div>
-              {sandboxTool && (
-                <TestRunner
-                  key={sandboxTool}
-                  selectedTests={{ [sandboxTool]: true }}
-                  onComplete={() => {
-                    setSandboxTool('')
-                    setMsg('Đã hoàn thành bài kiểm tra thử thiết bị (không ghi vào dữ liệu dự án).')
-                  }}
-                />
-              )}
+              <Modal
+                open={Boolean(sandboxTool)}
+                onClose={() => setSandboxTool('')}
+                title="Kiểm tra thử công cụ đo Nhóm B"
+                subtitle="Chế độ chạy thử kiểm tra thiết bị — không ghi vào dữ liệu dự án."
+                size="xl"
+              >
+                {sandboxTool && (
+                  <TestRunner
+                    key={sandboxTool}
+                    selectedTests={{ [sandboxTool]: true }}
+                    onComplete={() => {
+                      setSandboxTool('')
+                      setMsg('Đã hoàn thành bài kiểm tra thử thiết bị (không ghi vào dữ liệu dự án).')
+                    }}
+                  />
+                )}
+              </Modal>
             </Card>
 
             <Card>
@@ -1366,6 +1876,7 @@ export default function SystemPortal({
         const r = await api('users')
         setUsers(r.users || [])
         setNewStaff({ username: '', fullName: '', password: '', role: 'staff' })
+        setShowCreateStaff(false)
         setMsg('Đã tạo tài khoản nhân sự Bảo Châu mới.')
       } catch (error) {
         setErr(error.message)
@@ -1374,20 +1885,398 @@ export default function SystemPortal({
       }
     }
 
-    const toggleStaff = async userId => {
+    const toggleStaff = async user => {
+      if (!user) return
+      setBusy(true)
+      setErr('')
       try {
-        await api('toggle_user', { userId })
+        await api('toggle_user', { userId: user.id })
         const r = await api('users')
         setUsers(r.users || [])
+        setTogglingStaff(null)
+        setMsg(`Đã ${user.isActive ? 'khóa' : 'mở khóa'} tài khoản @${user.username}.`)
       } catch (error) {
         setErr(error.message)
+      } finally {
+        setBusy(false)
       }
     }
 
+    const handleUpdateStaff = async e => {
+      e.preventDefault()
+      setBusy(true)
+      setErr('')
+      try {
+        await api('update_user', {
+          userId: editingStaff.id,
+          fullName: editingStaff.fullName,
+          role: editingStaff.role,
+        })
+        const r = await api('users')
+        setUsers(r.users || [])
+        setMsg(`Đã cập nhật thông tin nhân sự @${editingStaff.username}.`)
+        setEditingStaff(null)
+      } catch (error) {
+        setErr(error.message)
+      } finally {
+        setBusy(false)
+      }
+    }
+
+    const handleResetPw = async e => {
+      e.preventDefault()
+      if (!resetStaff?.password || resetStaff.password.length < 6) {
+        setErr('Mật khẩu đặt lại phải từ 6 ký tự trở lên.')
+        return
+      }
+      setBusy(true)
+      setErr('')
+      try {
+        await api('reset_password', { userId: resetStaff.user.id, newPassword: resetStaff.password })
+        setMsg(`Đã đặt lại mật khẩu cho @${resetStaff.user.username}.`)
+        setResetStaff(null)
+      } catch (error) {
+        setErr(error.message)
+      } finally {
+        setBusy(false)
+      }
+    }
+
+    const handleSaveAssignModal = async e => {
+      e.preventDefault()
+      const proj = projects.find(x => String(x.id) === String(assignModal?.project))
+      if (!proj || !assignModal?.username) {
+        setErr('Vui lòng chọn đầy đủ dự án và nhân sự cần phân công.')
+        return
+      }
+      setBusy(true)
+      setErr('')
+      try {
+        await api('occupation', {
+          op: 'member',
+          project: proj.id,
+          revision: proj.revision,
+          username: assignModal.username,
+          role: assignModal.role,
+        })
+        await onReloadProjects()
+        setAssignModal(null)
+        setMsg(`Đã cập nhật phân công @${assignModal.username} tại dự án ${proj.company} · ${proj.name}.`)
+      } catch (error) {
+        setErr(error.message)
+      } finally {
+        setBusy(false)
+      }
+    }
+
+    const handleConfirmRemoveAssign = async () => {
+      if (!removingAssign) return
+      const proj = projects.find(x => Number(x.id) === Number(removingAssign.project))
+      if (!proj) return
+      setBusy(true)
+      setErr('')
+      try {
+        await api('occupation', {
+          op: 'member',
+          project: proj.id,
+          revision: proj.revision,
+          username: removingAssign.username,
+          role: 'remove',
+        })
+        await onReloadProjects()
+        setRemovingAssign(null)
+        setMsg(`Đã gỡ @${removingAssign.username} khỏi dự án "${proj.name}".`)
+      } catch (error) {
+        setErr(error.message)
+      } finally {
+        setBusy(false)
+      }
+    }
+
+    const hasStaffModalOpen = Boolean(
+      showCreateStaff || editingStaff || resetStaff || togglingStaff || assignModal || removingAssign
+    )
+
     return (
       <div className={styles.portal}>
-        {err && <div className={styles.alertErr}>{err}</div>}
+        {err && !hasStaffModalOpen && <div className={styles.alertErr}>{err}</div>}
         {msg && <div className={styles.alertOk}>{msg}</div>}
+
+        <Modal
+          open={showCreateStaff}
+          onClose={() => {
+            setErr('')
+            setShowCreateStaff(false)
+          }}
+          title="Thêm tài khoản nhân sự Bảo Châu"
+          subtitle="Tạo tài khoản nhân viên để phân công khảo sát, đo A/B/C hoặc soát xét theo từng dự án."
+          size="md"
+          busy={busy}
+          error={err}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setErr('')
+                  setShowCreateStaff(false)
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" form="modal-create-staff" variant="primary" size="sm" disabled={busy}>
+                <Plus size={14} /> {busy ? 'Đang tạo...' : 'Tạo nhân sự'}
+              </Button>
+            </>
+          }
+        >
+          <form id="modal-create-staff" onSubmit={createStaff} className={styles.formGrid2}>
+            <Input
+              label="Tên đăng nhập *"
+              required
+              value={newStaff.username}
+              onChange={e => setNewStaff(s => ({ ...s, username: e.target.value }))}
+              placeholder="vd: ktv_an"
+            />
+            <Input
+              label="Họ và tên *"
+              required
+              value={newStaff.fullName}
+              onChange={e => setNewStaff(s => ({ ...s, fullName: e.target.value }))}
+              placeholder="Nguyễn Văn An"
+            />
+            <Input
+              label="Mật khẩu khởi tạo (≥ 6 ký tự) *"
+              type="password"
+              required
+              value={newStaff.password}
+              onChange={e => setNewStaff(s => ({ ...s, password: e.target.value }))}
+            />
+            <Select
+              label="Vai trò hệ thống"
+              value={newStaff.role}
+              onChange={e => setNewStaff(s => ({ ...s, role: e.target.value }))}
+            >
+              <option value="staff">Nhân viên chuyên môn</option>
+              <option value="admin">Quản trị hệ thống</option>
+            </Select>
+          </form>
+        </Modal>
+
+        <Modal
+          open={Boolean(editingStaff)}
+          onClose={() => {
+            setErr('')
+            setEditingStaff(null)
+          }}
+          title={editingStaff ? `Chỉnh sửa nhân sự @${editingStaff.username}` : ''}
+          size="md"
+          busy={busy}
+          error={err}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setErr('')
+                  setEditingStaff(null)
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" form="modal-edit-staff" variant="primary" size="sm" disabled={busy}>
+                <Pencil size={14} /> {busy ? 'Đang lưu...' : 'Lưu thay đổi'}
+              </Button>
+            </>
+          }
+        >
+          {editingStaff && (
+            <form id="modal-edit-staff" onSubmit={handleUpdateStaff} className={styles.formGrid2}>
+              <Input
+                label="Họ và tên *"
+                required
+                value={editingStaff.fullName}
+                onChange={e => setEditingStaff(s => ({ ...s, fullName: e.target.value }))}
+              />
+              <Select
+                label="Vai trò hệ thống"
+                value={editingStaff.role}
+                disabled={editingStaff.id === authUser.id}
+                onChange={e => setEditingStaff(s => ({ ...s, role: e.target.value }))}
+              >
+                <option value="staff">Nhân viên chuyên môn</option>
+                <option value="admin">Quản trị hệ thống</option>
+              </Select>
+            </form>
+          )}
+        </Modal>
+
+        <Modal
+          open={Boolean(resetStaff)}
+          onClose={() => {
+            setErr('')
+            setResetStaff(null)
+          }}
+          title="Đặt lại mật khẩu nhân sự"
+          subtitle={resetStaff ? `${resetStaff.user.fullName || resetStaff.user.username} (@${resetStaff.user.username})` : ''}
+          size="sm"
+          busy={busy}
+          error={err}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setErr('')
+                  setResetStaff(null)
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" form="modal-reset-pw" variant="primary" size="sm" disabled={busy}>
+                <KeyRound size={14} /> {busy ? 'Đang cập nhật...' : 'Đặt lại mật khẩu'}
+              </Button>
+            </>
+          }
+        >
+          {resetStaff && (
+            <form id="modal-reset-pw" onSubmit={handleResetPw}>
+              <Input
+                label="Mật khẩu mới (tối thiểu 6 ký tự) *"
+                type="password"
+                required
+                value={resetStaff.password}
+                onChange={e => setResetStaff(s => ({ ...s, password: e.target.value }))}
+              />
+            </form>
+          )}
+        </Modal>
+
+        <ConfirmModal
+          open={Boolean(togglingStaff)}
+          onClose={() => {
+            setErr('')
+            setTogglingStaff(null)
+          }}
+          onConfirm={() => toggleStaff(togglingStaff)}
+          title={togglingStaff?.isActive ? 'Khóa tài khoản nhân sự' : 'Mở khóa tài khoản nhân sự'}
+          message={
+            togglingStaff
+              ? togglingStaff.isActive
+                ? `Khóa tài khoản @${togglingStaff.username} (${togglingStaff.fullName || togglingStaff.username})? Phiên đăng nhập hiện tại của nhân sự này sẽ bị thu hồi ngay.`
+                : `Mở khóa tài khoản @${togglingStaff.username} (${togglingStaff.fullName || togglingStaff.username}) để nhân sự tiếp tục đăng nhập làm việc?`
+              : ''
+          }
+          confirmLabel={togglingStaff?.isActive ? 'Khóa tài khoản' : 'Mở khóa'}
+          variant={togglingStaff?.isActive ? 'danger' : 'primary'}
+          busy={busy}
+          error={err}
+        />
+
+        <Modal
+          open={Boolean(assignModal)}
+          onClose={() => {
+            setErr('')
+            setAssignModal(null)
+          }}
+          title={assignModal?.mode === 'edit' ? 'Cập nhật vai trò dự án' : 'Phân công nhân sự vào dự án'}
+          subtitle="Nhân sự chỉ nhìn thấy và thao tác trên các dự án được giao đúng vai trò chuyên môn."
+          size="md"
+          busy={busy}
+          error={err}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setErr('')
+                  setAssignModal(null)
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" form="modal-assign-project" variant="primary" size="sm" disabled={busy}>
+                {busy ? 'Đang lưu...' : 'Lưu phân quyền'}
+              </Button>
+            </>
+          }
+        >
+          {assignModal && (
+            <form id="modal-assign-project" onSubmit={handleSaveAssignModal} className={styles.formGrid2}>
+              <Select
+                label="Dự án *"
+                disabled={assignModal.mode === 'edit'}
+                value={assignModal.project}
+                onChange={e => setAssignModal(s => ({ ...s, project: e.target.value }))}
+              >
+                <option value="">— Chọn dự án —</option>
+                {projects.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.company} · {p.name}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                label="Nhân viên *"
+                disabled={assignModal.mode === 'edit'}
+                value={assignModal.username}
+                onChange={e => setAssignModal(s => ({ ...s, username: e.target.value }))}
+              >
+                <option value="">— Chọn nhân viên —</option>
+                {users
+                  .filter(u => (u.role === 'staff' && u.isActive) || u.username === assignModal.username)
+                  .map(u => (
+                    <option key={u.id} value={u.username}>
+                      {u.fullName || u.username} (@{u.username})
+                    </option>
+                  ))}
+              </Select>
+              <Select
+                label="Vai trò chuyên môn trong dự án *"
+                value={assignModal.role}
+                onChange={e => setAssignModal(s => ({ ...s, role: e.target.value }))}
+              >
+                {Object.entries(roles)
+                  .filter(([k]) => k !== 'admin')
+                  .map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+              </Select>
+            </form>
+          )}
+        </Modal>
+
+        <ConfirmModal
+          open={Boolean(removingAssign)}
+          onClose={() => {
+            setErr('')
+            setRemovingAssign(null)
+          }}
+          onConfirm={handleConfirmRemoveAssign}
+          title="Gỡ nhân sự khỏi dự án"
+          message={
+            removingAssign
+              ? `Gỡ quyền truy cập của @${removingAssign.username} (${removingAssign.full_name || removingAssign.username}) khỏi dự án "${removingAssign.company} · ${removingAssign.project_name}"?`
+              : ''
+          }
+          confirmLabel="Gỡ khỏi dự án"
+          busy={busy}
+          error={err}
+        />
 
         {!admin ? (
           <Card>
@@ -1400,43 +2289,17 @@ export default function SystemPortal({
             <Card>
               <div className="section-head">
                 <h2>Tài khoản nhân viên Bảo Châu ({users.length})</h2>
-              </div>
-              <form onSubmit={createStaff} className={styles.formGrid2} style={{ marginBottom: 16 }}>
-                <Input
-                  label="Tên đăng nhập *"
-                  required
-                  value={newStaff.username}
-                  onChange={e => setNewStaff(s => ({ ...s, username: e.target.value }))}
-                  placeholder="vd: ktv_an"
-                />
-                <Input
-                  label="Họ và tên *"
-                  required
-                  value={newStaff.fullName}
-                  onChange={e => setNewStaff(s => ({ ...s, fullName: e.target.value }))}
-                  placeholder="Nguyễn Văn An"
-                />
-                <Input
-                  label="Mật khẩu khởi tạo (≥ 6 ký tự) *"
-                  type="password"
-                  required
-                  value={newStaff.password}
-                  onChange={e => setNewStaff(s => ({ ...s, password: e.target.value }))}
-                />
-                <Select
-                  label="Vai trò hệ thống"
-                  value={newStaff.role}
-                  onChange={e => setNewStaff(s => ({ ...s, role: e.target.value }))}
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setErr('')
+                    setNewStaff({ username: '', fullName: '', password: '', role: 'staff' })
+                    setShowCreateStaff(true)
+                  }}
                 >
-                  <option value="staff">Nhân viên chuyên môn</option>
-                  <option value="admin">Quản trị hệ thống</option>
-                </Select>
-                <div>
-                  <Button type="submit" variant="primary" size="sm" disabled={busy}>
-                    <Plus size={15} /> Thêm nhân sự
-                  </Button>
-                </div>
-              </form>
+                  <Plus size={15} /> Thêm nhân sự
+                </Button>
+              </div>
 
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
@@ -1461,16 +2324,50 @@ export default function SystemPortal({
                           </span>
                         </td>
                         <td>
-                          {u.id !== authUser.id && (
+                          <div className={styles.btnGroup}>
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => toggleStaff(u.id)}
-                              title={u.isActive ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                              onClick={() => {
+                                setErr('')
+                                setEditingStaff({
+                                  id: u.id,
+                                  username: u.username,
+                                  fullName: u.fullName || u.username,
+                                  role: u.role,
+                                })
+                              }}
+                              title="Chỉnh sửa họ tên / vai trò"
                             >
-                              {u.isActive ? <Lock size={14} /> : <Unlock size={14} />}
+                              <Pencil size={13} />
                             </Button>
-                          )}
+                            {u.id !== authUser.id && (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setErr('')
+                                    setResetStaff({ user: u, password: '' })
+                                  }}
+                                  title="Đặt lại mật khẩu"
+                                >
+                                  <KeyRound size={14} />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setErr('')
+                                    setTogglingStaff(u)
+                                  }}
+                                  title={u.isActive ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                                >
+                                  {u.isActive ? <Lock size={14} /> : <Unlock size={14} />}
+                                </Button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1481,14 +2378,31 @@ export default function SystemPortal({
 
             <Card>
               <div className="section-head">
-                <h2>Phân quyền theo dự án (Project-based Permission)</h2>
+                <h2>Phân quyền theo dự án</h2>
+                {projects.length > 0 && users.some(u => u.role === 'staff' && u.isActive) && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setErr('')
+                      const firstStaff = users.find(u => u.role === 'staff' && u.isActive)
+                      setAssignModal({
+                        mode: 'add',
+                        project: String(projects[0]?.id || ''),
+                        username: firstStaff?.username || '',
+                        role: 'surveyor',
+                      })
+                    }}
+                  >
+                    <Plus size={15} /> Phân công dự án
+                  </Button>
+                )}
               </div>
               <p style={{ fontSize: 13, color: '#6c7486', marginBottom: 12 }}>
-                Mỗi nhân sự chỉ nhìn thấy và thao tác trên các dự án được giao đúng theo vai trò chuyên môn (Quản lý, Khảo sát viên, Kỹ thuật viên, Người soát xét, Người phê duyệt).
+                Mỗi nhân sự chỉ nhìn thấy và thao tác trên các dự án được giao đúng theo vai trò chuyên môn.
               </p>
               {assignments.length === 0 ? (
                 <div className={styles.empty}>
-                  Chưa có phân công nhân sự cấp dự án. Mở một dự án → <strong>Khảo sát</strong> để phân công thành viên.
+                  Chưa có phân công nhân sự cấp dự án. Bấm <strong>+ Phân công dự án</strong> để giao quyền làm việc.
                 </div>
               ) : (
                 <div className={styles.tableWrap}>
@@ -1498,6 +2412,7 @@ export default function SystemPortal({
                         <th>Nhân sự</th>
                         <th>Khách hàng · Dự án</th>
                         <th>Vai trò dự án</th>
+                        <th />
                       </tr>
                     </thead>
                     <tbody>
@@ -1510,6 +2425,37 @@ export default function SystemPortal({
                             </button>
                           </td>
                           <td><span className={`${styles.tag} ${styles.tagAmber}`}>{roles[a.role] || a.role}</span></td>
+                          <td>
+                            <div className={styles.btnGroup}>
+                              <button
+                                type="button"
+                                className={styles.iconEditBtn}
+                                title="Đổi vai trò trong dự án"
+                                onClick={() => {
+                                  setErr('')
+                                  setAssignModal({
+                                    mode: 'edit',
+                                    project: String(a.project),
+                                    username: a.username,
+                                    role: a.role,
+                                  })
+                                }}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.iconTrashBtn}
+                                title="Gỡ nhân sự khỏi dự án"
+                                onClick={() => {
+                                  setErr('')
+                                  setRemovingAssign(a)
+                                }}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

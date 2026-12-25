@@ -63,6 +63,25 @@ final class AccountController
             return ['user' => $user->profile() + ['isActive' => true]];
         }
         $request->validate(['userId' => 'required|integer|min:1']);
+        if ($action === 'update_user') {
+            $data = $request->validate([
+                'fullName' => 'required|string|max:128',
+                'role' => 'sometimes|in:staff,admin',
+            ]);
+
+            return DB::transaction(function () use ($request, $data) {
+                $target = User::lockForUpdate()->findOrFail($request->integer('userId'));
+                if ($target->id === $request->user()->id && isset($data['role']) && $data['role'] !== $target->role) {
+                    throw new DomainException('Không thể tự hạ quyền quản trị của chính mình.', 400);
+                }
+                $target->update([
+                    'full_name' => trim($data['fullName']),
+                    'role' => $data['role'] ?? $target->role,
+                ]);
+
+                return ['user' => $target->fresh()->profile() + ['isActive' => $target->is_active]];
+            });
+        }
         if ($request->integer('userId') === $request->user()->id) {
             throw new DomainException('Không thể tự khóa hoặc đặt lại mật khẩu tại đây.', 400);
         }

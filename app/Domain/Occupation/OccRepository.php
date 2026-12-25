@@ -281,7 +281,8 @@ final class OccRepository
         }
         $members = $manager ? $this->rows('SELECT m.user_id,m.role,u.username,u.full_name FROM occ_members m JOIN plld_users u ON u.id=m.user_id WHERE m.project=?', [$project]) : [];
         $meta = $this->projectMeta($project);
+        $devices = $this->sharedDevices();
 
-        return compact('jobs', 'workers', 'members', 'meta');
+        return compact('jobs', 'workers', 'members', 'meta', 'devices');
     }
 }

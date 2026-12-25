@@ -157,6 +157,44 @@ final class ProjectService
 
             return ['meta' => $meta];
         }
+        if ($op === 'editProject') {
+            $this->occAccess($admin);
+            $this->sameRevision($b, $project);
+            $company = field($b, 'company', 180);
+            $name = field($b, 'name', 180);
+            $agency = field($b, 'agency', 200);
+            $db->sql('UPDATE occ_projects SET company=?,name=?,agency=?,revision=revision+1 WHERE id=?', [$company, $name, $agency, $pid]);
+            $meta = ! empty($b['meta']) && is_array($b['meta']) ? $this->saveProjectMeta($db, $pid, $b['meta']) : $db->projectMeta($pid);
+            $db->log($pid, null, 'editProject', compact('company', 'name', 'agency', 'meta'));
+
+            return ['revision' => $project['revision'] + 1, 'meta' => $meta];
+        }
+        if ($op === 'deleteProject') {
+            $this->occAccess($admin);
+            $lockedCount = (int) $db->scalar("SELECT COUNT(*) FROM occ_jobs WHERE project=? AND state IN ('confirmed','approved')", [$pid]);
+            insist($lockedCount === 0, 'Dự án đã có hồ sơ nghề được xác nhận hoặc phê duyệt, không thể xóa.', 409);
+            $jobIds = array_column($db->rows('SELECT id FROM occ_jobs WHERE project=?', [$pid]), 'id');
+            if ($jobIds) {
+                $inJ = implode(',', array_fill(0, count($jobIds), '?'));
+                $workerIds = array_column($db->rows("SELECT id FROM occ_workers WHERE project=?", [$pid]), 'id');
+                if ($workerIds) {
+                    $inW = implode(',', array_fill(0, count($workerIds), '?'));
+                    $db->sql("DELETE FROM occ_photos WHERE worker IN ($inW)", $workerIds);
+                    $db->sql("DELETE FROM occ_exposures WHERE worker IN ($inW)", $workerIds);
+                    $db->sql("DELETE FROM occ_surveys WHERE worker IN ($inW)", $workerIds);
+                    $db->sql("DELETE FROM occ_workers WHERE id IN ($inW)", $workerIds);
+                }
+                $db->sql("DELETE FROM occ_measures WHERE job IN ($inJ)", $jobIds);
+                $db->sql("DELETE FROM occ_positions WHERE job IN ($inJ)", $jobIds);
+            }
+            $db->sql('DELETE FROM occ_audit WHERE project=?', [$pid]);
+            $db->sql('DELETE FROM occ_jobs WHERE project=?', [$pid]);
+            $db->sql('DELETE FROM occ_members WHERE project=?', [$pid]);
+            $db->sql('DELETE FROM plld_settings WHERE id=?', ['occ_meta:'.$pid]);
+            $db->sql('DELETE FROM occ_projects WHERE id=?', [$pid]);
+
+            return ['deleted' => $pid];
+        }
         if ($op === 'audit') {
             $rows = $db->rows('SELECT a.id,a.op,a.created,a.worker,a.job,u.username FROM occ_audit a JOIN plld_users u ON u.id=a.actor WHERE a.project=? AND a.id<? ORDER BY a.id DESC LIMIT 80', [$pid, $b['before'] ?? PHP_INT_MAX]);
 
@@ -232,9 +270,11 @@ final class ProjectService
                 foreach ($d['workers'] as &$w) {
                     unset($w['payload']);
                 }
-                $jobs = $db->home($pid, false)['jobs'];
+                $homeInfo = $db->home($pid, false);
+                $jobs = $homeInfo['jobs'];
+                $meta = $homeInfo['meta'];
 
-                return compact('job', 'check', 'jobs') + $d;
+                return compact('job', 'check', 'jobs', 'meta') + $d;
             }
             foreach ($d['workers'] as &$w) {
                 unset($w['payload']);
@@ -256,12 +296,41 @@ final class ProjectService
                 return ['image' => 'data:image/jpeg;base64,'.base64_encode($db->one('SELECT image FROM occ_photos WHERE worker=? AND id=?', [$wid, whole($b['id'] ?? null)])['image'])];
             }
         }
+        if ($op === 'forkJob') {
+            $this->occAccess($manager);
+            insist($job['state'] === 'approved', 'Chỉ tạo phiên bản mới từ hồ sơ nghề đã phê duyệt.');
+            $newSite = field($b, 'site', 140);
+            $cleanPlan = [];
+            foreach ($job['result']['plan'] ?? [] as $pItem) {
+                if (! empty($pItem['code'])) {
+                    $row = ['code' => (string) $pItem['code']];
+                    if (! empty($pItem['limit'])) {
+                        $row['limit'] = $pItem['limit'];
+                    }
+                    if (! empty($pItem['reference'])) {
+                        $row['reference'] = $pItem['reference'];
+                    }
+                    $cleanPlan[] = $row;
+                }
+            }
+            $newJobId = $db->insert(
+                'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                [$pid, $job['factory'], $job['department'], $job['name'], $newSite, $job['population'], $job['margin'], $job['basis'], packOcc($project['rules']), 'draft', $cleanPlan ? packOcc(['plan' => $cleanPlan]) : null]
+            );
+            foreach ($db->rows('SELECT name FROM occ_positions WHERE job=? ORDER BY id', [$jid]) as $pos) {
+                $db->position($newJobId, $pos['name']);
+            }
+            $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
+            $db->log($pid, $newJobId, 'forkJob', ['fromJob' => $jid, 'site' => $newSite]);
+
+            return ['id' => $newJobId];
+        }
         insist($job['state'] !== 'approved', 'Hồ sơ đã phê duyệt và khóa.', 409);
         $rights = [
             'admin' => ['applyRules'],
-            'manager' => ['workers', 'removeWorker', 'editWorker', 'editJob', 'savePlan'],
+            'manager' => ['workers', 'removeWorker', 'editWorker', 'editJob', 'deleteJob', 'savePlan'],
             'surveyor' => ['upload', 'save', 'recover'],
-            'technician' => ['measures', 'deleteMeasure', 'exposure'],
+            'technician' => ['measures', 'editMeasure', 'deleteMeasure', 'exposure'],
             'reviewer' => ['calculate', 'confirm', 'return', 'savePlan'],
             'approver' => ['approve', 'return'],
         ];
@@ -371,6 +440,25 @@ final class ProjectService
                     $audit = $result;
                 }
             } else {
+                if ($op === 'deleteJob') {
+                    insist($job['state'] === 'draft', 'Chỉ xóa được nghề đang ở trạng thái thu thập nháp.', 409);
+                    $workerIds = array_column($db->rows('SELECT id FROM occ_workers WHERE job=?', [$jid]), 'id');
+                    if ($workerIds) {
+                        $inW = implode(',', array_fill(0, count($workerIds), '?'));
+                        $db->sql("DELETE FROM occ_photos WHERE worker IN ($inW)", $workerIds);
+                        $db->sql("DELETE FROM occ_exposures WHERE worker IN ($inW)", $workerIds);
+                        $db->sql("DELETE FROM occ_surveys WHERE worker IN ($inW)", $workerIds);
+                        $db->sql("DELETE FROM occ_workers WHERE id IN ($inW)", $workerIds);
+                    }
+                    $db->sql('DELETE FROM occ_measures WHERE job=?', [$jid]);
+                    $db->sql('DELETE FROM occ_positions WHERE job=?', [$jid]);
+                    $db->sql('UPDATE occ_audit SET job=NULL WHERE job=?', [$jid]);
+                    $db->sql('DELETE FROM occ_jobs WHERE id=?', [$jid]);
+                    $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
+                    $db->log($pid, null, 'deleteJob', ['deletedJob' => $jid, 'name' => $job['name'], 'site' => $job['site']]);
+
+                    return ['deleted' => $jid];
+                }
                 $audit = $this->changeInputs($db, $job, $op, $b, $w ?? null);
                 if ($op === 'editJob') {
                     $job['population'] = (int) $b['population'];
@@ -431,22 +519,65 @@ final class ProjectService
             $e = numberOf($b['margin'] ?? null, 0, 20);
             sampleSize($n, $e);
             insist($e === round($e, 3), 'Tối đa ba số thập phân.');
-            $db->sql('UPDATE occ_jobs SET population=?,margin=?,basis=? WHERE id=?', [$n, $e, field($b, 'basis'), $jid]);
+            $factory = isset($b['factory']) ? field($b, 'factory', 140) : $job['factory'];
+            $department = isset($b['department']) ? field($b, 'department', 140) : $job['department'];
+            $name = isset($b['name']) ? field($b, 'name', 140) : $job['name'];
+            $site = isset($b['site']) ? field($b, 'site', 140) : $job['site'];
+            $db->sql('UPDATE occ_jobs SET factory=?,department=?,name=?,site=?,population=?,margin=?,basis=? WHERE id=?',
+                [$factory, $department, $name, $site, $n, $e, field($b, 'basis'), $jid]);
 
             return $b;
         }
         if ($op === 'removeWorker' || $op === 'editWorker') {
             $id = whole($b['worker'] ?? null);
             $old = $db->surveys($jid, $id)[0] ?? null;
-            insist($old && ! $old['revision'] && ! $db->scalar('SELECT 1 FROM occ_exposures WHERE worker=?', [$id]) && ! $db->scalar('SELECT 1 FROM occ_photos WHERE worker=?', [$id]), 'Chỉ sửa hoặc gỡ người chưa có dữ liệu liên kết.');
+            insist($old, 'Không tìm thấy người lao động trong nghề.', 404);
             if ($op === 'removeWorker') {
+                insist(! $old['revision'] && ! $db->scalar('SELECT 1 FROM occ_exposures WHERE worker=?', [$id]) && ! $db->scalar('SELECT 1 FROM occ_photos WHERE worker=?', [$id]), 'Chỉ gỡ người chưa có phiếu khảo sát hoặc dữ liệu liên kết.');
                 $db->sql('DELETE FROM occ_surveys WHERE worker=?', [$id]);
                 $db->sql('DELETE FROM occ_workers WHERE id=?', [$id]);
             } else {
-                $db->sql('UPDATE occ_workers SET code=?,name=?,shift=?,minutes=? WHERE id=?', [field($b, 'code', 64), field($b, 'name', 160), field($b, 'shift', 64), whole($b['minutes'] ?? null, 1, 1440), $id]);
+                $newMinutes = whole($b['minutes'] ?? null, 1, 1440);
+                $exposureSum = (int) $db->scalar('SELECT COALESCE(SUM(minutes), 0) FROM occ_exposures WHERE worker=?', [$id]);
+                insist($exposureSum <= $newMinutes, "Tổng phút tiếp xúc đã phân bổ ($exposureSum phút) vượt quá thời lượng ca mới ($newMinutes phút).");
+                $db->sql('UPDATE occ_workers SET code=?,name=?,shift=?,minutes=? WHERE id=?', [field($b, 'code', 64), field($b, 'name', 160), field($b, 'shift', 64), $newMinutes, $id]);
+                if ($old['revision'] > 0 && $newMinutes !== (int) $old['minutes']) {
+                    $inspection = inspectSurvey($job['rules'], $old['payload'], $newMinutes);
+                    $nextDone = $old['done'] && empty($inspection['errors']) ? 1 : 0;
+                    $db->sql('UPDATE occ_surveys SET missing=?,done=? WHERE worker=?', [packOcc($inspection['errors']), $nextDone, $id]);
+                }
             }
 
             return ['previous' => $old, 'input' => $b];
+        }
+        if ($op === 'editMeasure') {
+            $id = whole($b['id'] ?? null);
+            $old = $db->one('SELECT * FROM occ_measures WHERE id=? AND job=?', [$id, $jid]);
+            $row = is_array($b['row'] ?? null) ? $b['row'] : $b;
+            $code = field($row, 'code', 40);
+            $r = $job['rules'][$code] ?? null;
+            insist($r && $r['group'] === 'A', 'Không có mã A này trong danh mục.');
+            measureResult($r, $row);
+            $pos = $db->position($jid, field($row, 'position', 140));
+            $shift = field($row, 'shift', 64);
+            $payloadData = [
+                'code' => $code,
+                'position' => field($row, 'position', 140),
+                'shift' => $shift,
+                'times' => $row['times'],
+                'values' => $row['values'],
+                'pick' => $row['pick'],
+                'basis' => field($row, 'basis'),
+            ];
+            foreach (['humidity', 'wind', 'scope'] as $optKey) {
+                if (($row[$optKey] ?? '') !== '') {
+                    $payloadData[$optKey] = $row[$optKey];
+                }
+            }
+            $db->sql('UPDATE occ_measures SET position_id=?,shift=?,code=?,measured=?,payload=? WHERE id=? AND job=?',
+                [$pos, $shift, $code, $row['times'][0], packOcc($payloadData), $id, $jid]);
+
+            return ['previous' => $old, 'updated' => $payloadData + ['id' => $id]];
         }
         if ($op === 'deleteMeasure') {
             $id = whole($b['id'] ?? null);

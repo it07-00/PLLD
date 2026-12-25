@@ -2,14 +2,18 @@
 
 Ứng dụng dùng Laravel 13, Sanctum, Livewire 4, Filament 5 và MySQL. Múi giờ mặc định là Asia/Ho_Chi_Minh. Laravel phục vụ giao diện chính qua Blade và Vite. React xử lý các bài đo thời gian, nhập liệu, biểu đồ và xuất tài liệu trên trình duyệt. Electron dùng chung API.
 
-## Truy cập
+## Kiến trúc & Truy cập (Project-based Workspace)
 
-- Vào `/` để đăng nhập. Web mặc định dùng `/api/v1` trên cùng tên miền. Tùy chọn máy chủ API dành cho kết nối tùy chỉnh. Chỉ dùng máy chủ tin cậy qua HTTPS.
-- Chọn **Quản lý dự án** để mở Livewire ở `/du-an`. Nhân viên chỉ thấy dự án được phân quyền. Dùng liên kết trong dự án để vào phiếu và báo cáo.
-- Quản trị viên chọn **Quản trị** để mở Filament ở `/admin`, quản lý tài khoản và xem nhật ký. Mở từ menu để khởi tạo phiên web. Khi đổi mật khẩu hoặc khóa tài khoản, các mã truy cập cũ bị thu hồi.
-- Chỉ lưu hồ sơ, nháp và cài đặt trên máy chủ. Trình duyệt lưu thông tin phiên, địa chỉ API và tùy chọn giao diện Filament. Đồng bộ kho dữ liệu cục bộ đã tắt. Bản cũ chỉ lưu trên máy cần được xuất thủ công trước nếu muốn chuyển dữ liệu.
-- **Cài đặt → Dữ liệu & Sao lưu** quản lý bản sao hồ sơ kiểm tra đang sử dụng và cài đặt. Bản sao mới bỏ qua hồ sơ đang nằm trong thùng rác. Có thể xem trước khi khôi phục. Thùng rác hỗ trợ khôi phục, xóa hẳn từng hồ sơ, theo lựa chọn hoặc toàn bộ. Bản sao tạo trước khi xóa vẫn có thể chứa hồ sơ đó.
-- Bản sao trong ứng dụng không chứa toàn bộ dự án, người dùng hoặc nhật ký. Để bảo vệ toàn hệ thống, sao lưu toàn bộ MySQL, tệp cấu hình và dữ liệu riêng ở nơi giới hạn truy cập, kiểm tra khôi phục định kỳ.
+Hệ thống tổ chức theo kiến trúc **Không gian làm việc hai cấp (Project-based Workspace)** bám sát Thông tư `03/2025/TT-BLĐTBXH`, cách ly tuyệt đối dữ liệu đánh giá giữa các khách hàng, nhà máy và kỳ dự án:
+
+- **Cấp 1 — Quản lý toàn hệ thống (`/`):**
+  - **Tổng quan, Khách hàng, Dự án, Lịch khảo sát, Thống kê:** Quản lý phân cấp `Công ty → Nhà máy → Dự án đánh giá`, theo dõi tiến độ `%`, đặt lịch khảo sát và **Sao chép cấu trúc dự án** sang kỳ đánh giá năm mới (giữ danh mục nghề, cỡ mẫu, phương án đánh giá, cấu trúc nhà máy; không mang kết quả đo hay điểm cũ sang).
+  - **Danh mục chuẩn dùng chung:** Bộ 23 yếu tố / 54 chỉ tiêu Thông tư `03/2025`, danh mục thiết bị đo & hạn hiệu chuẩn, bộ công cụ thử nghiệm Nhóm B dùng chung và 10 biểu mẫu báo cáo chuẩn.
+  - **Nhân sự & Cài đặt:** Quản lý tài khoản nhân viên Bảo Châu, phân quyền theo dự án (`Project-based Permission`), đổi mật khẩu, cấu hình đơn vị & sao lưu JSON.
+  - **Cổng dự án `/du-an` (Livewire) & Quản trị `/admin` (Filament):** Truy cập trực tiếp từ trình đơn dành cho quản trị viên.
+- **Cấp 2 — Không gian làm việc riêng từng dự án (`/?project=<id>`):**
+  - Gồm 11 phân hệ nghiệp vụ độc lập: `Tổng quan dự án` → `Khảo sát` → `Người lao động` → `Thời gian lao động` → `Phương án đánh giá` → `Nhóm A` → `Nhóm B` (`14.1` Thị vận động, `14.2` Thính vận động, `15.2` Trí nhớ, `17.3` Khả năng chú ý Schulte `5×5`, Tim mạch & chỉ tiêu khác) → `Nhóm C` → `Tính điểm` → `Soát xét` → `Báo cáo` (xuất `Word`, `Excel`, `PDF` và Phụ lục II).
+  - Hồ sơ nghề sau khi phê duyệt sẽ khóa bất biến để bảo toàn lịch sử pháp lý; khi cần đánh giá điều chỉnh có thể khởi tạo phiên bản nghề mới giữ nguyên cấu trúc.
 
 ## Triển khai gói ZIP trên hosting iNET
 

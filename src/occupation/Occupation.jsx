@@ -155,11 +155,12 @@ export default function Occupation({
   const mutate = (op, body = {}, target = activeTab) =>
     run(async () => {
       const r = await request(op, {
-        ...(['member', 'rule', 'job'].includes(op) ? { revision: project.revision } : {}),
+        ...(['member', 'rule', 'job', 'editProject'].includes(op) ? { revision: project.revision } : {}),
         ...body,
       })
       const resolved = LEGACY_INDEX[target] || target
-      await sync(projectId, op === 'job' ? r.id : job?.id, resolved, wid)
+      const nextJobId = op === 'deleteJob' ? null : ['job', 'forkJob'].includes(op) ? r.id : body.job || job?.id
+      await sync(projectId, nextJobId, resolved, wid)
       return true
     })
 
@@ -173,6 +174,9 @@ export default function Occupation({
     locked,
     dirty,
     wid,
+    busy,
+    error,
+    clearError: () => setError(''),
     go,
     mutate,
     run,
