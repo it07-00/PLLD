@@ -96,6 +96,7 @@ export default function SystemPortal({
   assignments = [],
   onReloadProjects,
   onOpenProject,
+  onPrefetchProject,
   onNavigateSection,
 }) {
   const admin = authUser?.role === 'admin'
@@ -723,7 +724,12 @@ export default function SystemPortal({
                           {p.name} · <small>{p.meta?.projectCode}</small>
                         </div>
                       </div>
-                      <Button size="sm" onClick={() => onOpenProject(p.id)}>
+                      <Button
+                        size="sm"
+                        onMouseEnter={() => onPrefetchProject?.(p.id)}
+                        onFocus={() => onPrefetchProject?.(p.id)}
+                        onClick={() => onOpenProject(p.id)}
+                      >
                         Mở dự án <ArrowRight size={14} />
                       </Button>
                     </div>
@@ -898,6 +904,8 @@ export default function SystemPortal({
                                       type="button"
                                       className={styles.treeProjectItem}
                                       style={{ flex: 1 }}
+                                      onMouseEnter={() => onPrefetchProject?.(proj.id)}
+                                      onFocus={() => onPrefetchProject?.(proj.id)}
                                       onClick={() => onOpenProject(proj.id)}
                                     >
                                       <span className={styles.treeProjLeft}>
@@ -1068,7 +1076,13 @@ export default function SystemPortal({
                           )}
                         </>
                       )}
-                      <Button variant="primary" size="sm" onClick={() => onOpenProject(p.id)}>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onMouseEnter={() => onPrefetchProject?.(p.id)}
+                        onFocus={() => onPrefetchProject?.(p.id)}
+                        onClick={() => onOpenProject(p.id)}
+                      >
                         Mở dự án <ArrowRight size={14} />
                       </Button>
                     </div>

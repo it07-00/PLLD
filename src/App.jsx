@@ -71,7 +71,56 @@ function Workspace({ api, auth, locked, login }) {
   const records = useMemo(() => data?.records.filter(r => !r.deletedAt) || [], [data?.records])
   const admin = (data?.user || auth.user)?.role === 'admin'
 
+  // Project boot cache & in-flight deduplication for instant 0ms project entry
+  const projectCacheRef = useRef(new Map())
+  const projectInFlightRef = useRef(new Map())
+
+  const fetchProjectBoot = useCallback(
+    (pid, jid) => {
+      const numPid = Number(pid)
+      const flightKey = `${numPid}:${jid ? Number(jid) : 0}`
+      const existing = projectInFlightRef.current.get(flightKey)
+      if (existing) return existing
+
+      const promise = api('occupation', {
+        op: 'home',
+        project: numPid,
+        job: jid ? Number(jid) : undefined,
+        withOpen: true,
+      })
+        .then(res => {
+          if (!jid) {
+            projectCacheRef.current.set(numPid, res)
+          }
+          return res
+        })
+        .finally(() => {
+          projectInFlightRef.current.delete(flightKey)
+        })
+
+      projectInFlightRef.current.set(flightKey, promise)
+      return promise
+    },
+    [api]
+  )
+
+  const prefetchProject = useCallback(
+    pid => {
+      const numPid = Number(pid)
+      if (!numPid || projectCacheRef.current.has(numPid) || projectInFlightRef.current.size > 0) return
+      fetchProjectBoot(numPid).catch(() => {})
+    },
+    [fetchProjectBoot]
+  )
+
+  const updateProjectCache = useCallback((pid, snapshot) => {
+    if (!pid) return
+    if (!snapshot) projectCacheRef.current.delete(Number(pid))
+    else projectCacheRef.current.set(Number(pid), snapshot)
+  }, [])
+
   const loadProjects = useCallback(async () => {
+    projectCacheRef.current.clear()
     setProjectsLoading(true)
     try {
       const res = await api('occupation', { op: 'list' })
@@ -252,6 +301,18 @@ function Workspace({ api, auth, locked, login }) {
         activeProject={currentProjectSummary}
         projectTab={projectTab}
         onProjectTab={tab => {
+          if (
+            tab !== projectTab &&
+            ['group-b', 'group-c'].includes(projectTab) &&
+            !['group-b', 'group-c'].includes(tab) &&
+            occDirty.current &&
+            !confirm('Có thay đổi chưa lưu trong phiếu. Vẫn rời màn hình?')
+          ) {
+            return
+          }
+          if (!['group-b', 'group-c'].includes(tab)) {
+            occDirty.current = false
+          }
           setProjectTab(tab)
           if (window.innerWidth <= 900) setOpen(false)
         }}
@@ -379,6 +440,9 @@ function Workspace({ api, auth, locked, login }) {
               dirty={occDirty}
               projectId={activeProjectId}
               initialProject={currentProjectSummary}
+              cachedBoot={projectCacheRef.current.get(Number(activeProjectId)) || null}
+              fetchProjectBoot={fetchProjectBoot}
+              onCacheProject={updateProjectCache}
               activeTab={projectTab}
               onTabChange={setProjectTab}
               bSub={bSub}
@@ -424,6 +488,7 @@ function Workspace({ api, auth, locked, login }) {
               assignments={assignments}
               onReloadProjects={loadProjects}
               onOpenProject={openProject}
+              onPrefetchProject={prefetchProject}
               onNavigateSection={navigateSystem}
             />
           )}

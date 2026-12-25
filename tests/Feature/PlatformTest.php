@@ -264,6 +264,19 @@ class PlatformTest extends TestCase
             'minutes' => 480,
         ])->assertOk();
 
+        // Verify single-request boot payloads (workspace includes projects, home withOpen includes detail)
+        $this->withToken($token)->getJson('/api/v1/workspace')
+            ->assertOk()
+            ->assertJsonPath('projects.0.id', $clone['id']);
+
+        $combinedHome = $this->withToken($token)->postJson($url, [
+            'op' => 'home',
+            'project' => $pid2026,
+            'withOpen' => true,
+        ])->assertOk()->json();
+        $this->assertSame($jobId, $combinedHome['detail']['job']['id']);
+        $this->assertSame('NV01-A', $combinedHome['detail']['workers'][0]['code']);
+
         // Update staff account info & delete draft job/project
         $staff = $this->account('staff_edit');
         $this->withToken($token)->postJson('/api/v1/update_user', [

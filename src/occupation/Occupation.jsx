@@ -42,6 +42,9 @@ export default function Occupation({
   dirty,
   projectId,
   initialProject = null,
+  cachedBoot = null,
+  fetchProjectBoot = null,
+  onCacheProject = null,
   activeTab = 'overview',
   onTabChange,
   bSub = 'all',
@@ -49,10 +52,14 @@ export default function Occupation({
   onExitProject,
   onProjectLoaded,
 }) {
-  const [home, setHome] = useState(null)
-  const [detail, setDetail] = useState(null)
-  const [wid, setWid] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [home, setHome] = useState(() => {
+    if (!cachedBoot) return null
+    const { detail: _d, ...rest } = cachedBoot
+    return rest
+  })
+  const [detail, setDetail] = useState(() => cachedBoot?.detail || null)
+  const [wid, setWid] = useState(() => String(cachedBoot?.detail?.workers?.[0]?.id || ''))
+  const [loading, setLoading] = useState(() => !cachedBoot)
   const [syncing, setSyncing] = useState(false)
   const [mutating, setMutating] = useState(false)
   const [error, setError] = useState('')
@@ -97,12 +104,15 @@ export default function Occupation({
         return
       }
 
-      const h = await api('occupation', {
-        op: 'home',
-        project: Number(pid),
-        job: jid ? Number(jid) : undefined,
-        withOpen: true,
-      })
+      const h =
+        fetchProjectBoot && !jid
+          ? await fetchProjectBoot(Number(pid))
+          : await api('occupation', {
+              op: 'home',
+              project: Number(pid),
+              job: jid ? Number(jid) : undefined,
+              withOpen: true,
+            })
       const targetJob = h?.jobs.find(x => x.id === Number(jid)) || h?.jobs[0]
       let d = h?.detail
       if (d === undefined) {
@@ -113,6 +123,9 @@ export default function Occupation({
       const { detail: _ignoredDetail, ...homeClean } = h
       if (d?.job) {
         jobCacheRef.current.set(d.job.id, d)
+      }
+      if (d?.job?.id === h?.jobs?.[0]?.id) {
+        onCacheProject?.(Number(pid), { ...homeClean, detail: d })
       }
       surveyChangedRef.current = false
       setHome(homeClean)
@@ -143,11 +156,14 @@ export default function Occupation({
 
   useEffect(() => {
     jobCacheRef.current.clear()
+    if (cachedBoot?.detail?.job) {
+      jobCacheRef.current.set(cachedBoot.detail.job.id, cachedBoot.detail)
+    }
     surveyChangedRef.current = false
     const search = new URLSearchParams(location.search)
     const initialJob = search.get('job')
     const initialTab = Number(search.get('report')) === 1 ? 'reports' : activeTab
-    sync(projectId, initialJob, initialTab)
+    sync(projectId, initialJob, initialTab, wid, { silent: Boolean(cachedBoot && !initialJob) })
     return () => {
       seq.current++
     }
@@ -175,8 +191,13 @@ export default function Occupation({
   }
 
   function go(nextTab, worker = wid, jid = job?.id) {
-    if (!safe()) return
     const resolved = LEGACY_INDEX[nextTab] || nextTab
+    const sameWorkerAndJob =
+      (!jid || Number(jid) === job?.id) && (worker === undefined || String(worker) === String(wid))
+    const stayingInSurvey =
+      sameWorkerAndJob && ['group-b', 'group-c'].includes(activeTab) && ['group-b', 'group-c'].includes(resolved)
+
+    if (!stayingInSurvey && !safe()) return
     setError('')
 
     if (jid && Number(jid) !== job?.id) {
@@ -312,8 +333,9 @@ export default function Occupation({
     if (activeTab === 'time') return <Exposure {...ctx} />
     if (activeTab === 'plan') return <AssessmentPlan {...ctx} />
     if (activeTab === 'group-a') return <Measures {...ctx} />
-    if (activeTab === 'group-b') return <Survey key={`B-${job.id}-${wid}`} {...ctx} fixedGroup="B" />
-    if (activeTab === 'group-c') return <Survey key={`C-${job.id}-${wid}`} {...ctx} fixedGroup="C" />
+    if (activeTab === 'group-b' || activeTab === 'group-c') {
+      return <Survey key={`survey-${job.id}-${wid}`} {...ctx} fixedGroup={activeTab === 'group-b' ? 'B' : 'C'} />
+    }
     if (activeTab === 'score') return <Calculation {...ctx} />
     if (activeTab === 'review') return <Review {...ctx} />
     if (activeTab === 'reports') return <Reports {...ctx} />
