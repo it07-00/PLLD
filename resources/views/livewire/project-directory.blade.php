@@ -41,9 +41,9 @@
             @if($expanded===$project->id)
                 @foreach($jobs as $job)
                 <div class="bar job" wire:key="job-{{ $job->id }}">
-                    <div><b>{{ $job->name }}</b> · {{ $job->workers_count }} người<br>{{ $job->factory }} / {{ $job->department }} / {{ $job->site }}</div>
-                    <span>{{ $labels[$job->state] }}</span>
-                    <a href="{{ route('workspace',['project'=>$project->id,'job'=>$job->id,'report'=>1]) }}">Xuất báo cáo →</a>
+                    <div><b>{{ $job->name }}</b> · {{ $job->workers_count }} người<br><span class="job-sub">{{ $job->factory }} / {{ $job->department }} / {{ $job->site }}</span></div>
+                    <span class="state-pill state-{{ $job->state }}">{{ $labels[$job->state] }}</span>
+                    <a class="report-link" href="{{ route('workspace',['project'=>$project->id,'job'=>$job->id,'report'=>1]) }}">Xuất báo cáo →</a>
                 </div>
                 @endforeach
             @endif

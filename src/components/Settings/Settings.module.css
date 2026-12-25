@@ -4,51 +4,65 @@
   gap: 18px;
 }
 
-/* ── Tab Navigation ── */
+/* ── Paces Tab Navigation ── */
 .tabBar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 5px;
   background: #ffffff;
-  border-radius: 14px;
-  border: 1px solid rgba(15, 23, 42, 0.06);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  border-radius: 9px;
+  border: 1px solid #eceef3;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.025);
+  max-width: 100%;
   overflow-x: auto;
 }
 
 .tabBtn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 16px;
+  gap: 7px;
+  height: 35px;
+  padding: 0 15px;
   border: none;
-  border-radius: 10px;
+  border-radius: 7px;
   background: transparent;
-  color: #475569;
+  color: #5b6475;
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.tabBtn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+.tabBtn:hover:not(:disabled) {
+  background: #f4f5f8;
+  color: #181c29;
 }
 
 .tabActive {
-  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+  background: #1b1e29 !important;
   color: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.24);
+  box-shadow: 0 2px 6px rgba(27, 30, 41, 0.16);
+}
+
+.tabActive svg {
+  color: #f4bc71;
 }
 
 .tabPanel {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.accountTopGrid {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.45fr);
+  gap: 18px;
+  align-items: stretch;
 }
 
 /* ── Section Header ── */
@@ -67,28 +81,31 @@
   gap: 8px;
   font-size: 15px;
   font-weight: 700;
-  color: #0f172a;
+  color: #181c29;
   margin-bottom: 4px;
   letter-spacing: -0.01em;
 }
 
 .sectionTitle svg {
-  color: #059669;
+  color: #e0912a;
   flex-shrink: 0;
 }
 
 .sectionDesc {
   font-size: 13px;
-  color: #64748b;
+  color: #6c7486;
   margin-bottom: 16px;
   line-height: 1.5;
 }
 
-.sectionHead .sectionDesc {
-  margin-bottom: 0;
+/* ── Profile Card ── */
+.profileCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
 }
 
-/* ── Profile Card ── */
 .profileRow {
   display: flex;
   align-items: center;
@@ -104,12 +121,12 @@
 }
 
 .avatar {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #10b981 0%, #047857 100%);
-  color: #ffffff;
-  font-size: 18px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f4bc71 0%, #e5932b 100%);
+  color: #1b1e29;
+  font-size: 19px;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -120,7 +137,7 @@
 .profileName {
   font-size: 16px;
   font-weight: 700;
-  color: #0f172a;
+  color: #181c29;
 }
 
 .profileMeta {
@@ -129,20 +146,50 @@
   gap: 8px;
   flex-wrap: wrap;
   font-size: 13px;
-  color: #64748b;
-  margin-top: 2px;
+  color: #6c7486;
+  margin-top: 3px;
 }
 
 .roleBadge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
+  background: #fff5e6;
+  color: #b86e14;
+  border: 1px solid #f5d4a1;
+}
+
+.profileStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed #eceef3;
+}
+
+.profileStatBox {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fafaf9;
+  border: 1px solid #f0f1f5;
+}
+
+.profileStatBox small {
+  display: block;
+  font-size: 11px;
+  color: #7c8498;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.profileStatBox strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: #181c29;
 }
 
 /* ── Forms ── */
@@ -169,28 +216,28 @@
 }
 
 .passwordWrap input {
-  padding-right: 44px;
+  padding-right: 40px;
 }
 
 .togglePw {
   position: absolute;
-  right: 8px;
-  top: 31px;
-  width: 30px;
-  height: 30px;
+  right: 7px;
+  top: 29px;
+  width: 28px;
+  height: 28px;
   border: none;
   background: transparent;
-  color: #64748b;
+  color: #6b7280;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .togglePw:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: #f3f4f6;
+  color: #111827;
 }
 
 .formActions {
@@ -204,10 +251,10 @@
 .userList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin-top: 18px;
   padding-top: 16px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid #eceef3;
 }
 
 .userRow {
@@ -216,10 +263,37 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  padding: 11px 14px;
+  border-radius: 9px;
+  border: 1px solid #eceef3;
+  background: #fafbfc;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.userRow:hover {
+  background: #ffffff;
+  border-color: #dfe3ec;
+}
+
+.userRowLeft {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.userMiniAvatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #1b1e29;
+  color: #f4bc71;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .userRowTitle {
@@ -227,14 +301,14 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 14px;
-  color: #0f172a;
+  font-size: 13.5px;
+  color: #181c29;
 }
 
 .userRowMeta {
   font-size: 12px;
-  color: #64748b;
-  margin-top: 2px;
+  color: #6c7486;
+  margin-top: 1px;
 }
 
 .statusBadge {
@@ -248,7 +322,7 @@
 
 .statusActive {
   background: #ecfdf5;
-  color: #047857;
+  color: #15803d;
 }
 
 .statusLocked {
@@ -267,7 +341,7 @@
   display: block;
   font-size: 13px;
   font-weight: 600;
-  color: #475569;
+  color: #1f2937;
   margin-bottom: 6px;
 }
 
@@ -280,17 +354,17 @@
   align-items: center;
   gap: 16px;
   padding: 14px 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  background: #f8fafc;
+  border: 1px solid #eceef3;
+  border-radius: 9px;
+  background: #fafbfc;
 }
 
 .logoPreview {
   position: relative;
-  width: 88px;
-  height: 88px;
-  border: 1px solid #cbd5e1;
-  border-radius: 12px;
+  width: 84px;
+  height: 84px;
+  border: 1px solid #dfe3ec;
+  border-radius: 9px;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -323,10 +397,10 @@
 }
 
 .logoPlaceholder {
-  width: 88px;
-  height: 88px;
-  border: 1px dashed #cbd5e1;
-  border-radius: 12px;
+  width: 84px;
+  height: 84px;
+  border: 1px dashed #cfd5e2;
+  border-radius: 9px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -341,12 +415,12 @@
 .logoPlaceholderTitle {
   font-size: 11px;
   font-weight: 600;
-  color: #64748b;
+  color: #6c7486;
 }
 
 .logoPlaceholderHint {
   font-size: 10px;
-  color: #94a3b8;
+  color: #9ca3af;
 }
 
 .logoActions {
@@ -358,7 +432,7 @@
 
 .logoHelp {
   font-size: 12px;
-  color: #64748b;
+  color: #6c7486;
 }
 
 .savedMsg {
@@ -367,7 +441,7 @@
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #047857;
+  color: #15803d;
 }
 
 /* ── Alerts ── */
@@ -377,7 +451,7 @@
   padding: 10px 12px;
   background: #ecfdf5;
   border: 1px solid #a7f3d0;
-  border-radius: 10px;
+  border-radius: 8px;
   color: #065f46;
 }
 
@@ -387,7 +461,7 @@
   padding: 10px 12px;
   background: #fef2f2;
   border: 1px solid #fecaca;
-  border-radius: 10px;
+  border-radius: 8px;
   color: #b91c1c;
 }
 
@@ -396,16 +470,22 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  padding: 16px 0;
-  border-bottom: 1px solid #fee2e2;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 9px;
+  background: #fff9f0;
+  border: 1px solid #f2d29b;
 }
 
 .dangerBlock > :global(div) {
   width: 100%;
-  max-width: 480px;
+  max-width: 440px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1040px) {
+  .accountTopGrid {
+    grid-template-columns: 1fr;
+  }
   .formGrid3 {
     grid-template-columns: 1fr;
   }
@@ -422,7 +502,7 @@
 }
 
 @media (max-width: 640px) {
-  .tabBar { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
-  .tabBtn { white-space: normal; padding: 8px 4px; justify-content: center; font-size: 12px; min-height: 48px; }
+  .tabBar { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .tabBtn { white-space: normal; height: auto; padding: 8px 4px; justify-content: center; font-size: 12px; min-height: 42px; text-align: center; }
   .tabBtn svg { display: none; }
 }

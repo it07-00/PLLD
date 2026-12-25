@@ -204,61 +204,73 @@ export default function Settings({
 
       {activeTab === 'account' && authUser && (
         <div className={styles.tabPanel}>
-          <Card>
-            <div className={styles.profileRow}>
-              <div className={styles.profileLeft}>
-                <div className={styles.avatar}>{avatarLetter}</div>
-                <div>
-                  <div className={styles.profileName}>{authUser.fullName || authUser.username}</div>
-                  <div className={styles.profileMeta}>
-                    <span>@{authUser.username}</span>
-                    <span className={styles.roleBadge}>
-                      {authUser.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}
-                    </span>
+          <div className={styles.accountTopGrid}>
+            <Card className={styles.profileCard}>
+              <div className={styles.profileRow}>
+                <div className={styles.profileLeft}>
+                  <div className={styles.avatar}>{avatarLetter}</div>
+                  <div>
+                    <div className={styles.profileName}>{authUser.fullName || authUser.username}</div>
+                    <div className={styles.profileMeta}>
+                      <span>@{authUser.username}</span>
+                      <span className={styles.roleBadge}>
+                        {authUser.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}
+                      </span>
+                    </div>
                   </div>
                 </div>
+                <Button variant="ghost" size="sm" onClick={onLogout}>
+                  <LogOut size={15} />
+                  Đăng xuất
+                </Button>
               </div>
-              <Button variant="ghost" size="sm" onClick={onLogout}>
-                <LogOut size={15} />
-                Đăng xuất
-              </Button>
-            </div>
-          </Card>
+              <div className={styles.profileStats}>
+                <div className={styles.profileStatBox}>
+                  <small>Trạng thái</small>
+                  <strong>Đang hoạt động</strong>
+                </div>
+                <div className={styles.profileStatBox}>
+                  <small>Quyền hạn</small>
+                  <strong>{authUser.role === 'admin' ? 'Toàn quyền hệ thống' : 'Nhập liệu & Tra cứu'}</strong>
+                </div>
+              </div>
+            </Card>
 
-          <Card>
-            <h3 className={styles.sectionTitle}>
-              <KeyRound size={17} />
-              Đổi mật khẩu
-            </h3>
-            <p className={styles.sectionDesc}>Cập nhật mật khẩu định kỳ để bảo vệ dữ liệu kiểm tra.</p>
-            <form onSubmit={handleChangePassword}>
-              <div className={styles.formGrid3}>
-                <PasswordInput
-                  label="Mật khẩu hiện tại"
-                  id="pw-current"
-                  value={pwForm.currentPassword}
-                  onChange={e => setPwForm(f => ({ ...f, currentPassword: e.target.value }))}
-                />
-                <PasswordInput
-                  label="Mật khẩu mới (tối thiểu 6 ký tự)"
-                  id="pw-new"
-                  value={pwForm.newPassword}
-                  onChange={e => setPwForm(f => ({ ...f, newPassword: e.target.value }))}
-                />
-                <PasswordInput
-                  label="Nhập lại mật khẩu mới"
-                  id="pw-confirm"
-                  value={pwForm.confirmPassword}
-                  onChange={e => setPwForm(f => ({ ...f, confirmPassword: e.target.value }))}
-                />
-              </div>
-              <div className={styles.formActions}>
-                <Button type="submit" variant="primary" size="sm">Cập nhật mật khẩu</Button>
-              </div>
-            </form>
-            {pwMsg && <div className={styles.msgSuccess}>{pwMsg}</div>}
-            {pwErr && <div className={styles.msgError} role="alert">{pwErr}</div>}
-          </Card>
+            <Card>
+              <h3 className={styles.sectionTitle}>
+                <KeyRound size={17} />
+                Đổi mật khẩu
+              </h3>
+              <p className={styles.sectionDesc}>Cập nhật mật khẩu định kỳ để bảo vệ dữ liệu kiểm tra.</p>
+              <form onSubmit={handleChangePassword}>
+                <div className={styles.formGrid3}>
+                  <PasswordInput
+                    label="Mật khẩu hiện tại"
+                    id="pw-current"
+                    value={pwForm.currentPassword}
+                    onChange={e => setPwForm(f => ({ ...f, currentPassword: e.target.value }))}
+                  />
+                  <PasswordInput
+                    label="Mật khẩu mới (≥ 6 ký tự)"
+                    id="pw-new"
+                    value={pwForm.newPassword}
+                    onChange={e => setPwForm(f => ({ ...f, newPassword: e.target.value }))}
+                  />
+                  <PasswordInput
+                    label="Nhập lại mật khẩu mới"
+                    id="pw-confirm"
+                    value={pwForm.confirmPassword}
+                    onChange={e => setPwForm(f => ({ ...f, confirmPassword: e.target.value }))}
+                  />
+                </div>
+                <div className={styles.formActions}>
+                  <Button type="submit" variant="primary" size="sm">Cập nhật mật khẩu</Button>
+                </div>
+              </form>
+              {pwMsg && <div className={styles.msgSuccess}>{pwMsg}</div>}
+              {pwErr && <div className={styles.msgError} role="alert">{pwErr}</div>}
+            </Card>
+          </div>
 
           {authUser.role === 'admin' && (
             <Card>
@@ -319,15 +331,20 @@ export default function Settings({
                 <div className={styles.userList}>
                   {users.map(u => (
                     <div key={u.id} className={styles.userRow}>
-                      <div>
-                        <div className={styles.userRowTitle}>
-                          <strong>{u.fullName || u.username}</strong>
-                          <span className={`${styles.statusBadge} ${u.isActive ? styles.statusActive : styles.statusLocked}`}>
-                            {u.isActive ? 'Hoạt động' : 'Đã khóa'}
-                          </span>
+                      <div className={styles.userRowLeft}>
+                        <div className={styles.userMiniAvatar} aria-hidden="true">
+                          {(u.fullName || u.username || 'U').trim().charAt(0).toUpperCase()}
                         </div>
-                        <div className={styles.userRowMeta}>
-                          @{u.username} · {u.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}
+                        <div>
+                          <div className={styles.userRowTitle}>
+                            <strong>{u.fullName || u.username}</strong>
+                            <span className={`${styles.statusBadge} ${u.isActive ? styles.statusActive : styles.statusLocked}`}>
+                              {u.isActive ? 'Hoạt động' : 'Đã khóa'}
+                            </span>
+                          </div>
+                          <div className={styles.userRowMeta}>
+                            @{u.username} · {u.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}
+                          </div>
                         </div>
                       </div>
                       <div className={styles.userRowActions}>

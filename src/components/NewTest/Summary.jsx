@@ -22,7 +22,7 @@ export default function Summary({ settings, saving, worker, testResults, record,
     ? testResults.sound.rounds.map((v, i) => ({
         label: `L${i + 1}`,
         value: v,
-        color: '#185FA5',
+        color: '#1b1e29',
       }))
     : []
 
@@ -30,7 +30,7 @@ export default function Summary({ settings, saving, worker, testResults, record,
     ? testResults.visual.rounds.map((v, i) => ({
         label: `L${i + 1}`,
         value: v,
-        color: '#0F6E56',
+        color: '#e0912a',
       }))
     : []
 
@@ -83,13 +83,13 @@ export default function Summary({ settings, saving, worker, testResults, record,
           {hasSound && (
             <Card>
               <h4 className={styles.miniTitle}>Chi tiết phản xạ thính vận động (ms)</h4>
-              <BarChart data={soundChartData} height={140} barColor="#185FA5" />
+              <BarChart data={soundChartData} height={140} barColor="#1b1e29" />
             </Card>
           )}
           {hasVisual && (
             <Card>
               <h4 className={styles.miniTitle}>Chi tiết phản xạ thị vận động (ms)</h4>
-              <BarChart data={visualChartData} height={140} barColor="#0F6E56" />
+              <BarChart data={visualChartData} height={140} barColor="#e0912a" />
             </Card>
           )}
         </div>
@@ -106,9 +106,9 @@ export default function Summary({ settings, saving, worker, testResults, record,
       </div>
 
       <div className={styles.summaryActions}>
-        {!saved && !saving && <><Button onClick={onRetrySave}>Thử lưu lại</Button><Button onClick={onExportTemporary}>Xuất kết quả tạm</Button></>}
-        <Button variant="success" size="lg" disabled={!saved} onClick={onNewTest}><UserPlus size={16} /> Kiểm tra người mới</Button>
-        {record && <Button onClick={() => printReport(record, settings)}>In phiếu kiểm tra</Button>}
+        {!saved && !saving && <><Button onClick={onRetrySave}>Thử lưu lại</Button><Button variant="ghost" onClick={onExportTemporary}>Xuất kết quả tạm</Button></>}
+        <Button variant="primary" size="lg" disabled={!saved} onClick={onNewTest}><UserPlus size={16} /> Kiểm tra người mới</Button>
+        {record && <Button variant="ghost" size="lg" onClick={() => printReport(record, settings)}>In phiếu kiểm tra</Button>}
         <Button variant="ghost" size="lg" onClick={() => onNavigate('history')}><History size={16} /> Xem lịch sử</Button>
       </div>
     </div>

@@ -41,6 +41,15 @@ export default function History({ records, onDelete, onUpdate, selectedId, setti
   const [page, setPage] = useState(0)
   const [oldest, setOldest] = useState(false)
   const [viewing, setViewing] = useState(selectedId?.filters ? null : selectedId)
+  React.useEffect(() => {
+    if (selectedId?.filters) {
+      setFilters(selectedId.filters)
+      setViewing(null)
+      setPage(0)
+    } else {
+      setViewing(selectedId || null)
+    }
+  }, [selectedId])
   const filtered = useMemo(() => {
     const rows = filterRecords(records, filters)
     return oldest ? rows.reverse() : rows
@@ -52,9 +61,13 @@ export default function History({ records, onDelete, onUpdate, selectedId, setti
   return <div className={styles.history}>
     <Filters records={records} value={filters} change={next => { setFilters(next); setPage(0) }} results={filtered} />
     <Card>
-      <div className="section-head">
-        <h2>Kết quả kiểm tra</h2>
-        <button className="link" onClick={() => { setOldest(!oldest); setPage(0) }}><ArrowDownUp size={15} /> {oldest ? 'Cũ nhất trước' : 'Mới nhất trước'}</button>
+      <div className={styles.listHead}>
+        <h2 className={styles.listTitle}>
+          Kết quả kiểm tra <span className={styles.listCount}>({filtered.length.toLocaleString('vi-VN')} hồ sơ)</span>
+        </h2>
+        <Button variant="ghost" size="sm" onClick={() => { setOldest(!oldest); setPage(0) }}>
+          <ArrowDownUp size={14} /> {oldest ? 'Cũ nhất trước' : 'Mới nhất trước'}
+        </Button>
       </div>
       {filtered.length ? <ResultsTable rows={filtered.slice(current * 20, current * 20 + 20)} view={id => { setViewing(id); window.scrollTo(0, 0) }} onDelete={onDelete} />
         : <div className={styles.emptyState}>{records.length ? 'Không có kết quả phù hợp. Hãy thay đổi bộ lọc.' : 'Chưa có lượt kiểm tra nào.'}</div>}

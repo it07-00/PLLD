@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { Card, MetricCard, DonutChart, Badge } from '../UI/UI'
-import { Users, AlertTriangle } from 'lucide-react'
+import { Card, DonutChart, Badge } from '../UI/UI'
+import { Users, AlertTriangle, CheckCircle2, Building2 } from 'lucide-react'
 import Filters from '../History/Filters'
 import { displayDate, distribution, filterRecords, watch } from '../../utils/analysis.mjs'
 import styles from './Stats.module.css'
@@ -15,13 +15,9 @@ export default function Stats({ records: all, onNavigate }) {
     const needWatch = []
 
     records.forEach(r => {
-      // monthly
       const month = r.date?.slice(0, 7) || 'N/A'
       monthCounts[month] = (monthCounts[month] || 0) + 1
-      // need watch
-      if (watch(r)) {
-        needWatch.push(r)
-      }
+      if (watch(r)) needWatch.push(r)
     })
 
     const monthData = Object.entries(monthCounts).sort((a, b) => a[0].localeCompare(b[0]))
@@ -32,13 +28,51 @@ export default function Stats({ records: all, onNavigate }) {
 
   const chartData = distribution(records)
   const maxCount = Math.max(1, ...stats.monthData.map(d => d[1]))
+  const passCount = Math.max(0, stats.total - stats.needWatch.length)
+  const passPct = stats.total ? ((passCount / stats.total) * 100).toFixed(1) : '100.0'
 
   return (
     <div className={styles.stats}>
       <Filters records={all} results={records} value={filters} change={setFilters} />
-      <div className={styles.topRow}>
-        <MetricCard title="Tổng lượt kiểm tra" value={stats.total} icon={<Users size={22} />} color="#185FA5" />
-        <MetricCard title="Cần theo dõi" value={stats.needWatch.length} icon={<AlertTriangle size={22} />} color="#A32D2D" />
+
+      <div className={styles.kpiRow}>
+        <div className={styles.kpiBox}>
+          <div className={styles.kpiHead}>
+            <span>TỔNG LƯỢT KIỂM TRA</span>
+            <i className={styles.iconAmber}><Users size={17} /></i>
+          </div>
+          <strong>{stats.total.toLocaleString('vi-VN')}</strong>
+          <small>Theo bộ lọc hiện tại</small>
+        </div>
+
+        <div className={styles.kpiBox}>
+          <div className={styles.kpiHead}>
+            <span>ĐẠT YÊU CẦU</span>
+            <i className={styles.iconGreen}><CheckCircle2 size={17} /></i>
+          </div>
+          <strong>{passCount.toLocaleString('vi-VN')}</strong>
+          <small className={styles.textGreen}>Chiếm {passPct}% tổng lượt</small>
+        </div>
+
+        <div className={styles.kpiBox}>
+          <div className={styles.kpiHead}>
+            <span>CẦN THEO DÕI</span>
+            <i className={stats.needWatch.length ? styles.iconRose : styles.iconAmber}><AlertTriangle size={17} /></i>
+          </div>
+          <strong>{stats.needWatch.length.toLocaleString('vi-VN')}</strong>
+          <small className={stats.needWatch.length ? styles.textRose : ''}>
+            {stats.needWatch.length ? 'Cần chú ý bố trí ca' : 'Không có trường hợp cảnh báo'}
+          </small>
+        </div>
+
+        <div className={styles.kpiBox}>
+          <div className={styles.kpiHead}>
+            <span>ĐƠN VỊ / PHÂN XƯỞNG</span>
+            <i className={styles.iconAmber}><Building2 size={17} /></i>
+          </div>
+          <strong>{stats.unitStats.length.toLocaleString('vi-VN')}</strong>
+          <small>Nhóm công ty &amp; đơn vị</small>
+        </div>
       </div>
 
       <div className={styles.grid2}>
@@ -76,7 +110,10 @@ export default function Stats({ records: all, onNavigate }) {
 
       {stats.unitStats.length > 0 && (
         <Card>
-          <h3 className={styles.cardTitle}>Phản xạ trung bình theo đơn vị</h3>
+          <h3 className={styles.cardTitle}>
+            Phản xạ trung bình theo đơn vị{' '}
+            <span className={styles.titleCount}>({stats.unitStats.length} đơn vị)</span>
+          </h3>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
@@ -93,7 +130,7 @@ export default function Stats({ records: all, onNavigate }) {
                   <tr key={u.key}>
                     <td>{u.companyName}</td>
                     <td className={styles.unitName}>{u.unit}</td>
-                    <td>{u.count}</td>
+                    <td><strong>{u.count}</strong></td>
                     <td>{u.soundAvg ?? '—'} {u.sound.length > 0 && <small>({u.sound.length} lượt)</small>}</td>
                     <td>{u.visualAvg ?? '—'} {u.visual.length > 0 && <small>({u.visual.length} lượt)</small>}</td>
                   </tr>
@@ -106,7 +143,10 @@ export default function Stats({ records: all, onNavigate }) {
 
       {stats.needWatch.length > 0 && (
         <Card>
-          <h3 className={styles.cardTitle}>Danh sách cần theo dõi</h3>
+          <h3 className={styles.cardTitle}>
+            Danh sách cần theo dõi{' '}
+            <span className={styles.titleCount}>({stats.needWatch.length} hồ sơ)</span>
+          </h3>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
@@ -122,7 +162,9 @@ export default function Stats({ records: all, onNavigate }) {
               <tbody>
                 {stats.needWatch.map(r => (
                   <tr key={r.id}>
-                    <td className={styles.unitName}><button className="link" onClick={() => onNavigate('history', r.id)}>{r.worker.name}</button></td>
+                    <td className={styles.unitName}>
+                      <button className="link" onClick={() => onNavigate('history', r.id)}>{r.worker.name}</button>
+                    </td>
                     <td>{r.worker.companyName || '—'}</td>
                     <td>{r.worker.unit || '—'}</td>
                     <td>{displayDate(r.date)}</td>

@@ -3,28 +3,28 @@
 @import "@fontsource/inter/600.css";
 @import "@fontsource/inter/700.css";
 
-/* ── Design Tokens — Modern Environmental Tech ── */
+/* ── Design Tokens — Paces Admin UI ── */
 :root {
-  --green-starbucks: #047857;
-  --green-accent: #059669;
-  --green-house: #064e3b;
-  --green-uplift: #0f2922;
-  --green-light: #d1fae5;
-  --gold: #d97706;
+  --green-starbucks: #1b1e29;
+  --green-accent: #e0912a;
+  --green-house: #181c29;
+  --green-uplift: #1b1e29;
+  --green-light: #fff4e5;
+  --gold: #e0912a;
   --gold-light: #fde68a;
   --gold-lightest: #fffbeb;
-  --canvas: #f4f7f9;
-  --ceramic: #e2e8f0;
+  --canvas: #f6f6f4;
+  --ceramic: #eceef3;
   --white: #ffffff;
-  --neutral-cool: #f8fafc;
-  --text-black: #0f172a;
-  --text-black-soft: #475569;
+  --neutral-cool: #f8f9fb;
+  --text-black: #181c29;
+  --text-black-soft: #5b6475;
   --text-white: #ffffff;
   --text-white-soft: rgba(255, 255, 255, 0.72);
   --red: #dc2626;
-  --card-radius: 13px;
-  --btn-radius: 12px;
-  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 3px 8px rgba(15, 43, 42, 0.02);
+  --card-radius: 10px;
+  --btn-radius: 8px;
+  --card-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
   --nav-shadow: 0 1px 0 rgba(15, 23, 42, 0.06);
   --space-1: 4px;
   --space-2: 8px;
@@ -81,13 +81,13 @@ body {
 
 /* ── Selection ── */
 ::selection {
-  background: rgba(0, 117, 74, 0.2);
-  color: var(--green-house);
+  background: rgba(244, 188, 113, 0.32);
+  color: #181c29;
 }
 
 /* ── Focus outline ── */
 :focus-visible {
-  outline: 2px solid var(--green-accent);
+  outline: 2px solid #e0912a;
   outline-offset: 2px;
 }
 
@@ -108,14 +108,14 @@ body {
 body { font-variant-numeric: tabular-nums; }
 button, input, select { font: inherit; }
 button:disabled { cursor: not-allowed; }
-.link, .server-status { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #076955; border: 0; background: none; font-size: 13px; font-weight: 600; min-height: 30px; }
-.link:hover { text-decoration: underline; }
-.server-status { min-height: 40px; padding: 0 10px; border-radius: 8px; font-weight: 500; color: #45615f; font-size: 12px; }
-.server-status:hover { background: #eef6f5; }
-.server-status svg:first-child { color: #07735d; }
+.link, .server-status { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #181c29; border: 0; background: none; font-size: 13px; font-weight: 600; min-height: 30px; }
+.link:hover { color: #c97a16; text-decoration: underline; }
+.server-status { height: 36px; min-height: 36px; padding: 0 12px; border-radius: 7px; border: 1px solid #e4e7ee; background: #ffffff; font-weight: 500; color: #374151; font-size: 12.5px; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.server-status:hover:not(:disabled) { background: #f8f9fb; border-color: #cfd5e2; color: #111827; }
+.server-status svg:first-child { color: #e0912a; }
 .section-head, .summary-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .section-head { margin-bottom: 16px; }
-.section-head h2, .section-head h3 { font-size: 16px; font-weight: 650; color: #1a3136; }
+.section-head h2, .section-head h3 { font-size: 15.5px; font-weight: 700; color: #181c29; }
 .app-notice { overflow-wrap: anywhere; }
 @media(max-width:720px) {
   .server-status { padding: 0 6px; }

@@ -256,19 +256,26 @@ function Workspace({ api, auth, locked, login }) {
       onToken={token => login({ ...auth, token })} initialSettings={settings} onSaveSettings={saveSettings}
       tools={{ api, admin, records, archived: data.records.filter(r => r.deletedAt), onImport: importBackup,
         mutate, hasSession: !!session, loading, setBusy: value => { pending.current = value; setBusy(value) } }} />
-    return <Dashboard records={records} onNavigate={navigate} />
+    return <Dashboard records={records} onNavigate={navigate} authUser={user} />
   }
 
   const refresh = () => {
     if ((draftError || session?.record) && !confirm('Tải lại sẽ bỏ phần chưa lưu. Hãy xuất phiên tạm trước nếu cần. Vẫn tải lại?')) return
     load()
   }
+  const currentUser = data?.user || auth.user
+  const pageTitle = { occupation: 'Điều kiện lao động', dashboard: 'Tổng quan', 'new-test': 'Kiểm tra mới', history: 'Lịch sử kiểm tra', stats: 'Thống kê', settings: 'Cài đặt' }[page] || 'Tổng quan'
   return <>
     {!immersive && <Sidebar currentPage={page} onNavigate={navigate} isOpen={open} onClose={() => setOpen(false)}
-      disabled={loading || !data || busy} authUser={data?.user || auth.user} onLogout={logout}
+      onToggle={() => setOpen(v => !v)}
+      disabled={loading || !data || busy} authUser={currentUser} onLogout={logout}
       portal={!!document.querySelector('meta[name="plld-api"]') && new URL(auth.apiUrl).origin===location.origin} />}
     <div className={styles.mainArea + (!open ? ' ' + styles.mainExpanded : '') + (immersive ? ' ' + styles.mainImmersive : '')}>
-      {!immersive && <Topbar currentPage={page} isOpen={open} onToggleSidebar={() => setOpen(v => !v)} actions={<>
+      {!immersive && <Topbar currentPage={page} isOpen={open} onToggleSidebar={() => setOpen(v => !v)}
+        authUser={currentUser} onLogout={logout}
+        onOpenSettings={() => navigate('settings')}
+        onQuickSearch={q => navigate('history', { filters: q ? { query: q } : {}, ts: Date.now() })}
+        actions={<>
         <button className="server-status" onClick={refresh} disabled={loading || busy || writing}
           title="Tải lại dữ liệu máy chủ" aria-label="Tải lại dữ liệu máy chủ">
           {loading ? <RefreshCw size={16} /> : !online || error ? <WifiOff size={16} /> : <Server size={16} />}
@@ -279,6 +286,13 @@ function Workspace({ api, auth, locked, login }) {
           <Plus size={17} />{session ? 'Tiếp tục' : 'Kiểm tra mới'}</Button>}
       </>} />}
       <main className={immersive ? styles.contentImmersive : styles.content}>
+        {!immersive && <div className={styles.pageHeaderBar}>
+          <h1 className={styles.pageTitle}>{pageTitle}</h1>
+          <div className={styles.breadcrumbs} aria-label="Đường dẫn trang">
+            <span>Bảo Châu</span><span>›</span><span>Bảng điều khiển</span><span>›</span>
+            <span className={styles.crumbCurrent}>{pageTitle}</span>
+          </div>
+        </div>}
         {!online && <div className="app-notice" role="alert">Mất kết nối mạng. Giữ trang này mở cho đến khi lưu thành công.</div>}
         {(error || problem) && <div className="app-notice" role="alert">{error || problem}
           {error ? <Button size="sm" onClick={refresh}>Thử lại</Button> : <Button variant="ghost" size="sm" onClick={() => setProblem('')}>Đóng</Button>}

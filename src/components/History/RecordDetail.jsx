@@ -46,19 +46,36 @@ export default function RecordDetail({ settings, record, onBack, onDelete, onUpd
 
   const soundChartData = r.tests.sound ? r.tests.sound.rounds.map((v, i) => ({ label: `L${i + 1}`, value: v })) : []
   const visualChartData = r.tests.visual ? r.tests.visual.rounds.map((v, i) => ({ label: `L${i + 1}`, value: v })) : []
+  const initial = (r.worker.name || 'N').trim().charAt(0).toUpperCase()
 
   return (
     <div className={styles.detail}>
-      <button className={styles.backBtn} onClick={onBack}>← Quay lại lịch sử</button>
+      <div className={styles.detailTopBar}>
+        <button className={styles.backBtn} onClick={onBack}>← Quay lại lịch sử</button>
+        <div className={styles.detailActions}>
+          <Button variant="primary" size="sm" onClick={() => printReport(r, settings)}>In phiếu kiểm tra</Button>
+          {onDelete && <Button variant="danger" size="sm" onClick={async () => {
+            if (confirm('Chuyển kết quả của ' + r.worker.name + ' vào thùng rác?') && await onDelete(r)) onBack()
+          }}>Chuyển vào thùng rác</Button>}
+        </div>
+      </div>
 
-      <Card className={styles.detailOverall} style={{ borderColor: r.overall.color, borderWidth: 2 }}>
+      <Card className={styles.detailOverall}>
         <div className={styles.detailOverallInner}>
-          <div>
-            <div className={styles.detailName}>{r.worker.name}</div>
-            <div className={styles.detailMeta}>{r.worker.unit || ''} • {r.date} {r.time}</div>
+          <div className={styles.detailHeroLeft}>
+            <div className={styles.detailAvatar} aria-hidden="true">{initial}</div>
+            <div>
+              <div className={styles.detailName}>{r.worker.name}</div>
+              <div className={styles.detailMeta}>
+                {r.worker.companyName || 'Chưa gán công ty'}
+                {r.worker.unit ? ` · ${r.worker.unit}` : ''}
+                {` · STT ${r.worker.code || '—'} · ${r.date} ${r.time || ''}`}
+              </div>
+            </div>
           </div>
-          <div className={styles.detailRank} style={{ color: r.overall.color }}>
-            {r.overall.rank}
+          <div className={styles.detailRankWrap}>
+            <span className={styles.detailRankLabel}>Xếp loại tổng hợp</span>
+            <Badge label={r.overall.rank} color={r.overall.color} />
           </div>
         </div>
       </Card>
@@ -156,15 +173,15 @@ export default function RecordDetail({ settings, record, onBack, onDelete, onUpd
         {r.tests.sound && (
           <Card>
             <h4 className={styles.sectionTitle}>Chi tiết phản xạ thính vận động (ms)</h4>
-            <BarChart data={soundChartData} height={130} barColor="#185FA5" />
-            <div className={styles.statLine}>Min: {Math.round(r.tests.sound.min)} ms • Max: {Math.round(r.tests.sound.max)} ms • TB: {Math.round(r.tests.sound.avg)} ms</div>
+            <BarChart data={soundChartData} height={140} barColor="#1b1e29" />
+            <div className={styles.statLine}>Nhanh nhất: {Math.round(r.tests.sound.min)} ms · Chậm nhất: {Math.round(r.tests.sound.max)} ms · Trung bình: {Math.round(r.tests.sound.avg)} ms</div>
           </Card>
         )}
         {r.tests.visual && (
           <Card>
             <h4 className={styles.sectionTitle}>Chi tiết phản xạ thị vận động (ms)</h4>
-            <BarChart data={visualChartData} height={130} barColor="#0F6E56" />
-            <div className={styles.statLine}>Min: {Math.round(r.tests.visual.min)} ms • Max: {Math.round(r.tests.visual.max)} ms • TB: {Math.round(r.tests.visual.avg)} ms</div>
+            <BarChart data={visualChartData} height={140} barColor="#e0912a" />
+            <div className={styles.statLine}>Nhanh nhất: {Math.round(r.tests.visual.min)} ms · Chậm nhất: {Math.round(r.tests.visual.max)} ms · Trung bình: {Math.round(r.tests.visual.avg)} ms</div>
           </Card>
         )}
       </div>
@@ -173,13 +190,6 @@ export default function RecordDetail({ settings, record, onBack, onDelete, onUpd
         <h4 className={styles.sectionTitle}>Kiến nghị phân loại</h4>
         <p>{r.overall.recommendation}</p>
       </Card>
-
-      <div className={styles.detailActions}>
-        <Button onClick={() => printReport(r, settings)}>In phiếu kiểm tra</Button>
-        {onDelete && <Button variant="danger" onClick={async () => {
-          if (confirm('Chuyển kết quả của ' + r.worker.name + ' vào thùng rác?') && await onDelete(r)) onBack()
-        }}>Chuyển vào thùng rác</Button>}
-      </div>
     </div>
   )
 }

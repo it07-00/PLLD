@@ -107,7 +107,7 @@ export default function MemoryTest({ onComplete, onProgress, initialState, conti
               className={styles.timerFill} 
               style={{ 
                 width: `${(timer / (phase === PHASES.MEMORIZE ? 10 : 60)) * 100}%`, 
-                backgroundColor: timer <= 5 ? '#A32D2D' : (phase === PHASES.MEMORIZE ? '#185FA5' : '#0F6E56')
+                backgroundColor: timer <= 5 ? '#dc2626' : (phase === PHASES.MEMORIZE ? '#1b1e29' : '#e0912a')
               }} 
             />
           </div>

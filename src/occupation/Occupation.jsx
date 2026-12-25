@@ -66,11 +66,11 @@ export default function Occupation({api,admin,dirty}){
     {error&&<div role="alert" className="oc-alert">{error}<button onClick={()=>setError('')}>Đóng</button></div>}
     <fieldset disabled={busy}>
       <div className="oc-head">
-        <Field label="Doanh nghiệp · Dự án" empty={null} options={Object.fromEntries(projects.map(p=>[p.id,p.company+' · '+p.name]))}
-          value={project?.id} onChange={id=>safe()&&sync(Number(id),null,0)}/>
+        <Field label="Doanh nghiệp · Dự án" empty={projects.length?null:'— Chưa có dự án nào —'} options={Object.fromEntries(projects.map(p=>[p.id,p.company+' · '+p.name]))}
+          value={project?.id??''} onChange={id=>id&&safe()&&sync(Number(id),null,0)}/>
         {job&&<Field label="Nơi đánh giá · Nghề" empty={null} value={job.id} options={Object.fromEntries(home.jobs.map(j=>[j.id,jobTitle(j)]))} onChange={id=>safe()&&sync(project.id,Number(id),tab)}/>}
-        <div className="oc-actions">{admin&&<button onClick={()=>setNew(!newProject)}>{newProject?'Đóng':'+ Dự án'}</button>}
-        <button title="Tải lại dự án" aria-label="Tải lại dự án" onClick={()=>safe()&&sync()}><RefreshCw size={16}/></button></div>
+        <div className="oc-actions">{admin&&<button className={newProject?'':'primary'} onClick={()=>setNew(!newProject)}>{newProject?'Đóng':'+ Dự án'}</button>}
+        <button title="Tải lại dự án" aria-label="Tải lại dự án" onClick={()=>safe()&&sync()}><RefreshCw size={15}/></button></div>
       </div>
       {(newProject||(!project&&!busy))&&admin&&<Panel title="Khởi tạo dự án">
         <div className="oc-grid">{f('company','Doanh nghiệp')}{f('name','Tên dự án')}{f('agency','Đơn vị đánh giá')}</div>

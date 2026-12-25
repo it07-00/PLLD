@@ -176,11 +176,11 @@ export function DonutChart({ data, size = 160, strokeWidth = 24 }) {
             style={{ transition: 'stroke-dasharray 0.5s ease' }}
           />
         ))}
-        <text x={center} y={center} textAnchor="middle" dominantBaseline="middle" fontSize="22" fontWeight="700" fill="#111827">
-          {total}
+        <text x={center} y={center - 8} textAnchor="middle" dominantBaseline="middle" fontSize="11.5" fill="#7c8498">
+          Tổng
         </text>
-        <text x={center} y={center + 16} textAnchor="middle" fontSize="10" fill="#6b7280">
-          kết quả
+        <text x={center} y={center + 11} textAnchor="middle" dominantBaseline="middle" fontSize="20" fontWeight="700" fill="#181c29">
+          {total}
         </text>
       </svg>
       <div className={styles.donutLegend}>

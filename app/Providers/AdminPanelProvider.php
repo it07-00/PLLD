@@ -20,8 +20,9 @@ final class AdminPanelProvider extends PanelProvider
     public function panel(Panel $panel): Panel
     {
         return $panel->default()->id('admin')->path('admin')
-            ->brandName('PLLĐ-BC')->brandLogo(asset('logo.png'))->userMenu(false)
-            ->colors(['primary' => Color::Emerald])->pages([Dashboard::class])
+            ->brandName('Bảo Châu · Quản trị')->brandLogo(asset('logo.png'))->brandLogoHeight('2.25rem')
+            ->font('Inter')->sidebarCollapsibleOnDesktop()->maxContentWidth('full')->userMenu(false)
+            ->colors(['primary' => Color::Amber])->pages([Dashboard::class])
             ->resources([UserResource::class, AuditResource::class])
             ->widgets([Overview::class])
             ->navigationItems([
