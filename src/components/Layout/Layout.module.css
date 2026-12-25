@@ -74,6 +74,8 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex: 1;
+  overflow: hidden;
 }
 
 .logoImg {
@@ -93,24 +95,27 @@
 }
 
 .logoTitle {
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   color: #ffffff;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
   white-space: nowrap;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .logoSub {
-  font-size: 11px;
-  color: #8b93a7;
+  font-size: 11.5px;
+  color: #9ba3b8;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-top: 1px;
 }
 
 .pinBtn {
   width: 28px;
   height: 28px;
+  flex-shrink: 0;
   border: none;
   background: transparent;
   color: #8b93a7;
@@ -138,11 +143,11 @@
 
 .navSectionLabel {
   padding: 16px 20px 6px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #6b7285;
+  color: #788096;
   white-space: nowrap;
 }
 
@@ -156,8 +161,8 @@
   border: none;
   border-radius: 0 22px 22px 0;
   background: transparent;
-  color: #9ba3b8;
-  font-size: 13.5px;
+  color: #a3acc0;
+  font-size: 14px;
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -219,13 +224,13 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 5px 8px;
+  padding: 6px 9px;
   border: none;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.07);
   color: #f4bc71;
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
@@ -244,7 +249,7 @@
 }
 
 .projectBadgeCompany {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #ffffff;
   white-space: nowrap;
@@ -253,7 +258,7 @@
 }
 
 .projectBadgeName {
-  font-size: 11.5px;
+  font-size: 12px;
   color: #9ba3b8;
   white-space: nowrap;
   overflow: hidden;
@@ -274,9 +279,9 @@
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #9ba3b8;
+  color: #a3acc0;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -300,8 +305,8 @@
 }
 
 .copyright {
-  font-size: 11px;
-  color: #6b7285;
+  font-size: 12px;
+  color: #788096;
   white-space: nowrap;
 }
 
@@ -369,7 +374,7 @@
   border-radius: 999px;
   border: 1px solid #e5e8ef;
   background: #fcfcfd;
-  font-size: 13px;
+  font-size: 13.5px;
   color: #111827;
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
@@ -466,17 +471,17 @@
 }
 
 .profileName {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #141824;
-  max-width: 140px;
+  max-width: 148px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .profileRole {
-  font-size: 11px;
+  font-size: 12px;
   color: #7a8296;
   white-space: nowrap;
 }
@@ -533,19 +538,20 @@
 }
 
 .pageTitle {
-  font-size: 16px;
+  font-size: var(--fs-2xl, 20px);
   font-weight: 700;
   color: #181c29;
   margin: 0;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
 }
 
 .breadcrumbs {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12.5px;
-  color: #7c8498;
+  font-size: 13px;
+  color: #6c7486;
 }
 
 .crumbCurrent {

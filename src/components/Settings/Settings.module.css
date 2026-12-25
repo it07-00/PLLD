@@ -23,13 +23,13 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 35px;
+  height: 36px;
   padding: 0 15px;
   border: none;
   border-radius: 7px;
   background: transparent;
   color: #5b6475;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -79,7 +79,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   color: #181c29;
   margin-bottom: 4px;
@@ -92,10 +92,10 @@
 }
 
 .sectionDesc {
-  font-size: 13px;
+  font-size: 13.5px;
   color: #6c7486;
   margin-bottom: 16px;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 /* ── Profile Card ── */
@@ -180,8 +180,8 @@
 
 .profileStatBox small {
   display: block;
-  font-size: 11px;
-  color: #7c8498;
+  font-size: 11.5px;
+  color: #6c7486;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -189,7 +189,7 @@
 .profileStatBox strong {
   display: block;
   margin-top: 2px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: #181c29;
 }
 

@@ -150,8 +150,8 @@ export default function AttentionTest({ onComplete, onProgress, initialState, co
 
       {phase === 'running' && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-          <div style={{ display: 'flex', gap: 18, fontSize: 14, fontWeight: 600, color: '#374151' }}>
-            <span>Số cần bấm tiếp theo: <strong style={{ fontSize: 18, color: '#181c29' }}>{target}</strong></span>
+          <div style={{ display: 'flex', gap: 18, fontSize: 13.5, fontWeight: 600, color: '#374151' }}>
+            <span>Số cần bấm tiếp theo: <strong style={{ fontSize: 16, color: '#181c29' }}>{target}</strong></span>
             <span>·</span>
             <span>Bấm nhầm: <strong style={{ color: errors ? '#dc2626' : '#15803d' }}>{errors}</strong></span>
           </div>
@@ -180,7 +180,7 @@ export default function AttentionTest({ onComplete, onProgress, initialState, co
                     border: isWrong ? '2px solid #dc2626' : done ? '1px solid #e5e7eb' : '1.5px solid #cfd5e2',
                     background: isWrong ? '#fef2f2' : done ? '#f3f4f6' : '#ffffff',
                     color: done ? '#9ca3af' : '#181c29',
-                    fontSize: 20,
+                    fontSize: 17,
                     fontWeight: 700,
                     cursor: done ? 'default' : 'pointer',
                     transition: 'all 0.12s ease',
@@ -198,7 +198,7 @@ export default function AttentionTest({ onComplete, onProgress, initialState, co
       {phase === 'finished' && (
         <div className={styles.finishedResult}>
           <div className={styles.resultBanner} style={{ borderColor: rank.color }}>
-            <div className={styles.resultScore} style={{ fontSize: 56 }}>{seconds}s</div>
+            <div className={styles.resultScore}>{seconds}s</div>
             <div className={styles.resultPct}>Số lần bấm nhầm: {errors} lần</div>
           </div>
           <div className={styles.submitRow}>

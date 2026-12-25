@@ -78,11 +78,6 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
             empty: 'Nhập kết quả',
             options: { pending: 'Chưa đánh giá', na: 'Không áp dụng' },
           })}
-          {f(
-            'note',
-            a.status === 'na' ? 'Lý do không áp dụng' : r.evidence || 'Ghi chú / thiết bị / nguồn số liệu',
-            { area: true }
-          )}
           {r.group === 'B' && !a.status && bDevices.length > 0 && (
             <Field
               label="Chèn thiết bị đo Nhóm B"
@@ -100,6 +95,11 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
             />
           )}
         </div>
+        {f(
+          'note',
+          a.status === 'na' ? 'Lý do không áp dụng' : r.evidence || 'Ghi chú / thiết bị / nguồn số liệu',
+          { area: true, rows: 2 }
+        )}
         {!a.status && (
           <>
             <Values
@@ -155,11 +155,13 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
               {f('observations', 'Ghi nhận ba thời điểm hoặc mã biên bản (bắt buộc khi hoàn tất)', {
                 area: true,
               })}
-              <label className="oc-field">
-                Ảnh minh chứng
+              <div className="oc-field">
+                <span>Ảnh minh chứng</span>
                 <input
                   type="file"
                   accept="image/*"
+                  aria-label={'Ảnh minh chứng ' + r.code}
+                  style={{ padding: '7px 10px' }}
                   onChange={e => {
                     const file = e.target.files[0]
                     if (file) upload(file)
@@ -167,7 +169,7 @@ function Answer({ r, a, set, x, photo, upload, disabled, bDevices = [] }) {
                     e.target.value = ''
                   }}
                 />
-              </label>
+              </div>
             </div>
           </>
         )}

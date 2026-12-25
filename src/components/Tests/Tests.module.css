@@ -18,7 +18,7 @@
   margin-bottom: 18px;
   border-bottom: 1px solid #f0f2f6;
 }
-.testTitle { display: inline-flex; align-items: center; gap: 9px; font-size: 20px; font-weight: 700; color: #181c29; margin: 0; }
+.testTitle { display: inline-flex; align-items: center; gap: 9px; font-size: 16.5px; font-weight: 700; color: #181c29; margin: 0; }
 .testTitle svg { color: #e0912a; }
 .counter {
   font-size: 12.5px;
@@ -36,10 +36,10 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 32px 16px;
+  padding: 24px 16px;
 }
-.readyBox h3 { font-size: 24px; font-weight: 700; color: #181c29; margin-bottom: 12px; letter-spacing: -0.02em; }
-.readyBox p { font-size: 16px; color: #4b5563; line-height: 1.65; margin-bottom: 26px; max-width: 640px; margin-left: auto; margin-right: auto; }
+.readyBox h3 { font-size: 18px; font-weight: 700; color: #181c29; margin-bottom: 10px; letter-spacing: -0.015em; }
+.readyBox p { font-size: 14px; color: #4b5563; line-height: 1.6; margin-bottom: 22px; max-width: 580px; margin-left: auto; margin-right: auto; }
 
 /* ── Timer Bar ── */
 .timerBar {
@@ -57,12 +57,12 @@
 }
 .timerText {
   text-align: center;
-  font-size: clamp(22px, 2.2vw, 34px);
-  font-weight: 800;
-  margin-bottom: 28px;
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 20px;
 }
 .autoStartMsg {
-  font-size: 15px;
+  font-size: 14px;
   color: #374151;
   background: #f2f0eb;
   border: 1px solid #d6dbde;
@@ -130,10 +130,10 @@
   margin-top: 20px;
 }
 .instruction {
-  font-size: 30px;
-  color: #374151;
+  font-size: 16px;
+  color: #181c29;
   font-weight: 700;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   text-align: center;
 }
 
@@ -210,33 +210,33 @@
 /* ── Result Banner ── */
 .resultBanner {
   text-align: center;
-  border: 3px solid;
-  border-radius: 20px;
-  padding: 24px 40px;
-  margin: 0 auto 32px;
-  max-width: 600px;
+  border: 2px solid;
+  border-radius: 14px;
+  padding: 18px 28px;
+  margin: 0 auto 20px;
+  max-width: 440px;
   width: 100%;
   background: #ffffff;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
 }
 .resultScore { 
-  font-size: 80px; 
-  font-weight: 900; 
-  line-height: 1;
-  letter-spacing: -0.03em;
-  margin-bottom: 4px;
+  font-size: 38px; 
+  font-weight: 800; 
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  margin-bottom: 2px;
 }
 .resultLabel { 
-  font-size: 20px; 
-  font-weight: 800; 
+  font-size: 14.5px; 
+  font-weight: 700; 
   text-transform: uppercase; 
-  letter-spacing: 1.5px;
+  letter-spacing: 0.06em;
 }
-.resultPct { font-size: 15px; font-weight: 600; color: #6b7280; }
+.resultPct { font-size: 13.5px; font-weight: 500; color: #5b6475; }
 
 /* ── Stimulus Box ── */
 .stimulusBox {
@@ -262,17 +262,17 @@
 }
 
 .waitText {
-  font-size: clamp(24px, 3vw, 32px);
+  font-size: 20px;
   font-weight: 600;
   color: #92400e;
 }
 .goText {
-  font-size: clamp(38px, 7vw, 64px);
+  font-size: 32px;
   font-weight: 800;
   color: #065f46;
 }
 .earlyText {
-  font-size: clamp(24px, 3vw, 32px);
+  font-size: 18px;
   font-weight: 700;
   color: #A32D2D;
 }
@@ -301,20 +301,20 @@
 /* ── Round Result ── */
 .roundResult {
   text-align: center;
-  padding: 32px 16px;
+  padding: 22px 16px;
 }
 .rtValue {
-  font-size: 120px;
-  font-weight: 900;
+  font-size: 42px;
+  font-weight: 800;
   color: #181c29;
-  line-height: 1;
-  letter-spacing: -0.03em;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
 }
 .rtLabel {
-  font-size: 18px;
+  font-size: 14.5px;
   font-weight: 600;
   color: #c97a16;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .finishedResult {
@@ -341,7 +341,7 @@
   }
 
   .instruction {
-    font-size: 26px;
+    font-size: 16px;
   }
 
   .stimulusBox {
@@ -374,21 +374,21 @@
   }
 
   .instruction {
-    font-size: 22px;
-    margin-bottom: 16px;
+    font-size: 15.5px;
+    margin-bottom: 14px;
   }
 
   .rtValue {
-    font-size: 96px;
+    font-size: 38px;
   }
 
   .goText {
-    font-size: 52px;
+    font-size: 28px;
   }
 
   .waitText,
   .earlyText {
-    font-size: 26px;
+    font-size: 18px;
   }
 
   .visualStimulusSvg {
@@ -415,7 +415,7 @@
   }
 
   .testTitle {
-    font-size: 18px;
+    font-size: 15.5px;
   }
 
   .readyActions {
@@ -441,7 +441,7 @@
   }
 
   .instruction {
-    font-size: 18px;
+    font-size: 15px;
     margin-bottom: 12px;
   }
 
@@ -473,20 +473,20 @@
   }
 
   .resultScore {
-    font-size: 56px;
+    font-size: 34px;
   }
 
   .rtValue {
-    font-size: 62px;
+    font-size: 36px;
   }
 
   .goText {
-    font-size: 34px;
+    font-size: 26px;
   }
 
   .waitText,
   .earlyText {
-    font-size: 22px;
+    font-size: 17px;
   }
 
   .visualStimulusSvg {

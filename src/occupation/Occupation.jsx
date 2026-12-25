@@ -290,12 +290,12 @@ export default function Occupation({
             }}
           >
             <div>
-              <h2 style={{ fontSize: 18, fontWeight: 700, color: '#181c29', margin: 0, letterSpacing: '-0.01em' }}>
+              <h2 style={{ fontSize: 17.5, fontWeight: 700, color: '#181c29', margin: 0, letterSpacing: '-0.01em', lineHeight: 1.35 }}>
                 {project.company.toUpperCase()} – {project.name.toUpperCase()}
               </h2>
-              <div style={{ fontSize: 12.5, color: '#6c7486', marginTop: 4 }}>
-                Mã dự án: <strong>{meta?.projectCode || `PLLD-${project.id}`}</strong> · Đơn vị đánh giá:{' '}
-                {project.agency} · Quyền của bạn: <strong>{roles[project.role]}</strong>
+              <div style={{ fontSize: 13.5, color: '#5b6475', marginTop: 4 }}>
+                Mã dự án: <strong style={{ color: '#181c29' }}>{meta?.projectCode || `PLLD-${project.id}`}</strong> · Đơn vị đánh giá:{' '}
+                {project.agency} · Quyền của bạn: <strong style={{ color: '#181c29' }}>{roles[project.role]}</strong>
               </div>
             </div>
 

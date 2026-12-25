@@ -577,30 +577,30 @@ export function Dashboard({ jobs, allWorkers, go }) {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={{ padding: 14, borderRadius: 9, background: '#fafaf9', border: '1px solid #eceef3' }}>
-              <div style={{ fontSize: 12, color: '#6c7486', fontWeight: 600 }}>Nghề, công việc</div>
-              <strong style={{ fontSize: 26, display: 'block', marginTop: 4 }}>{list.length}</strong>
-              <div style={{ fontSize: 11.5, color: '#7c8498' }}>{approved} hồ sơ đã phê duyệt</div>
+              <div style={{ fontSize: 13, color: '#5b6475', fontWeight: 600 }}>Nghề, công việc</div>
+              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', margin: '4px 0 2px', lineHeight: 1.2 }}>{list.length}</strong>
+              <div style={{ fontSize: 12.5, color: '#6c7486' }}>{approved} hồ sơ đã phê duyệt</div>
             </div>
             <div style={{ padding: 14, borderRadius: 9, background: '#fafaf9', border: '1px solid #eceef3' }}>
-              <div style={{ fontSize: 12, color: '#6c7486', fontWeight: 600 }}>Tổng NLĐ (N)</div>
-              <strong style={{ fontSize: 26, display: 'block', marginTop: 4 }}>
+              <div style={{ fontSize: 13, color: '#5b6475', fontWeight: 600 }}>Tổng NLĐ (N)</div>
+              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', margin: '4px 0 2px', lineHeight: 1.2 }}>
                 {totalPop.toLocaleString('vi-VN')}
               </strong>
-              <div style={{ fontSize: 11.5, color: '#7c8498' }}>Cần tối thiểu {totalReq} mẫu</div>
+              <div style={{ fontSize: 12.5, color: '#6c7486' }}>Cần tối thiểu {totalReq} mẫu</div>
             </div>
             <div style={{ padding: 14, borderRadius: 9, background: '#fafaf9', border: '1px solid #eceef3' }}>
-              <div style={{ fontSize: 12, color: '#6c7486', fontWeight: 600 }}>Mẫu đại diện</div>
-              <strong style={{ fontSize: 26, display: 'block', marginTop: 4 }}>
+              <div style={{ fontSize: 13, color: '#5b6475', fontWeight: 600 }}>Mẫu đại diện</div>
+              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', margin: '4px 0 2px', lineHeight: 1.2 }}>
                 {count.toLocaleString('vi-VN')}
               </strong>
-              <div style={{ fontSize: 11.5, color: '#7c8498' }}>{done} phiếu hoàn tất B &amp; C</div>
+              <div style={{ fontSize: 12.5, color: '#6c7486' }}>{done} phiếu hoàn tất B &amp; C</div>
             </div>
             <div style={{ padding: 14, borderRadius: 9, background: '#fff9f0', border: '1px solid #f2d5a4' }}>
-              <div style={{ fontSize: 12, color: '#9a5b0a', fontWeight: 600 }}>Hoàn thành</div>
-              <strong style={{ fontSize: 26, display: 'block', marginTop: 4, color: '#9a5b0a' }}>
+              <div style={{ fontSize: 13, color: '#9a5b0a', fontWeight: 600 }}>Hoàn thành</div>
+              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', margin: '4px 0 2px', lineHeight: 1.2, color: '#9a5b0a' }}>
                 {overallPct}%
               </strong>
-              <div style={{ fontSize: 11.5, color: '#b86e14' }}>Tiến độ chung dự án</div>
+              <div style={{ fontSize: 12.5, color: '#b86e14' }}>Tiến độ chung dự án</div>
             </div>
           </div>
         </div>
@@ -626,7 +626,7 @@ export function Dashboard({ jobs, allWorkers, go }) {
       </div>
 
       <Panel title="Bộ lọc & Phân bố điều kiện lao động theo nghề">
-        <div className="oc-grid">
+        <div className="oc-grid-5">
           {[
             ['factory', 'Nhà máy'],
             ['department', 'Bộ phận'],

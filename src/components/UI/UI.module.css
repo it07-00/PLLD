@@ -40,18 +40,18 @@
 /* Ghost / outlined */
 .btn_ghost { background: #ffffff; color: #374151; border: 1px solid #e4e7ee; }
 .btn_ghost:hover:not(:disabled) { background: #f8f9fb; border-color: #cfd5e2; color: #111827; }
-.btn_sm { height: 33px; padding: 0 13px; font-size: 12.5px; }
-.btn_md { height: 36px; padding: 0 15px; font-size: 13px; }
-.btn_lg { height: 42px; padding: 0 22px; font-size: 14px; border-radius: 8px; }
+.btn_sm { height: 34px; padding: 0 13px; font-size: 13px; }
+.btn_md { height: 37px; padding: 0 15px; font-size: 13.5px; }
+.btn_lg { height: 42px; padding: 0 22px; font-size: 14.5px; border-radius: 8px; }
 
 /* ── Input ── */
-.label { display: block; font-size: 13px; font-weight: 600; color: #1f2937; margin-bottom: 6px; letter-spacing: -0.01em; }
+.label { display: block; font-size: 13.5px; font-weight: 600; color: #1f2937; margin-bottom: 6px; letter-spacing: -0.01em; }
 .input, .select {
   width: 100%; height: 40px;
   background: #ffffff;
   border: 1px solid #dfe3ec;
   border-radius: 7px; padding: 0 13px;
-  font-family: inherit; font-size: 13.5px; color: #111827;
+  font-family: inherit; font-size: 14px; color: #111827;
   transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
   letter-spacing: -0.01em;
 }
@@ -62,7 +62,7 @@
   box-shadow: 0 0 0 3px rgba(244, 188, 113, 0.22);
 }
 .inputError { border-color: #dc2626; }
-.errorText { font-size: 11px; color: #dc2626; margin-top: 2px; display: block; }
+.errorText { font-size: 12px; color: #dc2626; margin-top: 3px; display: block; }
 
 /* ── Badge ── */
 .badge {
@@ -98,9 +98,9 @@
   background: #fff5e6;
 }
 .metricContent { min-width: 0; }
-.metricValue { font-size: 24px; font-weight: 700; line-height: 1.1; color: #181c29; letter-spacing: -0.01em; }
-.metricTitle { font-size: 13px; color: rgba(0,0,0,0.58); margin-top: 2px; letter-spacing: -0.01em; }
-.metricSubtitle { font-size: 11px; color: rgba(0,0,0,0.38); }
+.metricValue { font-size: 24px; font-weight: 700; line-height: 1.15; color: #181c29; letter-spacing: -0.01em; }
+.metricTitle { font-size: 13.5px; color: #4b5563; margin-top: 2px; letter-spacing: -0.01em; }
+.metricSubtitle { font-size: 12px; color: #6c7486; }
 
 /* ── Triangle ── */
 .triangleWrap {
@@ -252,7 +252,7 @@
 }
 
 .modalTitle {
-  font-size: 16.5px;
+  font-size: 17px;
   font-weight: 700;
   color: #111827;
   margin: 0;
@@ -261,10 +261,10 @@
 }
 
 .modalSubtitle {
-  font-size: 12.5px;
-  color: #6b7280;
+  font-size: 13px;
+  color: #5b6475;
   margin: 4px 0 0;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .modalClose {
