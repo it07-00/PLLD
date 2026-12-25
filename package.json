@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node --test src/utils/*.test.mjs src/store/*.test.mjs",
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run build:web && npm run build:desktop",
+    "build:web": "vite build --mode laravel",
+    "build:desktop": "vite build && node -e \"require('node:fs').copyFileSync('public/logo.png','dist/logo.png')\"",
     "preview": "vite preview",
     "build:exe": "npm run build && electron-builder --win portable"
   },
@@ -14,7 +16,9 @@
     "@fontsource/inter": "^5.2.8",
     "exceljs": "^4.4.0",
     "file-saver": "^2.0.5",
+    "jszip": "^3.10.1",
     "lucide-react": "^1.14.0",
+    "pdfmake": "^0.2.20",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

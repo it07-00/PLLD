@@ -1,0 +1,225 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Occupation;
+
+use DateTimeImmutable;
+use DomainException;
+
+function insist($condition, string $message, int $status = 422): void
+{
+    if (! $condition) {
+        throw new DomainException($message, $status);
+    }
+}
+function field(array $data, string $key, int $max = 1000, bool $required = true): string
+{
+    static $labels = [
+        'name' => 'tên', 'company' => 'doanh nghiệp', 'agency' => 'đơn vị đánh giá', 'username' => 'tài khoản', 'role' => 'vai trò',
+        'factory' => 'nhà máy', 'department' => 'bộ phận', 'site' => 'nơi đánh giá', 'shift' => 'ca', 'position' => 'vị trí',
+        'code' => 'mã', 'reason' => 'lý do chọn nguồn', 'basis' => 'căn cứ', 'reference' => 'căn cứ thời gian', 'note' => 'ghi chú',
+        'version' => 'phiên bản', 'condition' => 'điều kiện áp dụng', 'legal' => 'căn cứ pháp lý', 'type' => 'kiểu dữ liệu',
+        'method' => 'phương pháp', 'unit' => 'đơn vị', 'image' => 'ảnh', 'weight' => 'căn cứ tổng hợp', 'evidence' => 'minh chứng',
+    ];
+    $label = $labels[$key] ?? $key;
+    $v = $data[$key] ?? '';
+    insist(is_scalar($v) && ! is_bool($v), "Sai định dạng trường $label.");
+    $v = trim((string) $v);
+    insist((! $required || $v !== '') && mb_strlen($v) <= $max, "Thiếu hoặc quá dài ở trường $label (tối đa $max ký tự).");
+
+    return $v;
+}
+function numberOf($v, $min = null, $max = null): float
+{
+    insist(is_int($v) || is_float($v) || (is_string($v) && preg_match('/^-?\d+(?:[.,]\d+)?$/D', trim($v))), 'Cần nhập số hợp lệ.');
+    $n = (float) str_replace(',', '.', (string) $v);
+    insist(is_finite($n) && ($min === null || $n >= $min) && ($max === null || $n <= $max), 'Giá trị ngoài miền cho phép.');
+
+    return $n;
+}
+function whole($v, int $min = 1, int $max = 100000000): int
+{
+    $n = numberOf($v, $min, $max);
+    insist(floor($n) === $n, 'Cần nhập số nguyên.');
+
+    return (int) $n;
+}
+function validTime($v): string
+{
+    insist(is_string($v) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d$/D', $v)
+        && DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $v)->format('Y-m-d\TH:i') === $v, 'Ngày giờ không hợp lệ.');
+
+    return $v;
+}
+function observations(array $data, ?int $minutes = null): void
+{
+    $t = $data['times'] ?? [];
+    insist(is_array($t) && array_keys($t) === [0, 1, 2], 'Cần ba thời điểm.');
+    foreach ($t as $v) {
+        validTime($v);
+    }
+    insist($t[0] < $t[1] && $t[1] < $t[2], 'Nhập ba thời điểm theo thứ tự tăng dần.');
+    if ($minutes) {
+        insist(strtotime($t[2]) - strtotime($t[0]) <= $minutes * 60, 'Ba lần khảo sát phải trong cùng ca.');
+    }
+}
+// Printed intervals can be descending, open-ended, or have an excluded upper endpoint.
+function inBand(string $text, float $v): bool
+{
+    $s = str_replace([' ', ',', 'Tới', 'Dưới'], ['', '.', '≤', '<'], $text);
+    if ($s === '') {
+        return false;
+    }
+    insist(preg_match('/^([<>≤≥]?)(-?\d+(?:\.\d+)?)(?:-([<>]?)(-?\d+(?:\.\d+)?))?$/uD', $s, $m), "Khoảng điểm không hợp lệ ($text).");
+    $a = (float) $m[2];
+    $b = isset($m[4]) ? (float) $m[4] : null;
+    $ok = match ($m[1]) {
+        '>' => $v > $a, '<' => $v < $a, '≤' => $v <= $a, '≥' => $v >= $a,
+        default => $b === null ? $v === $a : ($a <= $b ? $v >= $a : $v <= $a)
+    };
+
+    return $ok && ($b === null || match ($m[3]) {
+        '<' => $v < $b,'>' => $v > $b,default => $a <= $b ? $v <= $b : $v >= $b
+    });
+}
+function ruleInput(array $r): array
+{
+    $code = field($r, 'code', 40);
+    insist(preg_match('/^[1-9]\d?(?:\.[a-zA-Z0-9]+)*$/D', $code), 'Mã bắt đầu bằng số yếu tố.');
+    $factor = whole($code === strval((int) $code) ? $code : explode('.', $code)[0], 1, 23);
+    $group = $factor <= 10 ? 'A' : ($factor <= 17 ? 'B' : 'C');
+    $type = field($r, 'type', 20);
+    insist(in_array($type, $group === 'A' ? ['number', 'choice'] : ['number', 'choice', 'difference', 'increase', 'decrease'], true), 'Kiểu dữ liệu không hợp lệ.');
+    $bands = $r['bands'] ?? [];
+    insist(is_array($bands) && array_keys($bands) === range(0, 5) && count(array_filter($bands, fn ($b) => is_string($b) && trim($b) !== '')), 'Cần thang sáu cột.');
+    foreach ($bands as $b) {
+        insist(is_string($b) && mb_strlen($b) <= 800, 'Sai định dạng thang điểm.');
+        if ($type !== 'choice') {
+            inBand($b, 0);
+        }
+    }
+    $out = compact('code', 'factor', 'group', 'type', 'bands');
+    foreach (['version', 'name', 'unit', 'legal', 'condition', 'method', 'weight', 'note'] as $k) {
+        $out[$k] = field($r, $k, 500, ! in_array($k, ['weight', 'note']));
+    }
+    foreach (['min', 'max'] as $k) {
+        $out[$k] = ($r[$k] ?? '') === '' ? null : numberOf($r[$k]);
+    }
+    insist(! isset($out['min'],$out['max']) || $out['min'] <= $out['max'], 'Miền dữ liệu bị đảo.');
+    $out['evidence'] = field($r, 'evidence', 300, false);
+    $options = $r['options'] ?? [];
+    insist(is_array($options) && count($options) <= 40, 'Quá nhiều điều kiện lựa chọn.');
+    foreach ($options as $v) {
+        insist(is_string($v) && trim($v) !== '' && mb_strlen($v) <= 100, 'Điều kiện lựa chọn không hợp lệ.');
+    }
+    $out['options'] = array_values(array_unique($options));
+    $out['short'] = in_array($factor, [2, 3, 5, 6, 7, 8, 9], true) || $code === '10.1';
+    insist(! $out['weight'] || ($type === 'number' && $group === 'A' && ! in_array($factor, [1, 5, 6, 7, 8, 9], true)), 'Chỉ tổng hợp theo phút khi có phương pháp tuyến tính phù hợp.');
+
+    return $out;
+}
+function readValue(array $r, $raw): float
+{
+    if ($r['type'] === 'choice') {
+        $score = whole($raw, 1, 6);
+        insist(trim($r['bands'][$score - 1]) !== '', 'Đáp án không có trong thang điểm.');
+
+        return $score;
+    }
+
+    return numberOf($raw, $r['min'], $r['max']);
+}
+function scoreAnswer(array $r, array $a): array
+{
+    if (! empty($r['options'])) {
+        insist(in_array($a['scope'] ?? null, $r['options'], true), 'Chưa xác định điều kiện áp dụng.');
+    }
+    if (! empty($r['evidence'])) {
+        insist(field($a, $r['group'] === 'A' ? 'basis' : 'note', 1000, false) !== '', $r['evidence']);
+    }
+    $type = $r['type'];
+    $v = readValue($r, $a['value'] ?? null);
+    $formula = 'Đối chiếu trực tiếp';
+    if (in_array($type, ['increase', 'decrease', 'difference'], true)) {
+        $end = readValue($r, $a['end'] ?? null);
+        insist($type === 'difference' || $v > 0, 'Giá trị đầu ca phải lớn hơn 0 để tính tỷ lệ.');
+        $formula = match ($type) {
+            'increase' => "($end − $v) × 100 / $v",
+            'decrease' => "($v − $end) × 100 / $v",
+            'difference' => "$end − $v"
+        };
+        $v = $type === 'difference' ? $end - $v : ($type === 'increase' ? 1 : -1) * ($end - $v) * 100 / $v;
+    }
+    $matches = [];
+    if ($type === 'choice') {
+        $matches[] = (int) $v;
+    } else {
+        foreach ($r['bands'] as $i => $band) {
+            if ($r['code'] === '1.1.1b' && $i === 4 && trim($band) === '< 0 - 10') {
+                continue;
+            } // ký hiệu dưới 0 chưa rõ, không sửa dấu
+            if (inBand($band, (float) sprintf('%.15g', $v))) {
+                $matches[] = $i + 1;
+            }
+        }
+    }
+    insist(count($matches) === 1, 'Không có đúng một mức điểm. Kiểm tra số liệu và khoảng trong Phụ lục I.');
+    $base = $matches[0];
+    $band = $r['bands'][$base - 1];
+    if (in_array($r['code'], ['1.1.1a', '1.1.1b', '1.1.1c', '1.1.2'], true)) {
+        $h = numberOf($a['humidity'] ?? null, 0, 100);
+        $w = numberOf($a['wind'] ?? null, 0);
+        if ($h > 90 && $w === 0.0) {
+            $base++;
+            $formula .= ' + 1 theo mục 1.2';
+            insist($base <= 6, 'Điều chỉnh nhiệt độ vượt thang, cần soát xét.');
+        }
+    }
+
+    return ['value' => $v, 'base' => $base, 'band' => $band, 'formula' => $formula];
+}
+function answerStatus(array $r, array $a): array
+{
+    try {
+        if (($a['status'] ?? '') === 'na') {
+            field($a, 'note');
+
+            return ['status' => 'na'];
+        }
+        if (($a['status'] ?? '') === 'pending') {
+            return ['status' => 'pending'];
+        }
+        if (($a['value'] ?? '') === '') {
+            return ['status' => 'empty'];
+        }
+        $x = scoreAnswer($r, $a);
+
+        return ['status' => $x['value'] == 0 ? 'zero' : 'ok'] + $x;
+    } catch (DomainException $e) {
+        return ['status' => 'invalid', 'error' => $e->getMessage()];
+    }
+}
+function grade(float $mean): string
+{
+    return match (true) {
+        $mean <= 1.01 => 'I',$mean <= 2.22 => 'II',$mean <= 3.37 => 'III',
+        $mean <= 4.56 => 'IV',$mean <= 5.32 => 'V',default => 'VI'
+    };
+}
+function sampleSize(int $n, float $percent): int
+{
+    insist($n > 0 && $percent >= 0 && $percent <= ($n < 1000 ? 20 : 10), 'Sai số mẫu doanh nghiệp vượt giới hạn theo Điều 4.');
+
+    return (int) ceil($n / (1 + $n * ($percent / 100) ** 2) - 1e-10);
+}
+function adjustment(array $r, int $duration, int $shift, array $row): array
+{
+    $permitted = ($row['limit'] ?? '') !== '' ? numberOf($row['limit'],0.000001) : null;
+    if ($permitted !== null) {
+        field($row,'reference');
+    }
+    $threshold = $permitted !== null ? $permitted * 0.5 : $shift * ($r['short'] ? 0.25 : 0.5);
+
+    return ['minutes' => $duration, 'shift' => $shift, 'threshold' => $threshold, 'minus' => (int) ($duration < $threshold)];
+}

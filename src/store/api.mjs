@@ -2,6 +2,8 @@ const AUTH = 'plld_online_auth'
 const API = 'plld_online_url'
 
 export function defaultUrl() {
+  const laravel = document.querySelector('meta[name="plld-api"]')
+  if (laravel) return laravel.content
   const { protocol, hostname, origin } = window.location
   if (/^https?:$/.test(protocol) && !['localhost', '127.0.0.1'].includes(hostname)) return origin + '/api/index.php'
   return 'https://25percent.tech/api/index.php'
@@ -37,7 +39,8 @@ async function request(apiUrl, action, body, token) {
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
     throw new Error('Vui lòng dùng địa chỉ máy chủ HTTPS.')
   }
-  url.searchParams.set('action', action)
+  if (/\/api\/v1\/?$/.test(url.pathname)) url.pathname = url.pathname.replace(/\/$/, '') + '/' + action
+  else url.searchParams.set('action', action)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 20000)
   try {

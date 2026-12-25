@@ -1,0 +1,357 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Occupation;
+
+use App\Models\User;
+use DomainException;
+use Illuminate\Database\Connection;
+
+final class ProjectService
+{
+    public function __construct(private Connection $db) {}
+
+    public function execute(User $actor, array $input): array
+    {
+        return $this->db->transaction(fn () => $this->handle(
+            new OccRepository($this->db, $actor->getKey()), $actor->profile(), $input
+        ), 3);
+    }
+
+    private function occAccess(bool $allowed): void
+    {
+        insist($allowed, 'Bạn không có quyền thực hiện thao tác này trong dự án.', 403);
+    }
+
+    private function sameRevision(array $b, array $record): void
+    {
+        insist(($b['revision'] ?? null) === $record['revision'], 'Dữ liệu đã thay đổi. Xem bản mới trước khi lưu lại.', 409);
+    }
+
+    private function handle(OccRepository $db, array $user, array $b): array
+    {
+        $uid = $db->uid;
+        $admin = $user['role'] === 'admin';
+        $op = field($b, 'op', 25);
+        if ($op === 'list') {
+            return ['projects' => $db->rows("SELECT p.id,p.company,p.name,p.agency,p.revision,CASE WHEN CAST(? AS SIGNED)=1 THEN 'admin' ELSE m.role END role FROM occ_projects p LEFT JOIN occ_members m ON m.project=p.id AND m.user_id=? WHERE CAST(? AS SIGNED)=1 OR m.user_id IS NOT NULL ORDER BY p.id DESC", [(int) $admin, $uid, (int) $admin])];
+        }
+        if ($op === 'create') {
+            $this->occAccess($admin);
+            $id = $db->insert('INSERT INTO occ_projects(company,name,agency,rules) VALUES(?,?,?,?)', [field($b, 'company', 180), field($b, 'name', 180), field($b, 'agency', 200), packOcc(occCatalog())]);
+            $db->log($id, null, $op, $b);
+
+            return ['id' => $id];
+        }
+        $pid = whole($b['project'] ?? null);
+        $read = in_array($op, ['home', 'open', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage'], true);
+        $project = $db->one('SELECT * FROM occ_projects WHERE id=?'.($read ? '' : ' FOR UPDATE'), [$pid]);
+        $role = $admin ? 'admin' : $db->scalar('SELECT role FROM occ_members WHERE project=? AND user_id=?', [$pid, $uid]);
+        $this->occAccess((bool) $role);
+        $manager = $admin || $role === 'manager';
+        $project['role'] = $role;
+        $project['rules'] = unpackOcc($project['rules']);
+        if ($op === 'home') {
+            return ['project' => $project] + $db->home($pid, $manager);
+        }
+        if ($op === 'audit') {
+            $rows = $db->rows('SELECT a.id,a.op,a.created,a.worker,a.job,u.username FROM occ_audit a JOIN plld_users u ON u.id=a.actor WHERE a.project=? AND a.id<? ORDER BY a.id DESC LIMIT 80', [$pid, $b['before'] ?? PHP_INT_MAX]);
+
+            return compact('rows');
+        }
+        if ($op === 'detail') {
+            $log = $db->one('SELECT payload FROM occ_audit WHERE project=? AND id=?', [$pid, whole($b['id'] ?? null)]);
+
+            return ['data' => unpackOcc($log['payload'])];
+        }
+        if (in_array($op, ['member', 'job', 'rule'], true)) {
+            $this->occAccess($manager);
+            $this->sameRevision($b, $project);
+            $id = null;
+            if ($op === 'member') {
+                $target = $db->one("SELECT id FROM plld_users WHERE username=? AND role='staff' AND is_active=1", [field($b, 'username', 64)]);
+                $new = field($b, 'role', 20);
+                insist(in_array($new, ['manager', 'surveyor', 'technician', 'reviewer', 'approver', 'viewer', 'remove'], true), 'Sai vai trò.');
+                $old = $db->scalar('SELECT role FROM occ_members WHERE project=? AND user_id=?', [$pid, $target['id']]);
+                $this->occAccess($admin || ($new !== 'manager' && $old !== 'manager'));
+                if ($new === 'remove') {
+                    $db->sql('DELETE FROM occ_members WHERE project=? AND user_id=?', [$pid, $target['id']]);
+                } else {
+                    $db->grant($pid, $target['id'], $new);
+                }
+            } elseif ($op === 'rule') {
+                $this->occAccess($admin);
+                $r = ruleInput($b['rule']);
+                $rules = $project['rules'];
+                insist(($rules[$r['code']]['version'] ?? null) !== $r['version'], 'Hãy đổi phiên bản khi sửa chỉ tiêu.');
+                $rules[$r['code']] = $r;
+                $db->sql('UPDATE occ_projects SET rules=? WHERE id=?', [packOcc($rules), $pid]);
+            } else {
+                $n = whole($b['population'] ?? null);
+                $e = numberOf($b['margin'] ?? null, 0, 20);
+                insist(round($e, 3) === $e, 'Sai số tối đa ba chữ số thập phân.');
+                sampleSize($n, $e);
+                $id = $db->insert('INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,rules) VALUES(?,?,?,?,?,?,?,?,?)',
+                    [$pid, field($b, 'factory', 140), field($b, 'department', 140), field($b, 'name', 140), field($b, 'site', 140), $n, $e, field($b, 'basis'), packOcc($project['rules'])]);
+            }
+            $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
+            $db->log($pid, $op === 'job' ? $id : null, $op, $b);
+
+            return compact('id');
+        }
+        $jid = whole($b['job'] ?? null);
+        $job = $db->one('SELECT * FROM occ_jobs WHERE project=? AND id=?'.($read ? '' : ' FOR UPDATE'), [$pid, $jid]);
+        $job['rules'] = unpackOcc($job['rules']);
+        $job['result'] = unpackOcc($job['result']);
+        if ($op === 'reportPage') {
+            $this->sameRevision($b, $job);
+            $after = whole($b['after'] ?? 0, 0, PHP_INT_MAX);
+            $rows = $db->rows('SELECT s.worker,s.payload,w.minutes FROM occ_surveys s JOIN occ_workers w ON w.id=s.worker WHERE w.job=? AND w.id>? ORDER BY w.id LIMIT 50', [$jid, $after]);
+            foreach ($rows as &$v) {
+                $v['payload'] = unpackOcc($v['payload']);
+                $v['inspection'] = inspectSurvey($job['rules'], $v['payload'], $v['minutes']);
+            }
+
+            return compact('rows');
+        }
+        if (in_array($op, ['open', 'report'], true)) {
+            $d = $db->content($jid, $job['result']['plan'] ?? []);
+            foreach ($d['workers'] as &$person) {
+                if (! $person['revision']) {
+                    $person['missing'] = ['Chưa nhập phiếu'];
+                }
+            }
+            unset($person);
+            $check = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $job['result']['plan'] ?? []);
+            if ($op === 'report') {
+                $this->sameRevision($b, $job);
+                $db->log($pid, $jid, $op, $b);
+                foreach ($d['workers'] as &$w) {
+                    unset($w['payload']);
+                }
+                $jobs = $db->home($pid, false)['jobs'];
+
+                return compact('job', 'check', 'jobs') + $d;
+            }
+            foreach ($d['workers'] as &$w) {
+                unset($w['payload']);
+            }
+
+            return compact('job', 'check') + $d;
+        }
+        if (in_array($op, ['survey', 'history', 'photo', 'upload', 'save', 'recover', 'exposure'], true)) {
+            $wid = whole($b['worker'] ?? null);
+            $w = $db->surveys($jid, $wid)[0] ?? null;
+            insist($w, 'Không có người này trong nghề.', 404);
+            if ($op === 'survey') {
+                return ['worker' => $w, 'inspection' => inspectSurvey($job['rules'], $w['payload'], $w['minutes'])];
+            }
+            if ($op === 'history') {
+                return ['rows' => $db->rows("SELECT a.id,a.created,u.username,a.op FROM occ_audit a JOIN plld_users u ON u.id=a.actor WHERE a.worker=? AND a.op IN ('save','recover') ORDER BY a.id DESC LIMIT 100", [$wid])];
+            }
+            if ($op === 'photo') {
+                return ['image' => 'data:image/jpeg;base64,'.base64_encode($db->one('SELECT image FROM occ_photos WHERE worker=? AND id=?', [$wid, whole($b['id'] ?? null)])['image'])];
+            }
+        }
+        insist($job['state'] !== 'approved', 'Hồ sơ đã phê duyệt và khóa.', 409);
+        $rights = [
+            'admin' => ['applyRules'],
+            'manager' => ['workers', 'removeWorker', 'editWorker', 'editJob'],
+            'surveyor' => ['upload', 'save', 'recover'],
+            'technician' => ['measures', 'deleteMeasure', 'exposure'],
+            'reviewer' => ['calculate', 'confirm', 'return'],
+            'approver' => ['approve', 'return'],
+        ];
+        $this->occAccess(in_array($op, $admin ? array_merge(...array_values($rights)) : $rights[$role] ?? [], true));
+        insist($job['state'] !== 'confirmed' || in_array($op, ['return', 'approve'], true), 'Đã xác nhận. Hãy trả về sửa trước khi thay đổi.', 409);
+        $out = [];
+        $audit = $b;
+        $state = 'draft';
+        $result = null;
+        if ($op === 'applyRules') {
+            $this->sameRevision($b, $job);
+            insist(($b['projectRevision'] ?? null) === $project['revision'], 'Danh mục đã thay đổi. Tải lại để kiểm tra.', 409);
+            $started = $db->scalar('SELECT 1 FROM occ_workers WHERE job=? LIMIT 1', [$jid])
+                || $db->scalar('SELECT 1 FROM occ_measures WHERE job=? LIMIT 1', [$jid]);
+            insist(! $started && $job['state'] === 'draft', 'Chỉ cập nhật danh mục trước khi nhập người hoặc bộ đo.', 409);
+            $db->sql('UPDATE occ_jobs SET rules=?,result=NULL,revision=revision+1 WHERE id=?', [packOcc($project['rules']), $jid]);
+            $db->log($pid, $jid, $op, ['old' => $job['rules'], 'rules' => $project['rules']]);
+
+            return [];
+        }
+        if (in_array($op, $rights['surveyor'], true)) {
+            if ($op === 'upload') {
+                $bytes = base64_decode(field($b, 'image', 1500000), true);
+                insist($bytes && (@getimagesizefromstring($bytes)[2] ?? null) === IMAGETYPE_JPEG, 'Chỉ nhận ảnh JPEG tối đa 1 MB.');
+                $code = field($b, 'code', 40);
+                insist(isset($job['rules'][$code]), 'Sai mã chỉ tiêu.');
+                $id = $db->insert('INSERT INTO occ_photos(worker,code,image) VALUES(?,?,?)', [$wid, $code, $bytes]);
+                $db->log($pid, $jid, $op, compact('id', 'code'), $wid);
+
+                return compact('id');
+            }
+            $this->sameRevision($b, $w);
+            if ($op === 'recover') {
+                $old = $db->one("SELECT payload FROM occ_audit WHERE worker=? AND id=? AND op IN ('save','recover')", [$wid, whole($b['id'] ?? null)]);
+                $b['form'] = unpackOcc($old['payload'])['form'];
+                $b['done'] = false;
+            }
+            $out = $this->saveSurvey($db, $job, $w, $b);
+            $audit = ['revision' => $out['revision'], 'form' => $b['form'], 'done' => $b['done'] === true];
+        } else {
+            $this->sameRevision($b, $job);
+            if (in_array($op, ['calculate', 'confirm', 'approve', 'return'], true)) {
+                $existing = $job['result'];
+                if ($op === 'return') {
+                    insist(in_array($job['state'], ['calculated', 'confirmed'], true), 'Chưa có kết quả.');
+                    field($b, 'note');
+                } else {
+                    $plan = $op === 'calculate' ? ($b['plan'] ?? []) : ($existing['plan'] ?? []);
+                    insist(is_array($plan) && count($plan) <= 60, 'Danh sách yếu tố không hợp lệ.');
+                    foreach ($plan as $row) {
+                        insist(is_array($row) && is_array($row['sources'] ?? []), 'Dòng lựa chọn không hợp lệ.');
+                        if (isset($row['worker']) && $row['worker'] !== '') {
+                            whole($row['worker']);
+                        }
+                    }
+                    $d = $db->content($jid, $plan);
+                    $result = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $plan);
+                    if ($op === 'calculate') {
+                        $state = $result['errors'] ? 'draft' : 'calculated';
+                    } else {
+                        $expected = $op === 'approve' ? 'confirmed' : 'calculated';
+                        insist($job['state'] === $expected && ! $result['errors'] && $result['lines'] == $existing['lines'] && $result['level'] === $existing['level'], 'Phải tính lại và soát xét đủ dữ liệu.', 409);
+                        insist(($b['verified'] ?? false) === true, 'Cần kiểm tra căn cứ áp dụng và tính đại diện trước khi ký.');
+                        $state = $op === 'approve' ? 'approved' : 'confirmed';
+                        $result['signatures'] = $existing['signatures'] ?? [];
+                        $result['signatures'][$state] = ['by' => $user['username'], 'verified' => true, 'at' => gmdate('c'), 'note' => field($b, 'note')];
+                    }
+                    $audit = $result;
+                }
+            } else {
+                $audit = $this->changeInputs($db, $job, $op, $b, $w ?? null);
+                if ($op === 'editJob') {
+                    $job['population'] = (int) $b['population'];
+                    $job['margin'] = numberOf($b['margin']);
+                }
+                if (isset($job['result']['plan'])) {
+                    $result = ['plan' => $job['result']['plan']];
+                }
+            }
+        }
+        if ($result === null && $state === 'draft' && isset($job['result']['plan'])) {
+            $result = ['plan' => $job['result']['plan']];
+        }
+        if ($op === 'return') {
+            $result['returned'] = ['note' => $b['note'], 'by' => $user['username']];
+        }
+        if ($state === 'draft' && ! empty($result['plan']) && ! isset($result['errors'])) {
+            $d = $db->content($jid, $result['plan']);
+            $preview = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $result['plan']);
+            $result['ready'] = ! $preview['errors'];
+        }
+        $db->sql('UPDATE occ_jobs SET revision=revision+1,state=?,result=? WHERE id=?', [$state, $result ? packOcc($result) : null, $jid]);
+        $db->log($pid, $jid, $op, $audit, $wid ?? null);
+
+        return $out + ['jobRevision' => $job['revision'] + 1];
+    }
+
+    private function saveSurvey(OccRepository $db, array $job, array $w, array $b): array
+    {
+        $form = $b['form'] ?? null;
+        insist(is_array($form) && is_array($form['answers'] ?? null) && strlen(packOcc($form)) <= 250000, 'Phiếu thiếu nội dung hoặc vượt 250 KB.');
+        foreach ($form['answers'] as $code => $a) {
+            insist(is_array($a) && isset($job['rules'][$code]) && $job['rules'][$code]['group'] !== 'A', 'Sai chỉ tiêu khảo sát.');
+            field($a, 'note', 1000, false);
+            insist(is_string($a['observations'] ?? '') && mb_strlen($a['observations'] ?? '') <= 2000, 'Ghi nhận khảo sát tối đa 2.000 ký tự.');
+            insist(in_array($a['status'] ?? '', ['', 'pending', 'na'], true), 'Trạng thái phiếu không hợp lệ.');
+            if (! empty($a['photo'])) {
+                $db->one('SELECT id FROM occ_photos WHERE id=? AND worker=? AND code=?', [whole($a['photo']), $w['id'], $code]);
+            }
+        }
+        $inspection = inspectSurvey($job['rules'], $form, $w['minutes']);
+        $done = ($b['done'] ?? false) === true;
+        if ($done) {
+            insist(! $inspection['errors'], implode(' · ', array_slice($inspection['errors'], 0, 5)));
+        }
+        $db->sql('UPDATE occ_surveys SET missing=?,payload=?,done=?,author=?,modified=?,revision=revision+1,b_count=?,c_count=? WHERE worker=?',
+            [packOcc($inspection['errors']), packOcc($form), (int) $done, $db->uid, now('UTC'), $inspection['counts']['B'], $inspection['counts']['C'], $w['id']]);
+
+        return ['inspection' => $inspection, 'revision' => $w['revision'] + 1];
+    }
+
+    private function changeInputs(OccRepository $db, array $job, string $op, array $b, ?array $w): array
+    {
+        $jid = $job['id'];
+        $pid = $job['project'];
+        if ($op === 'editJob') {
+            $n = whole($b['population'] ?? null);
+            $e = numberOf($b['margin'] ?? null, 0, 20);
+            sampleSize($n, $e);
+            insist($e === round($e, 3), 'Tối đa ba số thập phân.');
+            $db->sql('UPDATE occ_jobs SET population=?,margin=?,basis=? WHERE id=?', [$n, $e, field($b, 'basis'), $jid]);
+
+            return $b;
+        }
+        if ($op === 'removeWorker' || $op === 'editWorker') {
+            $id = whole($b['worker'] ?? null);
+            $old = $db->surveys($jid, $id)[0] ?? null;
+            insist($old && ! $old['revision'] && ! $db->scalar('SELECT 1 FROM occ_exposures WHERE worker=?', [$id]) && ! $db->scalar('SELECT 1 FROM occ_photos WHERE worker=?', [$id]), 'Chỉ sửa hoặc gỡ người chưa có dữ liệu liên kết.');
+            if ($op === 'removeWorker') {
+                $db->sql('DELETE FROM occ_surveys WHERE worker=?', [$id]);
+                $db->sql('DELETE FROM occ_workers WHERE id=?', [$id]);
+            } else {
+                $db->sql('UPDATE occ_workers SET code=?,name=?,shift=?,minutes=? WHERE id=?', [field($b, 'code', 64), field($b, 'name', 160), field($b, 'shift', 64), whole($b['minutes'] ?? null, 1, 1440), $id]);
+            }
+
+            return ['previous' => $old, 'input' => $b];
+        }
+        if ($op === 'deleteMeasure') {
+            $id = whole($b['id'] ?? null);
+            $old = $db->one('SELECT * FROM occ_measures WHERE id=? AND job=?', [$id, $jid]);
+            $db->sql('DELETE FROM occ_measures WHERE id=?', [$id]);
+
+            return $old;
+        }
+        $rows = $b['rows'] ?? null;
+        insist(is_array($rows) && count($rows) <= 5000 && ($rows || $op === 'exposure'), 'Mỗi lần nhập tối đa 5.000 dòng.');
+        if ($op === 'workers') {
+            $total = $db->scalar('SELECT COUNT(*) FROM occ_workers WHERE job=?', [$jid]);
+            insist($total + count($rows) <= $job['population'], 'Danh sách vượt tổng số người làm nghề.');
+        }
+        if ($op === 'exposure') {
+            $previous = $db->rows('SELECT * FROM occ_exposures WHERE worker=?', [$w['id']]);
+            $db->sql('DELETE FROM occ_exposures WHERE worker=?', [$w['id']]);
+        }
+        $totalMinutes = 0;
+        foreach ($rows as $i => $row) {
+            try {
+                if ($op === 'workers') {
+                    $id = $db->insert('INSERT INTO occ_workers(project,job,code,name,shift,minutes) VALUES(?,?,?,?,?,?)',
+                        [$pid, $jid, field($row, 'code', 64), field($row, 'name', 160), field($row, 'shift', 64), whole($row['minutes'] ?? null, 1, 1440)]);
+                    $db->sql("INSERT INTO occ_surveys(worker,payload) VALUES(?,'{}')", [$id]);
+                    $rows[$i]['id'] = $id;
+                } elseif ($op === 'measures') {
+                    $code = field($row, 'code', 40);
+                    $r = $job['rules'][$code] ?? null;
+                    insist($r && $r['group'] === 'A', 'Không có mã A này trong danh mục.');
+                    measureResult($r, $row);
+                    $pos = $db->position($jid,field($row,'position',140));
+                    $rows[$i]['id'] = $db->insert('INSERT INTO occ_measures(job,position_id,shift,code,measured,payload) VALUES(?,?,?,?,?,?)',
+                        [$jid, $pos, field($row,'shift',64), $code, $row['times'][0], packOcc($row)]);
+                } elseif ($op === 'exposure') {
+                    $minutes = whole($row['minutes'] ?? null,1,$w['minutes']);
+                    $totalMinutes += $minutes;
+                    insist($totalMinutes <= $w['minutes'],'Vượt tổng phút trong ca.');
+                    $position = $db->position($jid,field($row,'position',140));
+                    $db->sql('INSERT INTO occ_exposures VALUES(?,?,?,?,?)',[$jid, $w['id'], $position, $minutes, field($row,'basis')]);
+                }
+            } catch (DomainException $e) {
+                throw new DomainException('Dòng '.($i + 1).' · '.$e->getMessage());
+            }
+        }
+
+        return ['rows' => $rows, 'previous' => $previous ?? []];
+    }
+}

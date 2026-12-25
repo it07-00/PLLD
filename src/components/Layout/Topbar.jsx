@@ -2,6 +2,7 @@ import React from 'react'
 import styles from './Layout.module.css'
 
 const PAGE_TITLES = {
+  'occupation': 'Điều kiện lao động',
   'dashboard': 'Tổng quan',
   'new-test': 'Kiểm tra mới',
   'history': 'Lịch sử kiểm tra',

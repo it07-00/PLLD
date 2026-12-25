@@ -1,3 +1,4 @@
+import Occupation from './occupation/Occupation'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, RefreshCw, Server, WifiOff } from 'lucide-react'
 import Sidebar from './components/Layout/Sidebar'
@@ -47,7 +48,8 @@ export default function App() {
 
 function Workspace({ api, auth, locked, login }) {
   const { data, error, loading, load, accept, mutate, saveSettings } = useRecords(api, auth.user.id)
-  const [page, setPage] = useState('dashboard')
+  const occDirty = useRef(false)
+  const [page, setPage] = useState(new URLSearchParams(location.search).has('project')?'occupation':'dashboard')
   const [selected, setSelected] = useState(null)
   const [session, setSession] = useState(null)
   const [summary, setSummary] = useState(null)
@@ -109,6 +111,19 @@ function Workspace({ api, auth, locked, login }) {
 
   function navigate(next, id = null) {
     if (pending.current || loading || !data) return
+    if (occDirty.current && !confirm('Phiếu chưa lưu xong. Vẫn bỏ thay đổi và rời trang?')) return
+    if (next==='projects'||next==='admin') {
+      run(async()=>{
+        const response=await fetch('/phien',{method:'POST',headers:{
+          'Authorization':'Bearer '+auth.token,
+          'X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content,
+          'Accept':'application/json'
+        }})
+        if(!response.ok)throw Error('Phiên quản lý hết hạn. Tải lại trang và thử lại.')
+        location.assign(next==='admin'?'/admin':'/du-an')
+      })
+      return
+    }
     setPage(next)
     setSelected(next === 'history' ? id : null)
     setSummary(null)
@@ -118,7 +133,8 @@ function Workspace({ api, auth, locked, login }) {
   }
 
   const logout = () => {
-    if (busy || ((writing || draftError || session?.record) && !confirm('Còn tiến độ chưa lưu trên máy chủ. Vẫn đăng xuất?'))) return
+    if (busy || ((occDirty.current || writing || draftError || session?.record) && !confirm('Còn tiến độ chưa lưu trên máy chủ. Vẫn đăng xuất?'))) return
+    api('logout',{}).catch(()=>{})
     login(null)
   }
 
@@ -231,6 +247,7 @@ function Workspace({ api, auth, locked, login }) {
         initialResults={session.results} initialProgress={session.progress} onComplete={complete} onProgress={saveProgress} />
       return <WorkerForm settings={settings} records={records} onSubmit={start} busy={busy || !online || loading} />
     }
+    if (page === 'occupation') return <Occupation api={api} admin={admin} dirty={occDirty} />
     if (page === 'history') return <History settings={settings} records={records} selectedId={selected}
       onDelete={admin ? r => run(() => mutate('archive', [r])) : null}
       onUpdate={r => mutate('edit', [r], { worker: normalizeWorker(r.worker) })} />
@@ -248,7 +265,8 @@ function Workspace({ api, auth, locked, login }) {
   }
   return <>
     {!immersive && <Sidebar currentPage={page} onNavigate={navigate} isOpen={open} onClose={() => setOpen(false)}
-      authUser={data?.user || auth.user} onLogout={logout} />}
+      disabled={loading || !data || busy} authUser={data?.user || auth.user} onLogout={logout}
+      portal={!!document.querySelector('meta[name="plld-api"]') && new URL(auth.apiUrl).origin===location.origin} />}
     <div className={styles.mainArea + (!open ? ' ' + styles.mainExpanded : '') + (immersive ? ' ' + styles.mainImmersive : '')}>
       {!immersive && <Topbar currentPage={page} isOpen={open} onToggleSidebar={() => setOpen(v => !v)} actions={<>
         <button className="server-status" onClick={refresh} disabled={loading || busy || writing}
@@ -257,7 +275,7 @@ function Workspace({ api, auth, locked, login }) {
           <span>{loading ? 'Đang tải…' : !online || error ? 'Thử lại' : 'Máy chủ · ' + data?.loaded.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
           <RefreshCw size={14} />
         </button>
-        {data && page !== 'new-test' && <Button onClick={() => navigate('new-test')} disabled={busy || loading}>
+        {data && page !== 'new-test' && page !== 'occupation' && <Button onClick={() => navigate('new-test')} disabled={busy || loading}>
           <Plus size={17} />{session ? 'Tiếp tục' : 'Kiểm tra mới'}</Button>}
       </>} />}
       <main className={immersive ? styles.contentImmersive : styles.content}>

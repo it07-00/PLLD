@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Models\Audit;
+use Filament\Resources\Resource;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Support\Carbon;
+
+final class AuditResource extends Resource
+{
+    protected static ?string $model = Audit::class;
+
+    protected static ?string $modelLabel = 'sự kiện';
+
+    protected static ?string $pluralModelLabel = 'Nhật ký dự án';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-list';
+
+    public static function table(Table $table): Table
+    {
+        return $table->defaultSort('id', 'desc')->columns([
+            TextColumn::make('id')->label('Mã')->sortable(),
+            TextColumn::make('projectInfo.company')->label('Doanh nghiệp')->searchable(),
+            TextColumn::make('projectInfo.name')->label('Dự án')->searchable(),
+            TextColumn::make('author.username')->label('Tài khoản')->searchable(),
+            TextColumn::make('op')->label('Thao tác')->badge()->formatStateUsing(fn ($state) => [
+                'create' => 'Khởi tạo', 'member' => 'Phân quyền', 'rule' => 'Danh mục', 'applyRules' => 'Cập nhật quy tắc', 'job' => 'Thêm nghề', 'editJob' => 'Sửa mẫu',
+                'workers' => 'Nhập người', 'save' => 'Lưu phiếu', 'upload' => 'Ảnh', 'recover' => 'Khôi phục', 'measures' => 'Đo A', 'exposure' => 'Tiếp xúc',
+                'deleteMeasure' => 'Xóa bộ đo', 'removeWorker' => 'Gỡ người', 'editWorker' => 'Sửa người', 'calculate' => 'Tính điểm',
+                'confirm' => 'Xác nhận', 'approve' => 'Phê duyệt', 'return' => 'Trả về sửa', 'report' => 'Báo cáo',
+            ][$state] ?? $state),
+            TextColumn::make('created')->label('Giờ Việt Nam')->formatStateUsing(fn ($state) => Carbon::parse($state, 'UTC')->setTimezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s')),
+        ]);
+    }
+
+    public static function getPages(): array
+    {
+        return ['index' => ListAudit::route('/')];
+    }
+}

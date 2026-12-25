@@ -1,17 +1,18 @@
 import React from 'react'
 import styles from './Layout.module.css'
 import { LOGO_BASE64 } from '../../store/logo'
-import { LayoutDashboard, FlaskConical, ClipboardList, BarChart2, Settings, LogOut } from 'lucide-react'
+import { Building2, ShieldCheck, BriefcaseBusiness, LayoutDashboard, FlaskConical, ClipboardList, BarChart2, Settings, LogOut } from 'lucide-react'
 
 const NAV_ITEMS = [
   { key: 'dashboard', label: 'Tổng quan', icon: <LayoutDashboard size={20} /> },
+  { key: 'occupation', label: 'Điều kiện lao động', icon: <BriefcaseBusiness size={20} /> },
   { key: 'new-test', label: 'Kiểm tra mới', icon: <FlaskConical size={20} /> },
   { key: 'history', label: 'Lịch sử', icon: <ClipboardList size={20} /> },
   { key: 'stats', label: 'Thống kê', icon: <BarChart2 size={20} /> },
   { key: 'settings', label: 'Cài đặt', icon: <Settings size={20} /> },
 ]
 
-export default function Sidebar({ currentPage, onNavigate, isOpen, onClose, authUser, onLogout }) {
+export default function Sidebar({ currentPage, onNavigate, isOpen, onClose, authUser, onLogout, portal, disabled }) {
   return (
     <>
       {isOpen && <div className={styles.sidebarBackdrop} onClick={onClose} aria-hidden="true" />}
@@ -24,9 +25,10 @@ export default function Sidebar({ currentPage, onNavigate, isOpen, onClose, auth
           </div>
         </div>
         <nav className={styles.nav} aria-label="Trình đơn chính">
-          {NAV_ITEMS.map(item => (
+          {[...NAV_ITEMS,...(portal?[{key:'projects',label:'Quản lý dự án',icon:<Building2 size={20}/> }]:[]),
+            ...(portal&&authUser?.role==='admin'?[{key:'admin',label:'Quản trị',icon:<ShieldCheck size={20}/> }]:[])].map(item => (
             <button
-              key={item.key}
+              key={item.key} disabled={disabled}
               title={item.label} aria-label={item.label} aria-current={currentPage === item.key ? "page" : undefined}
               className={`${styles.navItem} ${currentPage === item.key ? styles.navActive : ''}`}
               onClick={() => onNavigate(item.key)}

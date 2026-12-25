@@ -1,0 +1,16 @@
+{
+    "Forbidden": "Không có quyền truy cập",
+    "Go to page :page": "Đi tới trang :page",
+    "Not Found": "Không tìm thấy trang",
+    "of": "trên",
+    "Page Expired": "Phiên làm việc đã hết hạn",
+    "Pagination Navigation": "Điều hướng phân trang",
+    "Payment Required": "Yêu cầu thanh toán",
+    "results": "kết quả",
+    "Server Error": "Lỗi máy chủ",
+    "Service Unavailable": "Dịch vụ tạm thời gián đoạn",
+    "Showing": "Hiển thị",
+    "to": "đến",
+    "Too Many Requests": "Quá nhiều yêu cầu",
+    "Unauthorized": "Chưa xác thực"
+}

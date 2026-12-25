@@ -1,0 +1,68 @@
+# PLLĐ-BC trên Laravel
+
+Ứng dụng dùng Laravel 13, Sanctum, Livewire 4, Filament 5 và MySQL. Múi giờ mặc định là Asia/Ho_Chi_Minh. Laravel phục vụ giao diện chính qua Blade và Vite. React xử lý các bài đo thời gian, nhập liệu, biểu đồ và xuất tài liệu trên trình duyệt. Electron dùng chung API.
+
+## Truy cập
+
+- Vào `/` để đăng nhập. Web mặc định dùng `/api/v1` trên cùng tên miền. Tùy chọn máy chủ API dành cho kết nối tùy chỉnh. Chỉ dùng máy chủ tin cậy qua HTTPS.
+- Chọn **Quản lý dự án** để mở Livewire ở `/du-an`. Nhân viên chỉ thấy dự án được phân quyền. Dùng liên kết trong dự án để vào phiếu và báo cáo.
+- Quản trị viên chọn **Quản trị** để mở Filament ở `/admin`, quản lý tài khoản và xem nhật ký. Mở từ menu để khởi tạo phiên web. Khi đổi mật khẩu hoặc khóa tài khoản, các mã truy cập cũ bị thu hồi.
+- Chỉ lưu hồ sơ, nháp và cài đặt trên máy chủ. Trình duyệt lưu thông tin phiên, địa chỉ API và tùy chọn giao diện Filament. Đồng bộ kho dữ liệu cục bộ đã tắt. Bản cũ chỉ lưu trên máy cần được xuất thủ công trước nếu muốn chuyển dữ liệu.
+- **Cài đặt → Dữ liệu & Sao lưu** quản lý bản sao hồ sơ kiểm tra đang sử dụng và cài đặt. Bản sao mới bỏ qua hồ sơ đang nằm trong thùng rác. Có thể xem trước khi khôi phục. Thùng rác hỗ trợ khôi phục, xóa hẳn từng hồ sơ, theo lựa chọn hoặc toàn bộ. Bản sao tạo trước khi xóa vẫn có thể chứa hồ sơ đó.
+- Bản sao trong ứng dụng không chứa toàn bộ dự án, người dùng hoặc nhật ký. Để bảo vệ toàn hệ thống, sao lưu toàn bộ MySQL, tệp cấu hình và dữ liệu riêng ở nơi giới hạn truy cập, kiểm tra khôi phục định kỳ.
+
+## Triển khai gói ZIP trên hosting iNET
+
+Chuẩn bị PHP 8.3 trở lên tương thích với composer.lock cho cả web và dòng lệnh, có pdo_mysql, mbstring, intl, openssl, fileinfo, DOM/XML, ctype, curl và tokenizer. Dùng MySQL 8 với InnoDB, utf8mb4, HTTPS và máy chủ chuyển tiếp Authorization. Cần quyền chạy PHP CLI qua Terminal/SSH hoặc nhờ quản trị hosting chạy các lệnh Artisan. ZIP có sẵn thư viện PHP và giao diện đã build.
+
+1. Hoàn tất hoặc xuất tạm các phiếu đang làm. Sao lưu toàn bộ MySQL và ứng dụng hiện hành ra ngoài thư mục web. Thử trước với bản sao CSDL. Dừng ghi trên bản cũ khi chuyển chính thức.
+2. Giải nén ZIP ngoài thư mục công khai. Đặt thư mục `plld` ngang cấp `public_html`. Cho phép PHP ghi vào `plld/storage` và `plld/bootstrap/cache`. Giữ cả các tệp ẩn.
+3. Trỏ Document Root của tên miền về `plld/public`. Nếu hosting bắt buộc dùng `public_html`, chép **nội dung** `plld/public` gồm cả `.htaccess` vào thư mục web sạch, thay `public_html/index.php` bằng bản `setup/index-public_html.php` trong ZIP. Giữ bản gốc trong `plld/public`. Không đặt cả thư mục dự án, ZIP hoặc .env trong thư mục công khai. Di chuyển index.html và API PHP cũ ra ngoài web để Laravel nhận yêu cầu. Bật rewrite cho Apache hoặc cấu hình Nginx chuyển đường dẫn chưa có tệp tới index.php.
+4. Trong thư mục `plld`, sao chép `.env.example` thành `.env` khi cài lần đầu. Đặt APP_ENV=production, APP_DEBUG=false, APP_URL đúng địa chỉ HTTPS, điền DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD. Với hệ thống cũ, dùng đúng MySQL của PLLĐ. Giữ nguyên APP_KEY nếu đang nâng cấp một bản Laravel đã có khóa.
+5. Chạy các lệnh sau trong thư mục `plld`. Chỉ chạy key:generate khi chưa có khóa.
+
+```sh
+php artisan key:generate --force
+php artisan package:discover
+php artisan migrate --force
+```
+
+Migration tạo bảng còn thiếu và kiểm tra các cột nghiệp vụ có sẵn. Nếu báo cấu trúc sai, dừng để đối chiếu CSDL cũ. Không dùng migrate:fresh, db:wipe hoặc nhập lại schema cũ. Bản PHP trước Laravel có thể dùng lại tài khoản có mật khẩu bcrypt. Mọi người đăng nhập lại sau chuyển đổi. URL `/api/index.php?action=...` được Laravel tiếp nhận để tương thích với ứng dụng cũ dùng máy chủ trực tuyến.
+
+6. Nếu cài mới chưa có tài khoản, chạy `php artisan plld:admin` và nhập mật khẩu riêng từ 12 đến 72 byte tại lời nhắc ẩn. Tên đăng nhập mặc định là `admin`. Lệnh không ghi đè người dùng đã có. Không có mật khẩu chung.
+7. Kiểm tra `/up`, đăng nhập, đối chiếu số hồ sơ, thùng rác, dự án, phiếu, tài khoản và tải thử báo cáo. Kiểm tra quyền nhân viên trước khi mở lại cho cả nhóm. Có thể đặt cron chạy `php artisan schedule:run` mỗi phút trong thư mục dự án để dọn mã truy cập đã hết hạn theo lịch.
+8. Nếu cần quay lại, dừng ghi, giữ một bản sao trạng thái mới, đối chiếu phát sinh rồi khôi phục ứng dụng và MySQL đồng bộ từ cùng thời điểm. Tránh ghi đè dữ liệu mới.
+
+## Phát triển từ mã nguồn
+
+Cần Composer 2, Node.js và npm. Chạy tại thư mục chứa artisan. Ví dụ PowerShell với CSDL MySQL trống đã tạo riêng. Chỉ tạo .env và khóa một lần, sửa cấu hình MySQL trong .env trước khi migrate.
+
+```powershell
+Copy-Item .env.example .env
+composer install
+php artisan key:generate
+php artisan migrate
+php artisan plld:admin
+npm.cmd ci
+npm.cmd run build
+php artisan serve
+```
+
+Mở http://127.0.0.1:8000. Với web dùng `npm run build:web`. Với Electron dùng `npm run build:desktop` để tạo dist/index.html. Mục dự án Livewire và quản trị Filament nằm trên web cùng máy chủ. Tài liệu phân loại nằm trong THIET_KE_DKLD.md.
+
+## Kiểm thử từ mã nguồn
+
+```powershell
+php artisan test
+php tests/occupation.php
+npm.cmd test
+$env:QA_BROWSER='1'
+python -Bu tests/online.py
+```
+
+PHPUnit dùng SQLite trong bộ nhớ. Kiểm thử tích hợp trên Windows cần đặt MYSQL_BIN tới thư mục bin của MySQL nếu khác đường dẫn Laragon trong tests/online.py. Bài thử tự tạo máy chủ MySQL trong thư mục tạm, chạy migration trên CSDL mới và CSDL mẫu cũ, sau đó dừng máy chủ thử nghiệm. QA_BROWSER bật Chrome qua Playwright, cần các gói Python playwright, openpyxl, PyMuPDF và python-docx. Có thể đặt PLLD_QA_ROOT tới thư mục Laravel đã đóng gói. Các tệp database/schema/*-before-laravel.sql chỉ là dữ liệu cấu trúc để kiểm thử nâng cấp.
+
+
+## Đóng lại gói hosting từ mã nguồn
+
+Sau khi cài các phụ thuộc phát triển, chạy `python tools/package.py` tại thư mục gốc. Công cụ build giao diện web, cài thư viện PHP cho hosting theo composer.lock vào thư mục tạm và kiểm tra CRC tệp ZIP trong release. Di chuyển gói cũ sang nơi lưu trữ trước khi đóng bản mới.

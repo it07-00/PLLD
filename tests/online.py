@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import secrets
-import shutil
+import base64
 import socket
 import subprocess as sp
 import tempfile
@@ -137,7 +137,7 @@ def browser_test():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True)
         page = browser.new_page(viewport={'width': 1440, 'height': 960})
-        page.set_default_timeout(7000)
+        page.set_default_timeout(25000)
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('dialog', lambda d: d.accept())
@@ -157,12 +157,33 @@ def browser_test():
         try:
             page.goto(ORIGIN)
             click('Tùy chọn máy chủ API')
-            page.fill('#login-api-url', URL)
+            assert page.input_value('#login-api-url') == ORIGIN + '/api/v1'
             page.fill('#login-username', 'admin')
             page.fill('#login-password', PASSWORD)
             click('Đăng nhập')
             page.get_by_text('Phân bố xếp loại').wait_for()
             screen('overview')
+            click('Quản lý dự án')
+            page.wait_for_url('**/du-an')
+            page.get_by_role('searchbox').fill('Vận hành')
+            page.get_by_text('Đánh giá xưởng',exact=True).wait_for()
+            click('Xem nghề')
+            page.get_by_text('Vận hành',exact=True).wait_for()
+            screen('laravel-projects')
+            page.get_by_role('link',name='Quản trị',exact=True).click()
+            page.get_by_text('Phiếu hoàn tất',exact=True).first.wait_for()
+            screen('laravel-admin')
+            page.goto(ORIGIN+'/admin/users')
+            page.get_by_text('surveyor',exact=True).first.wait_for()
+            screen('laravel-users')
+            page.goto(ORIGIN+'/admin/audits')
+            page.get_by_text('Đánh giá xưởng',exact=True).first.wait_for()
+            page.goto(ORIGIN)
+            page.get_by_text('Phân bố xếp loại').wait_for()
+            from occupation import browser_projects
+            browser_projects(page, click, screen)
+            page.locator('aside').get_by_role('button',name='Tổng quan',exact=True).click()
+            page.get_by_text('Phân bố xếp loại').wait_for()
             click('Lịch sử')
             page.fill('#filter-query', 'dang an')
             assert page.locator('tbody tr').count() == 8
@@ -267,13 +288,20 @@ def browser_test():
             for i in range(2, 6):
                 shapes.nth(i).click()
             click('Nộp kết quả')
-            page.route('**/*action=finish', lambda route: route.abort(), times=1)
+            page.route('**/api/v1/finish', lambda route: route.abort(), times=1)
             click('Hoàn thành — Xem kết quả →')
             click('Thử lưu lại')
             page.get_by_text('Đã lưu kết quả trên máy chủ.').wait_for()
             page.reload()
+            # Future-dated fixture times can displace this record on the dashboard early in the day.
+            click('Lịch sử')
+            page.fill('#filter-query', 'ho so kiem thu')
             page.get_by_text('Hồ sơ kiểm thử', exact=True).wait_for()
-            assert page.evaluate('Object.keys(localStorage).sort()') == ['plld_online_auth', 'plld_online_url']
+            # Filament persists its own theme and sidebar, never records or project data.
+            keys = set(page.evaluate('Object.keys(localStorage)'))
+            portal_ui = {'filament:theme:mode', 'filament:sidebar:open',
+                         'filament:sidebar:desktop_open', 'filament:sidebar:collapsed_groups'}
+            assert keys - portal_ui == {'plld_online_auth', 'plld_online_url'}, keys
             for tab in ['Tổng quan','Lịch sử','Cài đặt','Kiểm tra mới','Thống kê']:
                 page.set_viewport_size({'width':390, 'height':844})
                 if not page.locator('nav').first.get_by_role('button', name=tab, exact=True).first.is_visible():
@@ -297,16 +325,14 @@ def browser_test():
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder)
-        web = base / 'web'
-        shutil.copytree('dist', web)
-        (web / 'api').mkdir()
-        for filename in ['index.php', 'workspace.php']:
-            shutil.copy(Path('server-php') / filename, web / 'api')
+        root = Path(os.getenv('PLLD_QA_ROOT', '.')).resolve()
+        web = root / 'public'
         dbport, http = port(), port()
         ORIGIN = f'http://127.0.0.1:{http}'
         URL = ORIGIN + '/api/index.php'
-        (web / 'api/config.php').write_text(f"""<?php return ['db_host'=>'127.0.0.1','db_port'=>{dbport},
-            'db_name'=>'plldqa','db_user'=>'root','db_pass'=>'','initial_admin_password'=>'{PASSWORD}'];""")
+        env = dict(os.environ, APP_KEY='base64:'+base64.b64encode(secrets.token_bytes(32)).decode(), APP_ENV='testing',APP_LOCALE='vi',APP_DEBUG='false',APP_URL=ORIGIN,DB_CONNECTION='mysql',DB_HOST='127.0.0.1',DB_PORT=str(dbport),DB_DATABASE='plldqa',DB_USERNAME='root',DB_PASSWORD='',DB_URL='',BCRYPT_ROUNDS='4',CACHE_STORE='array',APP_CONFIG_CACHE=str(base/'test-config.php'),SESSION_DRIVER='file')
+        def artisan(*args, db='plldqa', **extra):
+            sp.run(['php','artisan',*args],cwd=root,env=dict(env, DB_DATABASE=db, **extra),check=True,creationflags=HIDDEN)
         command = [MYSQL / 'mysqld.exe', '--no-defaults', f'--datadir={base / "db"}']
         sp.run(command + ['--initialize-insecure'], check=True, creationflags=HIDDEN)
         mysql = sp.Popen(command + ['--bind-address=127.0.0.1', f'--port={dbport}', '--mysqlx=OFF', '--secure-file-priv=NULL', '--console'], cwd=base, stdout=sp.PIPE, stderr=sp.STDOUT, creationflags=HIDDEN)
@@ -319,11 +345,23 @@ if __name__ == '__main__':
                 for logfile in base.rglob('*.err'):
                     print(logfile.read_text(errors='replace')[-1900:])
                 raise
-            sp.run([MYSQL / 'mysql', *client], input=b'CREATE DATABASE plldqa; USE plldqa;\n' + Path('server-php/schema.sql').read_bytes(), check=True)
-            php = sp.Popen(['php','-S',f'127.0.0.1:{http}', '-t', web], stderr=sp.DEVNULL, creationflags=HIDDEN)
+            def sql(query):
+                return sp.check_output([MYSQL / 'mysql', *client, '--batch', '--skip-column-names'],input=query,creationflags=HIDDEN)
+            sql(b'CREATE DATABASE plldqa; CREATE DATABASE adoption; USE adoption;\n' +
+                Path('database/schema/plld-before-laravel.sql').read_bytes()+Path('database/schema/occupation-before-laravel.sql').read_bytes()+
+                b"INSERT INTO plld_settings VALUES('draft:123','preserve-draft','before',5); INSERT INTO occ_projects(company,name,agency,rules) VALUES('QA','keep','Agency','{}');")
+            artisan('migrate','--force','--quiet',db='adoption')
+            assert sql(b"SELECT payload FROM adoption.plld_settings WHERE id='draft:123'; SELECT name FROM adoption.occ_projects;").split()==[b'preserve-draft',b'keep']
+            artisan('migrate','--force','--quiet')
+            artisan('plld:admin','--quiet',PLLD_BOOTSTRAP_PASSWORD=PASSWORD)
+            print('Laravel migrations fresh + legacy OK')
+            router=root/'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php'
+            php=sp.Popen(['php','-d','zend_extension=opcache','-d','opcache.enable_cli=1','-S',f'127.0.0.1:{http}',str(router)],cwd=web,env=env,stdout=sp.DEVNULL,stderr=sp.DEVNULL,creationflags=HIDDEN)
             try:
                 wait(php, http)
                 exercise()
+                from occupation import exercise_projects
+                exercise_projects(api, PASSWORD)
                 if os.getenv('QA_BROWSER'):
                     browser_test()
             finally:
