@@ -42,12 +42,15 @@ final class AccountService
 
     public function resolvePortalHome(User $user): string
     {
+        if ($user->isAdmin()) {
+            return '/';
+        }
+
         $memberships = DB::table('occ_members')->where('user_id', $user->id);
 
         return match (true) {
-            $user->isAdmin() => '/admin/projects',
-            (clone $memberships)->where('role', 'surveyor')->exists() => '/viec-cua-toi',
-            $memberships->exists() => '/du-an',
+            (clone $memberships)->where('role', 'surveyor')->exists() => '/?page=tasks',
+            $memberships->exists() => '/?page=projects',
             default => '/',
         };
     }

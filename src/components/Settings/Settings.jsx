@@ -53,7 +53,14 @@ export default function Settings({
   onLogout,
   onOpenStaff,
 }) {
-  const [activeTab, setActiveTab] = useState(new URLSearchParams(location.search).get('page')==='data' && authUser?.role==='admin' ? 'data' : authUser ? 'account' : 'general')
+  const isAdmin = authUser?.role === 'admin'
+  const [activeTab, setActiveTab] = useState(
+    new URLSearchParams(location.search).get('page') === 'data' && isAdmin
+      ? 'data'
+      : authUser
+        ? 'account'
+        : 'general'
+  )
 
   // General settings
   const [settings, setSettings] = useState(initialSettings)
@@ -131,9 +138,13 @@ export default function Settings({
 
   const tabs = [
     ...(authUser ? [{ key: 'account', label: 'Tài khoản & Bảo mật', icon: ShieldCheck }] : []),
-    { key: 'general', label: 'Đơn vị & Biểu mẫu', icon: Building2 },
-    { key: 'data', label: 'Dữ liệu & Sao lưu', icon: Database },
-    ...(records.length > 0
+    ...(!authUser || isAdmin
+      ? [
+          { key: 'general', label: 'Đơn vị & Biểu mẫu', icon: Building2 },
+          { key: 'data', label: 'Dữ liệu & Sao lưu', icon: Database },
+        ]
+      : []),
+    ...(records.length > 0 && (!authUser || isAdmin)
       ? [{ key: 'legacy', label: `Kho hồ sơ đo lẻ (${records.length})`, icon: ClipboardList }]
       : []),
   ]

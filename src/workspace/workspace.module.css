@@ -713,6 +713,120 @@
   font-weight: 500;
 }
 
+/* ── Unified Project Job Drawer, Tasks Queue & Audit Log ── */
+.filterSelect {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #dfe3ec;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #181c29;
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+  min-width: 175px;
+}
+
+.filterSelect:focus {
+  border-color: #e0912a;
+}
+
+.jobsDrawer {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed #e5e8ef;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jobDrawerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8f9fc;
+  border: 1px solid #eceef4;
+}
+
+.jobDrawerMain {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.jobDrawerTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #181c29;
+}
+
+.jobDrawerSub {
+  font-size: 12px;
+  color: #6c7486;
+}
+
+.jobDrawerMiniBar {
+  width: 100%;
+  max-width: 220px;
+  height: 5px;
+  border-radius: 999px;
+  background: #e5e8f0;
+  overflow: hidden;
+  margin-top: 3px;
+}
+
+.jobDrawerMiniFill {
+  height: 100%;
+  border-radius: 999px;
+  background: #16a34a;
+}
+
+.jobDrawerRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.filterBarGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pagerBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid #f1f3f7;
+  font-size: 13px;
+  color: #5b6475;
+}
+
+.auditPre {
+  margin: 0;
+  padding: 14px;
+  border-radius: 8px;
+  background: #181c29;
+  color: #eef2ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 @media (max-width: 1100px) {
   .kpiGrid4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));

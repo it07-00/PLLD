@@ -163,8 +163,11 @@ export default function Occupation({
     surveyChangedRef.current = false
     const search = new URLSearchParams(location.search)
     const initialJob = search.get('job')
+    const initialWorker = search.get('worker')
     const initialTab = Number(search.get('report')) === 1 ? 'reports' : activeTab
-    sync(projectId, initialJob, initialTab, wid, { silent: Boolean(cachedBoot && !initialJob) })
+    sync(projectId, initialJob, initialTab, initialWorker || wid, {
+      silent: Boolean(cachedBoot && !initialJob && !initialWorker),
+    })
     return () => {
       seq.current++
     }

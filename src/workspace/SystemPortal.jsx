@@ -40,6 +40,8 @@ import {
   ShieldAlert,
   Pencil,
   KeyRound,
+  History,
+  Clock,
 } from 'lucide-react'
 import styles from './workspace.module.css'
 
@@ -84,6 +86,59 @@ const SCHEDULE_LABELS = {
   in_progress: { text: 'Đang thực hiện', cls: styles.tagAmber },
   completed: { text: 'Hoàn thành', cls: styles.tagGreen },
   paused: { text: 'Tạm dừng', cls: styles.tag },
+}
+
+const JOB_STATE_LABELS = {
+  draft: { text: 'Đang thu thập', cls: styles.tagAmber },
+  calculated: { text: 'Đã tính điểm', cls: styles.tagBlue },
+  confirmed: { text: 'Chờ phê duyệt', cls: styles.tagAmber },
+  approved: { text: 'Đã phê duyệt', cls: styles.tagGreen },
+}
+
+const AUDIT_OP_LABELS = {
+  create: 'Khởi tạo dự án',
+  editProject: 'Sửa dự án',
+  clone: 'Sao chép dự án',
+  projectMeta: 'Cập nhật lịch',
+  savePlan: 'Lập phương án',
+  forkJob: 'Phiên bản nghề mới',
+  member: 'Phân quyền nhân sự',
+  rule: 'Cập nhật quy tắc',
+  applyRules: 'Đồng bộ quy tắc',
+  job: 'Thêm hồ sơ nghề',
+  editJob: 'Sửa hồ sơ nghề',
+  deleteJob: 'Xóa hồ sơ nghề',
+  workers: 'Nhập danh sách NLĐ',
+  editWorker: 'Sửa thông tin NLĐ',
+  removeWorker: 'Gỡ NLĐ',
+  save: 'Lưu phiếu B/C',
+  upload: 'Tải ảnh hiện trường',
+  recover: 'Khôi phục phiên bản phiếu',
+  measures: 'Nhập bộ đo Nhóm A',
+  editMeasure: 'Sửa bộ đo Nhóm A',
+  deleteMeasure: 'Xóa bộ đo Nhóm A',
+  exposure: 'Phân bổ tiếp xúc',
+  calculate: 'Tính điểm phân loại',
+  confirm: 'Xác nhận soát xét',
+  approve: 'Phê duyệt & khóa hồ sơ',
+  return: 'Trả về bổ sung',
+  report: 'Xuất báo cáo',
+}
+
+function formatVnDateTime(utcStr) {
+  if (!utcStr) return '—'
+  const iso = utcStr.includes('T') ? utcStr : utcStr.replace(' ', 'T') + 'Z'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return utcStr
+  return d.toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
 }
 
 export default function SystemPortal({
@@ -134,9 +189,40 @@ export default function SystemPortal({
     copyMembers: true,
   })
 
-  // Tree expansion state
+  // Tree & project jobs expansion state
   const [openCompanies, setOpenCompanies] = useState({})
   const [openFactories, setOpenFactories] = useState({})
+  const [expandedProjects, setExpandedProjects] = useState({})
+  const [projectStateFilter, setProjectStateFilter] = useState('')
+
+  // My Tasks (Field Survey Queue) state
+  const [taskFilter, setTaskFilter] = useState(() => {
+    const sp = new URLSearchParams(location.search)
+    return {
+      project: Number(sp.get('project') || 0),
+      job: 0,
+      shift: '',
+      all: false,
+      query: '',
+      page: 1,
+    }
+  })
+  const deferredTaskQuery = useDeferredValue(taskFilter.query)
+  const [taskData, setTaskData] = useState(null)
+  const [taskLoading, setTaskLoading] = useState(false)
+
+  // System Audit Log state (Admin)
+  const [auditFilter, setAuditFilter] = useState({
+    project: 0,
+    action: '',
+    query: '',
+    page: 1,
+  })
+  const deferredAuditQuery = useDeferredValue(auditFilter.query)
+  const [auditData, setAuditData] = useState(null)
+  const [auditLoading, setAuditLoading] = useState(false)
+  const [auditDetail, setAuditDetail] = useState(null)
+  const [auditDetailBusy, setAuditDetailBusy] = useState(false)
 
   // Schedule inline edit
   const [editSchedule, setEditSchedule] = useState(null)
@@ -190,6 +276,79 @@ export default function SystemPortal({
     }
   }, [section, admin, api, sharedData])
 
+  useEffect(() => {
+    if (section !== 'tasks') return
+    let active = true
+    setTaskLoading(true)
+    api('occupation', {
+      op: 'myTasks',
+      project: taskFilter.project || undefined,
+      job: taskFilter.job || undefined,
+      shift: taskFilter.shift || '',
+      all: taskFilter.all,
+      query: deferredTaskQuery.trim(),
+      page: taskFilter.page,
+    })
+      .then(res => {
+        if (!active) return
+        setTaskData(res)
+        if (!taskFilter.project && res.currentProjectId) {
+          setTaskFilter(f => ({ ...f, project: Number(res.currentProjectId) }))
+        }
+      })
+      .catch(e => {
+        if (active) setErr(e.message)
+      })
+      .finally(() => {
+        if (active) setTaskLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [
+    section,
+    api,
+    taskFilter.project,
+    taskFilter.job,
+    taskFilter.shift,
+    taskFilter.all,
+    taskFilter.page,
+    deferredTaskQuery,
+  ])
+
+  useEffect(() => {
+    if (section !== 'audit' || !admin) return
+    let active = true
+    setAuditLoading(true)
+    api('occupation', {
+      op: 'systemAudit',
+      project: auditFilter.project || undefined,
+      action: auditFilter.action || '',
+      query: deferredAuditQuery.trim(),
+      page: auditFilter.page,
+    })
+      .then(res => {
+        if (active) setAuditData(res)
+      })
+      .catch(e => {
+        if (active) setErr(e.message)
+      })
+      .finally(() => {
+        if (active) setAuditLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [
+    section,
+    admin,
+    api,
+    auditFilter.project,
+    auditFilter.action,
+    auditFilter.page,
+    deferredAuditQuery,
+  ])
+
   // Group projects into Company -> Factory -> Projects hierarchy (Image 2)
   const customerTree = useMemo(() => {
     const map = new Map()
@@ -222,15 +381,22 @@ export default function SystemPortal({
 
   const filteredProjects = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase()
-    if (!q) return projects
-    return projects.filter(p =>
-      [p.company, p.name, p.agency, p.meta?.projectCode, ...(p.factories || [])]
+    return projects.filter(p => {
+      if (projectStateFilter) {
+        const hasState = (p.jobsSummary || []).some(j => j.state === projectStateFilter)
+        if (!hasState) return false
+      }
+      if (!q) return true
+      const jobText = (p.jobsSummary || [])
+        .map(j => `${j.name} ${j.factory} ${j.department} ${j.site}`)
+        .join(' ')
+      return [p.company, p.name, p.agency, p.meta?.projectCode, ...(p.factories || []), jobText]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
         .includes(q)
-    )
-  }, [projects, deferredSearch])
+    })
+  }, [projects, deferredSearch, projectStateFilter])
 
   const handleCreateProject = async e => {
     e.preventDefault()
@@ -669,7 +835,7 @@ export default function SystemPortal({
             <span className={styles.kpiSub}>Không gian làm việc độc lập</span>
           </button>
 
-          <button type="button" className={`${styles.kpiCard} ${styles.kpiCardBtn}`} onClick={() => onNavigateSection('system-stats')}>
+          <button type="button" className={`${styles.kpiCard} ${styles.kpiCardBtn}`} onClick={() => onNavigateSection(admin ? 'system-stats' : 'tasks')}>
             <div className={styles.kpiHead}>
               <span className={styles.kpiLabel}>NGHỀ &amp; MẪU KHẢO SÁT</span>
               <span className={`${styles.kpiBadgeIcon} ${styles.kpiBadgeBlue}`}><BriefcaseBusiness size={17} /></span>
@@ -678,7 +844,7 @@ export default function SystemPortal({
             <span className={styles.kpiSub}>{totals.workers.toLocaleString('vi-VN')} người lao động trong mẫu</span>
           </button>
 
-          <button type="button" className={`${styles.kpiCard} ${styles.kpiCardBtn}`} onClick={() => onNavigateSection('system-stats')}>
+          <button type="button" className={`${styles.kpiCard} ${styles.kpiCardBtn}`} onClick={() => onNavigateSection(admin ? 'system-stats' : 'projects')}>
             <div className={styles.kpiHead}>
               <span className={styles.kpiLabel}>HỒ SƠ ĐÃ PHÊ DUYỆT</span>
               <span className={`${styles.kpiBadgeIcon} ${styles.kpiBadgeGreen}`}><ClipboardCheck size={17} /></span>
@@ -711,7 +877,9 @@ export default function SystemPortal({
             </div>
             {projects.length === 0 ? (
               <div className={styles.empty}>
-                Chưa có dự án nào được phân công. Hãy khởi tạo dự án đầu tiên để bắt đầu nhập liệu A, B, C.
+                {admin
+                  ? 'Chưa có dự án nào. Hãy bấm “+ Tạo dự án” để khởi tạo không gian làm việc đầu tiên.'
+                  : 'Bạn chưa được phân công vào dự án nào. Vui lòng liên hệ Quản trị viên để được cấp quyền.'}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -977,11 +1145,23 @@ export default function SystemPortal({
             <input
               type="text"
               className={styles.searchBox}
-              placeholder="Tìm kiếm dự án, công ty, nhà máy hoặc mã dự án..."
+              placeholder="Tìm kiếm dự án, công ty, nhà máy, nghề hoặc mã dự án..."
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
           </div>
+          <select
+            aria-label="Lọc trạng thái hồ sơ nghề"
+            className={styles.filterSelect}
+            value={projectStateFilter}
+            onChange={e => setProjectStateFilter(e.target.value)}
+          >
+            <option value="">Tất cả trạng thái nghề</option>
+            <option value="draft">Đang thu thập</option>
+            <option value="calculated">Đã tính điểm</option>
+            <option value="confirmed">Chờ phê duyệt</option>
+            <option value="approved">Đã phê duyệt</option>
+          </select>
           {admin && (
             <div className={styles.btnGroup}>
               {projects.length > 0 && (
@@ -1009,14 +1189,21 @@ export default function SystemPortal({
           <Card>
             <div className={styles.empty}>
               {projects.length
-                ? 'Không có dự án khớp với từ khóa tìm kiếm.'
-                : 'Chưa có dự án nào. Hãy bấm “+ Tạo dự án” để khởi tạo không gian làm việc đầu tiên.'}
+                ? 'Không có dự án khớp với bộ lọc hiện tại.'
+                : admin
+                  ? 'Chưa có dự án nào. Hãy bấm “+ Tạo dự án” để khởi tạo không gian làm việc đầu tiên.'
+                  : 'Bạn chưa được phân công vào dự án nào.'}
             </div>
           </Card>
         ) : (
           <div className={styles.projectList}>
             {filteredProjects.map(p => {
               const st = p.progress === 100 ? SCHEDULE_LABELS.completed : SCHEDULE_LABELS[p.meta?.scheduleStatus] || SCHEDULE_LABELS.in_progress
+              const allJobs = p.jobsSummary || []
+              const visibleJobs = projectStateFilter
+                ? allJobs.filter(j => j.state === projectStateFilter)
+                : allJobs
+              const isExpanded = Boolean(expandedProjects[p.id])
               return (
                 <article key={p.id} className={styles.projectCard}>
                   <div className={styles.projectCardTop}>
@@ -1029,8 +1216,12 @@ export default function SystemPortal({
 
                   <div className={styles.projectTags}>
                     <span className={styles.tag} title="Mã dự án"><Hash size={12} /> {p.meta?.projectCode}</span>
-                    <span className={styles.tag} title="Số nghề đánh giá"><BriefcaseBusiness size={12} /> {p.jobsCount || 0} nghề</span>
-                    <span className={styles.tag} title="Cỡ mẫu người lao động"><Users size={12} /> {p.workersCount || 0} NLĐ</span>
+                    <span className={styles.tag} title="Số nghề đã duyệt / tổng nghề">
+                      <BriefcaseBusiness size={12} /> {p.approvedJobs || 0}/{p.jobsCount || 0} nghề đã duyệt
+                    </span>
+                    <span className={styles.tag} title="Phiếu hoàn tất / cỡ mẫu người lao động">
+                      <Users size={12} /> {p.doneSurveys || 0}/{p.workersCount || 0} phiếu hoàn tất
+                    </span>
                     {(p.factories || []).slice(0, 2).map(f => (
                       <span key={f} className={styles.tag} title="Nhà máy"><Factory size={12} /> {f}</span>
                     ))}
@@ -1043,6 +1234,19 @@ export default function SystemPortal({
                   <div className={styles.projectCardFoot}>
                     <span className={styles.progressLabel}>Tiến độ thực hiện: {p.progress || 0}%</span>
                     <div className={styles.btnGroup}>
+                      {visibleJobs.length > 0 && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onMouseEnter={() => onPrefetchProject?.(p.id)}
+                          onClick={() =>
+                            setExpandedProjects(prev => ({ ...prev, [p.id]: !isExpanded }))
+                          }
+                        >
+                          {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                          {isExpanded ? 'Thu gọn nghề' : `Xem nghề (${visibleJobs.length})`}
+                        </Button>
+                      )}
                       {admin && (
                         <>
                           <Button
@@ -1087,6 +1291,66 @@ export default function SystemPortal({
                       </Button>
                     </div>
                   </div>
+
+                  {isExpanded && visibleJobs.length > 0 && (
+                    <div className={styles.jobsDrawer}>
+                      {visibleJobs.map(j => {
+                        const jState = JOB_STATE_LABELS[j.state] || JOB_STATE_LABELS.draft
+                        const left = Math.max(0, (j.workersCount || 0) - (j.doneSurveys || 0))
+                        const pct = j.workersCount > 0 ? Math.round((j.doneSurveys / j.workersCount) * 100) : 0
+                        const targetTab =
+                          j.state === 'approved'
+                            ? 'reports'
+                            : ['confirmed', 'calculated'].includes(j.state)
+                              ? 'review'
+                              : left > 0 || !j.workersCount
+                                ? 'workers'
+                                : 'check'
+                        const actionLabel =
+                          targetTab === 'reports'
+                            ? 'Xuất báo cáo'
+                            : targetTab === 'review'
+                              ? 'Xem xét hồ sơ'
+                              : targetTab === 'check'
+                                ? 'Kiểm tra dữ liệu'
+                                : left > 0
+                                  ? `Còn ${left} phiếu`
+                                  : 'Danh sách NLĐ'
+                        return (
+                          <div key={j.id} className={styles.jobDrawerRow}>
+                            <div className={styles.jobDrawerMain}>
+                              <span className={styles.jobDrawerTitle}>{j.name}</span>
+                              <span className={styles.jobDrawerSub}>
+                                {[j.factory, j.department, j.site].filter(Boolean).join(' · ')} —{' '}
+                                {j.doneSurveys}/{j.workersCount} phiếu hoàn tất
+                              </span>
+                              <div className={styles.jobDrawerMiniBar}>
+                                <div className={styles.jobDrawerMiniFill} style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                            <div className={styles.jobDrawerRight}>
+                              {j.level && (
+                                <span className={`${styles.tag} ${styles.tagBlue}`}>Loại {j.level}</span>
+                              )}
+                              <span className={`${styles.tag} ${jState.cls}`}>{jState.text}</span>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  onOpenProject(p.id, targetTab, {
+                                    job: j.id,
+                                    pending: left > 0 && targetTab === 'workers',
+                                  })
+                                }
+                              >
+                                {actionLabel} <ArrowRight size={13} />
+                              </Button>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </article>
               )
             })}
@@ -2481,6 +2745,451 @@ export default function SystemPortal({
             </Card>
           </div>
         )}
+      </div>
+    )
+  }
+
+  /* ── 8. VIỆC CỦA TÔI (HÀNG ĐỢI KHẢO SÁT HIỆN TRƯỜNG) ── */
+  if (section === 'tasks') {
+    const tProjects = taskData?.projects || []
+    const tJobs = taskData?.jobs || []
+    const tShifts = taskData?.shifts || []
+    const tCounts = taskData?.counts || { total: 0, done: 0 }
+    const tRows = taskData?.rows || []
+    const tPager = taskData?.pagination || { page: 1, lastPage: 1, total: 0 }
+    const pct = tCounts.total > 0 ? Math.round((tCounts.done / tCounts.total) * 100) : 0
+
+    return (
+      <div className={styles.portal}>
+        {err && <div className={styles.alertErr}>{err}</div>}
+
+        {!taskLoading && taskData && tProjects.length === 0 ? (
+          <Card>
+            <div className={styles.empty}>
+              <p style={{ margin: '0 0 12px' }}>
+                {admin
+                  ? 'Hệ thống chưa có dự án nào để khảo sát hiện trường.'
+                  : 'Bạn hiện chưa được phân công vai trò Khảo sát viên ở dự án nào.'}
+              </p>
+              <Button size="sm" onClick={() => onNavigateSection('projects')}>
+                Xem danh sách dự án <ArrowRight size={14} />
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <>
+            <Card>
+              <div className={styles.filterBarGrid}>
+                <Select
+                  label="Doanh nghiệp · Dự án"
+                  value={String(taskFilter.project || taskData?.currentProjectId || '')}
+                  onChange={e =>
+                    setTaskFilter(f => ({
+                      ...f,
+                      project: Number(e.target.value),
+                      job: 0,
+                      shift: '',
+                      page: 1,
+                    }))
+                  }
+                >
+                  {tProjects.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.company} · {p.name}
+                    </option>
+                  ))}
+                </Select>
+
+                <Select
+                  label="Nghề · Nơi đánh giá"
+                  value={String(taskFilter.job)}
+                  onChange={e =>
+                    setTaskFilter(f => ({
+                      ...f,
+                      job: Number(e.target.value),
+                      shift: '',
+                      page: 1,
+                    }))
+                  }
+                >
+                  <option value="0">Tất cả nghề ({tJobs.length})</option>
+                  {tJobs.map(j => (
+                    <option key={j.id} value={j.id}>
+                      {j.name} · {[j.factory, j.department, j.site].filter(Boolean).join(' / ')}
+                    </option>
+                  ))}
+                </Select>
+
+                <Select
+                  label="Ca làm việc"
+                  value={taskFilter.shift}
+                  onChange={e =>
+                    setTaskFilter(f => ({
+                      ...f,
+                      shift: e.target.value,
+                      page: 1,
+                    }))
+                  }
+                >
+                  <option value="">Tất cả ca</option>
+                  {tShifts.map(s => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              {taskData?.denied ? (
+                <div className={styles.alertErr} style={{ marginTop: 14 }}>
+                  Bạn không còn quyền khảo sát trên dự án này. Hãy chọn dự án khác ở trên.
+                </div>
+              ) : (
+                <div style={{ marginTop: 14 }}>
+                  <div className={styles.projectCardFoot} style={{ marginBottom: 6 }}>
+                    <span className={styles.progressLabel}>
+                      Tiến độ hoàn tất phiếu khảo sát B &amp; C trong phạm vi đang lọc
+                    </span>
+                    <strong style={{ fontSize: 13.5 }}>
+                      {tCounts.done.toLocaleString('vi-VN')} / {tCounts.total.toLocaleString('vi-VN')} phiếu ({pct}%)
+                    </strong>
+                  </div>
+                  <div className={styles.progressTrack}>
+                    <div className={styles.progressFill} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              )}
+            </Card>
+
+            {!taskData?.denied && (
+              <Card>
+                <div className={styles.toolbar} style={{ marginBottom: 14 }}>
+                  <div className={styles.searchWrap}>
+                    <Search size={16} />
+                    <input
+                      type="search"
+                      aria-label="Tìm người lao động"
+                      className={styles.searchBox}
+                      placeholder="Tìm nhanh theo mã nhân viên hoặc họ tên người lao động..."
+                      value={taskFilter.query}
+                      onChange={e => setTaskFilter(f => ({ ...f, query: e.target.value, page: 1 }))}
+                    />
+                  </div>
+
+                  <div className={styles.subTabs} role="group" aria-label="Bộ lọc trạng thái phiếu">
+                    <button
+                      type="button"
+                      className={`${styles.subTab} ${!taskFilter.all ? styles.subTabActive : ''}`}
+                      onClick={() => setTaskFilter(f => ({ ...f, all: false, page: 1 }))}
+                    >
+                      Cần làm
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.subTab} ${taskFilter.all ? styles.subTabActive : ''}`}
+                      onClick={() => setTaskFilter(f => ({ ...f, all: true, page: 1 }))}
+                    >
+                      Tất cả
+                    </button>
+                  </div>
+                </div>
+
+                {taskLoading && !taskData ? (
+                  <div className={styles.empty}>Đang tải danh sách phiếu khảo sát…</div>
+                ) : tRows.length === 0 ? (
+                  <div className={styles.empty}>
+                    {taskFilter.query.trim()
+                      ? 'Không tìm thấy người lao động khớp từ khóa.'
+                      : tCounts.total > 0
+                        ? 'Đã hoàn tất toàn bộ phiếu khảo sát cần làm trong bộ lọc này.'
+                        : 'Chưa có người lao động trong phạm vi đã chọn.'}
+                  </div>
+                ) : (
+                  <>
+                    <div className={styles.tableWrap}>
+                      <table className={styles.table}>
+                        <thead>
+                          <tr>
+                            <th>Mã NLĐ</th>
+                            <th>Họ và tên</th>
+                            <th>Nghề · Khu vực</th>
+                            <th>Ca</th>
+                            <th>Trạng thái phiếu</th>
+                            <th />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {tRows.map(w => {
+                            const isDone = Number(w.done) === 1
+                            const hasDraft = Number(w.revision) > 0
+                            const isLocked = ['approved', 'confirmed'].includes(w.state)
+                            const readOnlyView = isDone || isLocked
+                            return (
+                              <tr key={w.id}>
+                                <td><strong>{w.code}</strong></td>
+                                <td>{w.name}</td>
+                                <td>
+                                  <div>{w.title}</div>
+                                  <small style={{ color: '#6c7486' }}>{w.site}</small>
+                                </td>
+                                <td><span className={styles.tag}>{w.shift}</span></td>
+                                <td>
+                                  <span
+                                    className={`${styles.tag} ${
+                                      isDone ? styles.tagGreen : hasDraft ? styles.tagAmber : ''
+                                    }`}
+                                  >
+                                    {isDone
+                                      ? 'Hoàn tất'
+                                      : hasDraft
+                                        ? `Đang làm · v${w.revision}`
+                                        : 'Chưa làm'}
+                                  </span>
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <Button
+                                    size="sm"
+                                    variant={!readOnlyView && hasDraft ? 'primary' : 'ghost'}
+                                    onClick={() =>
+                                      onOpenProject(taskData.currentProjectId, 'group-b', {
+                                        job: w.job,
+                                        worker: w.id,
+                                        returnTo: 'tasks',
+                                      })
+                                    }
+                                  >
+                                    {readOnlyView ? 'Xem phiếu' : hasDraft ? 'Tiếp tục' : 'Bắt đầu'}{' '}
+                                    <ArrowRight size={13} />
+                                  </Button>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {tPager.lastPage > 1 && (
+                      <div className={styles.pagerBar}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={taskLoading || tPager.page <= 1}
+                          onClick={() => setTaskFilter(f => ({ ...f, page: Math.max(1, f.page - 1) }))}
+                        >
+                          Trước
+                        </Button>
+                        <span>
+                          Trang <strong>{tPager.page}</strong> / {tPager.lastPage} ·{' '}
+                          {tPager.total.toLocaleString('vi-VN')} người lao động
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={taskLoading || tPager.page >= tPager.lastPage}
+                          onClick={() =>
+                            setTaskFilter(f => ({ ...f, page: Math.min(tPager.lastPage, f.page + 1) }))
+                          }
+                        >
+                          Sau
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </Card>
+            )}
+          </>
+        )}
+      </div>
+    )
+  }
+
+  /* ── 9. NHẬT KÝ HOẠT ĐỘNG HỆ THỐNG (ADMIN ONLY) ── */
+  if (section === 'audit' && admin) {
+    const aRows = auditData?.rows || []
+    const aPager = auditData?.pagination || { page: 1, lastPage: 1, total: 0 }
+
+    const openAuditDetail = async row => {
+      setAuditDetail({ ...row, data: null })
+      setAuditDetailBusy(true)
+      setErr('')
+      try {
+        const res = await api('occupation', { op: 'systemAuditDetail', id: row.id })
+        setAuditDetail(res.audit)
+      } catch (e) {
+        setErr(e.message)
+      } finally {
+        setAuditDetailBusy(false)
+      }
+    }
+
+    return (
+      <div className={styles.portal}>
+        {err && !auditDetail && <div className={styles.alertErr}>{err}</div>}
+
+        <Modal
+          open={Boolean(auditDetail)}
+          onClose={() => setAuditDetail(null)}
+          title={
+            auditDetail
+              ? `Sự kiện #${auditDetail.id} — ${AUDIT_OP_LABELS[auditDetail.op] || auditDetail.op}`
+              : 'Chi tiết nhật ký'
+          }
+          subtitle={
+            auditDetail
+              ? `${auditDetail.company} · ${auditDetail.project_name} · Thực hiện bởi @${auditDetail.username} lúc ${formatVnDateTime(auditDetail.created)}`
+              : ''
+          }
+          size="lg"
+          footer={
+            <Button size="sm" variant="ghost" onClick={() => setAuditDetail(null)}>
+              Đóng
+            </Button>
+          }
+        >
+          {auditDetailBusy ? (
+            <div className={styles.empty}>Đang tải dữ liệu sự kiện…</div>
+          ) : (
+            <pre className={styles.auditPre}>
+              {JSON.stringify(auditDetail?.data ?? {}, null, 2)}
+            </pre>
+          )}
+        </Modal>
+
+        <Card>
+          <div className={styles.toolbar} style={{ marginBottom: 14 }}>
+            <div className={styles.searchWrap}>
+              <Search size={16} />
+              <input
+                type="search"
+                aria-label="Tìm trong nhật ký"
+                className={styles.searchBox}
+                placeholder="Tìm theo doanh nghiệp, dự án, nghề hoặc tài khoản thực hiện..."
+                value={auditFilter.query}
+                onChange={e => setAuditFilter(f => ({ ...f, query: e.target.value, page: 1 }))}
+              />
+            </div>
+
+            <select
+              aria-label="Lọc theo dự án"
+              className={styles.filterSelect}
+              value={String(auditFilter.project)}
+              onChange={e => setAuditFilter(f => ({ ...f, project: Number(e.target.value), page: 1 }))}
+            >
+              <option value="0">Tất cả dự án</option>
+              {projects.map(p => (
+                <option key={p.id} value={p.id}>
+                  {p.company} · {p.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Lọc theo thao tác"
+              className={styles.filterSelect}
+              value={auditFilter.action}
+              onChange={e => setAuditFilter(f => ({ ...f, action: e.target.value, page: 1 }))}
+            >
+              <option value="">Tất cả thao tác</option>
+              {Object.entries(AUDIT_OP_LABELS).map(([opKey, opLabel]) => (
+                <option key={opKey} value={opKey}>
+                  {opLabel}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {auditLoading && !auditData ? (
+            <div className={styles.empty}>Đang tải nhật ký hoạt động…</div>
+          ) : aRows.length === 0 ? (
+            <div className={styles.empty}>Chưa có bản ghi nhật ký nào khớp bộ lọc.</div>
+          ) : (
+            <>
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Mã</th>
+                      <th>Thời gian (VN)</th>
+                      <th>Tài khoản</th>
+                      <th>Doanh nghiệp · Dự án</th>
+                      <th>Thao tác</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {aRows.map(row => (
+                      <tr key={row.id}>
+                        <td><span className={styles.tag}>#{row.id}</span></td>
+                        <td>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13 }}>
+                            <Clock size={13} style={{ color: '#6c7486' }} />
+                            {formatVnDateTime(row.created)}
+                          </span>
+                        </td>
+                        <td>
+                          <strong>{row.full_name || row.username}</strong>{' '}
+                          <small style={{ color: '#6c7486' }}>(@{row.username})</small>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="link"
+                            onClick={() => onOpenProject(row.project)}
+                          >
+                            {row.company} · {row.project_name}
+                          </button>
+                          {row.job_name && (
+                            <div style={{ fontSize: 12, color: '#6c7486' }}>Nghề: {row.job_name}</div>
+                          )}
+                        </td>
+                        <td>
+                          <span className={`${styles.tag} ${styles.tagBlue}`}>
+                            <History size={12} />
+                            {AUDIT_OP_LABELS[row.op] || row.op}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <Button size="sm" variant="ghost" onClick={() => openAuditDetail(row)}>
+                            <Eye size={14} /> Chi tiết
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {aPager.lastPage > 1 && (
+                <div className={styles.pagerBar}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={auditLoading || aPager.page <= 1}
+                    onClick={() => setAuditFilter(f => ({ ...f, page: Math.max(1, f.page - 1) }))}
+                  >
+                    Trước
+                  </Button>
+                  <span>
+                    Trang <strong>{aPager.page}</strong> / {aPager.lastPage} ·{' '}
+                    {aPager.total.toLocaleString('vi-VN')} sự kiện
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={auditLoading || aPager.page >= aPager.lastPage}
+                    onClick={() =>
+                      setAuditFilter(f => ({ ...f, page: Math.min(aPager.lastPage, f.page + 1) }))
+                    }
+                  >
+                    Sau
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </Card>
       </div>
     )
   }

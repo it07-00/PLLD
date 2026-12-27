@@ -33,9 +33,9 @@ final class UserResource extends Resource
             TextInput::make('full_name')->label('Họ và tên')->required()->maxLength(128),
             Select::make('role')->label('Vai trò')->options(['admin' => 'Quản trị viên', 'staff' => 'Nhân viên'])->default('staff')->required()->disabled(fn (?User $record) => $record?->is(auth()->user()) ?? false),
             Toggle::make('is_active')->label('Đang hoạt động')->default(true)->disabled(fn (?User $record) => $record?->is(auth()->user()) ?? false),
-            TextInput::make('new_password')->password()->label('Mật khẩu mới')->minLength(12)->maxLength(72)
+            TextInput::make('new_password')->password()->label('Mật khẩu mới')->minLength(6)->maxLength(72)
                 ->required(fn (string $operation) => $operation === 'create')->visible(fn (?User $record) => ! $record?->is(auth()->user()))
-                ->autocomplete('new-password')->helperText('Để trống khi sửa nếu muốn giữ mật khẩu.'),
+                ->autocomplete('new-password')->helperText('Tối thiểu 6 ký tự. Để trống khi sửa nếu muốn giữ mật khẩu.'),
         ]);
     }
 

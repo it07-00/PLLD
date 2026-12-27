@@ -12,6 +12,9 @@ import {
   Settings,
   ShieldCheck,
   ClipboardList,
+  ClipboardCheck,
+  History,
+  ExternalLink,
   Clock,
   ListChecks,
   Thermometer,
@@ -27,14 +30,18 @@ import {
 
 export const SYSTEM_NAV = [
   { key: 'overview', label: 'Tổng quan', icon: <LayoutDashboard size={18} /> },
+  { key: 'tasks', label: 'Việc của tôi', icon: <ClipboardCheck size={18} /> },
   { key: 'customers', label: 'Khách hàng', icon: <Building2 size={18} /> },
-  { key: 'projects', label: 'Dự án', icon: <FolderKanban size={18} /> },
+  { key: 'projects', label: 'Dự án & Tiến độ', staffLabel: 'Dự án được giao', icon: <FolderKanban size={18} /> },
   { key: 'schedule', label: 'Lịch khảo sát', icon: <CalendarDays size={18} /> },
-  { key: 'system-stats', label: 'Thống kê', icon: <BarChart2 size={18} /> },
+  { key: 'system-stats', label: 'Thống kê', icon: <BarChart2 size={18} />, adminOnly: true },
   { key: 'catalog', label: 'Danh mục chuẩn', icon: <Database size={18} /> },
-  { key: 'staff', label: 'Nhân sự', icon: <Users size={18} /> },
-  { key: 'settings', label: 'Cài đặt', icon: <Settings size={18} /> },
+  { key: 'staff', label: 'Nhân sự & Phân quyền', icon: <Users size={18} />, adminOnly: true, group: 'admin' },
+  { key: 'audit', label: 'Nhật ký hoạt động', icon: <History size={18} />, adminOnly: true, group: 'admin' },
+  { key: 'settings', label: 'Cài đặt & Sao lưu', staffLabel: 'Tài khoản cá nhân', icon: <Settings size={18} />, group: 'admin-or-personal' },
 ]
+
+export const ADMIN_ONLY_SECTIONS = ['system-stats', 'staff', 'audit']
 
 export const PROJECT_NAV = [
   { key: 'overview', label: 'Tổng quan dự án', icon: <LayoutDashboard size={18} /> },
@@ -56,7 +63,7 @@ export const PROJECT_NAV = [
     ],
   },
   { key: 'group-c', label: 'Nhóm C', icon: <Accessibility size={18} /> },
-  { key: 'check', label:'Kiểm tra dữ liệu', icon:<ListChecks size={18}/> },
+  { key: 'check', label: 'Kiểm tra dữ liệu', icon: <ListChecks size={18} /> },
   { key: 'score', label: 'Phân loại', icon: <Calculator size={18} /> },
   { key: 'review', label: 'Phê duyệt', icon: <FileCheck2 size={18} /> },
   { key: 'reports', label: 'Báo cáo', icon: <FileOutput size={18} /> },
@@ -72,6 +79,7 @@ export default function Sidebar({
   bSub = 'all',
   onSelectBSub,
   onExitProject,
+  returnLabel = 'Tất cả dự án',
   isOpen,
   onClose,
   onToggle,
@@ -80,38 +88,50 @@ export default function Sidebar({
   disabled,
 }) {
   const isProjectMode = mode === 'project'
+  const isAdmin = authUser?.role === 'admin'
+
+  const renderNavButton = item => {
+    const active = currentPage === item.key
+    const label = !isAdmin && item.staffLabel ? item.staffLabel : item.label
+    return (
+      <button
+        key={item.key}
+        type="button"
+        disabled={disabled}
+        title={label}
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+        className={`${styles.navItem} ${active ? styles.navActive : ''}`}
+        onClick={() => onNavigate(item.key)}
+      >
+        <span className={styles.navIcon}>{item.icon}</span>
+        <span className={styles.navLabel}>{label}</span>
+        <ChevronRight size={14} className={styles.navArrow} aria-hidden="true" />
+      </button>
+    )
+  }
 
   const renderSystemMenu = () => {
-    const items = [
-      ...(portal ? [{ key:'tasks', label:'Việc của tôi', icon:<ClipboardList size={18}/> }] : []),
-      ...SYSTEM_NAV,
-      ...(portal ? [{ key:'directory', label:'Tiến độ theo nghề', icon:<ListChecks size={18}/> }] : []),
-      ...(portal && authUser?.role === 'admin'
-        ? [{ key: 'admin', label: 'Quản trị hệ thống', icon: <ShieldCheck size={18} /> }]
-        : []),
-    ]
+    if (!isAdmin) {
+      const staffItems = SYSTEM_NAV.filter(item => !item.adminOnly)
+      return (
+        <>
+          <div className={styles.navSectionLabel}>KHÔNG GIAN LÀM VIỆC</div>
+          {staffItems.map(renderNavButton)}
+        </>
+      )
+    }
+
+    const workItems = SYSTEM_NAV.filter(item => !item.group)
+    const adminItems = SYSTEM_NAV.filter(item => Boolean(item.group))
+
     return (
       <>
-        <div className={styles.navSectionLabel}>QUẢN LÝ TOÀN HỆ THỐNG</div>
-        {items.map(item => {
-          const active = currentPage === item.key
-          return (
-            <button
-              key={item.key}
-              type="button"
-              disabled={disabled}
-              title={item.label}
-              aria-label={item.label}
-              aria-current={active ? 'page' : undefined}
-              className={`${styles.navItem} ${active ? styles.navActive : ''}`}
-              onClick={() => onNavigate(item.key)}
-            >
-              <span className={styles.navIcon}>{item.icon}</span>
-              <span className={styles.navLabel}>{item.label}</span>
-              <ChevronRight size={14} className={styles.navArrow} aria-hidden="true" />
-            </button>
-          )
-        })}
+        <div className={styles.navSectionLabel}>NGHIỆP VỤ &amp; DỰ ÁN</div>
+        {workItems.map(renderNavButton)}
+
+        <div className={styles.navSectionLabel} style={{ marginTop: 10 }}>QUẢN TRỊ ĐƠN VỊ</div>
+        {adminItems.map(renderNavButton)}
       </>
     )
   }
@@ -124,10 +144,10 @@ export default function Sidebar({
           disabled={disabled}
           className={styles.backToAllBtn}
           onClick={onExitProject}
-          title="Quay lại danh sách tất cả dự án"
+          title={`Quay lại ${returnLabel}`}
         >
           <ArrowLeft size={14} />
-          <span>Tất cả dự án</span>
+          <span>{returnLabel}</span>
         </button>
         {activeProject && (
           <div className={styles.projectBadgeInfo}>
@@ -138,11 +158,15 @@ export default function Sidebar({
       </div>
 
       <div className={styles.navSectionLabel}>KHÔNG GIAN DỰ ÁN</div>
-      {PROJECT_NAV.filter(item => !['time', 'plan', 'group-a', 'group-b', 'group-c'].includes(item.key)
-        || (item.key === 'group-b' && projectTab === 'group-b')).map(item => {
-        const active = projectTab === item.key
-          || (projectTab === 'plan' && item.key === 'survey-jobs')
-          || (['time', 'group-a', 'group-c'].includes(projectTab) && item.key === 'workers')
+      {PROJECT_NAV.filter(
+        item =>
+          !['time', 'plan', 'group-a', 'group-b', 'group-c'].includes(item.key) ||
+          (item.key === 'group-b' && projectTab === 'group-b')
+      ).map(item => {
+        const active =
+          projectTab === item.key ||
+          (projectTab === 'plan' && item.key === 'survey-jobs') ||
+          (['time', 'group-a', 'group-c'].includes(projectTab) && item.key === 'workers')
         const hasChildren = Array.isArray(item.children)
         return (
           <React.Fragment key={item.key}>
@@ -232,6 +256,19 @@ export default function Sidebar({
         </nav>
 
         <div className={styles.sidebarFooter}>
+          {portal && isAdmin && !isProjectMode && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={styles.techAdminLink}
+              onClick={() => onNavigate('admin-console')}
+              title="Mở Cổng Quản trị Kỹ thuật hệ thống (/admin)"
+            >
+              <ShieldCheck size={15} />
+              <span className={styles.navLabel}>Quản trị kỹ thuật</span>
+              <ExternalLink size={13} aria-hidden="true" />
+            </button>
+          )}
           <div className={styles.copyright}>© {new Date().getFullYear()} Môi Trường Bảo Châu</div>
         </div>
       </aside>

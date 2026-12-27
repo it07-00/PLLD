@@ -39,7 +39,7 @@ class PlatformTest extends TestCase
             ->call('backups', 'backups', [])->assertReturned(['status' => 403, 'error' => 'Bạn không có quyền thực hiện thao tác này.'])
             ->call('records', 'purge', [])->assertReturned(['status' => 403, 'error' => 'Bạn không có quyền thực hiện thao tác này.'])
             ->call('team', 'users', [])->assertReturned(['status' => 403, 'error' => 'Bạn không có quyền thực hiện thao tác này.']);
-        $this->signIn($admin)->assertJsonPath('home', '/admin/projects');
+        $this->signIn($admin)->assertJsonPath('home', '/');
         $old->call('loadWorkspace')->assertReturned(['status' => 401, 'error' => 'Phiên làm việc đã thay đổi. Hãy đăng nhập lại.']);
         $this->postJson('/dang-xuat')->assertNoContent();
         $this->assertGuest();
@@ -346,7 +346,7 @@ class PlatformTest extends TestCase
             $id = DB::table('occ_projects')->insertGetId(['company' => 'QA', 'name' => 'Project-'.$role, 'rules' => '{}', 'agency' => 'Lab']);
             DB::table('occ_members')->insert(['user_id' => $staff->id, 'role' => $role, 'project' => $id]);
         }
-        $this->signIn($staff)->assertJsonPath('home', '/viec-cua-toi');
+        $this->signIn($staff)->assertJsonPath('home', '/?page=tasks');
         Livewire::actingAs($staff)->test(SurveyQueue::class)
             ->assertSee('Project-surveyor')->assertDontSee('Project-viewer')->assertDontSee('Project-manager')
             ->set('project', $id)->assertSee('Không còn quyền khảo sát')->assertDontSee('Project-manager');

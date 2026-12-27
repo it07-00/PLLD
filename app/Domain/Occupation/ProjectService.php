@@ -15,7 +15,7 @@ final class ProjectService
     public function execute(User $actor, array $input): array
     {
         $op = is_string($input['op'] ?? null) ? trim($input['op']) : '';
-        $readOnly = in_array($op, ['list', 'home', 'open', 'survey', 'photo', 'history', 'audit', 'detail', 'reportPage'], true)
+        $readOnly = in_array($op, ['list', 'myTasks', 'systemAudit', 'systemAuditDetail', 'home', 'open', 'survey', 'photo', 'history', 'audit', 'detail', 'reportPage'], true)
             || ($op === 'sharedCatalog' && trim((string) ($input['sub'] ?? '')) === '');
         if ($readOnly) {
             return $this->handle(new OccRepository($this->db, $actor->getKey()), $actor->profile(), $input);
@@ -45,6 +45,22 @@ final class ProjectService
             $assignments = $admin ? $db->rows('SELECT m.project,m.user_id,m.role,u.username,u.full_name,p.company,p.name project_name FROM occ_members m JOIN plld_users u ON u.id=m.user_id JOIN occ_projects p ON p.id=m.project ORDER BY p.id DESC,u.username') : [];
 
             return ['projects' => $db->enrichedProjects($admin, $uid), 'assignments' => $assignments];
+        }
+        if ($op === 'myTasks') {
+            return $this->myTasks($db, $admin, $uid, $b);
+        }
+        if ($op === 'systemAudit') {
+            $this->occAccess($admin);
+
+            return $this->systemAudit($db, $b);
+        }
+        if ($op === 'systemAuditDetail') {
+            $this->occAccess($admin);
+            $log = $db->one('SELECT a.id,a.project,a.job,a.worker,a.op,a.created,a.payload,p.company,p.name project_name,u.username,u.full_name FROM occ_audit a JOIN occ_projects p ON p.id=a.project JOIN plld_users u ON u.id=a.actor WHERE a.id=?', [whole($b['id'] ?? null)]);
+            $log['data'] = unpackOcc($log['payload']);
+            unset($log['payload']);
+
+            return ['audit' => $log];
         }
         if ($op === 'sharedCatalog') {
             $sub = field($b, 'sub', 20, false);
@@ -700,5 +716,180 @@ final class ProjectService
         $db->saveSetting('occ_meta:'.$pid, $meta);
 
         return $meta;
+    }
+
+    /**
+     * @param  array<string, mixed>  $b
+     * @return array<string, mixed>
+     */
+    private function myTasks(OccRepository $db, bool $admin, int $uid, array $b): array
+    {
+        $projects = $admin
+            ? $db->rows('SELECT id,company,name FROM occ_projects ORDER BY id DESC')
+            : $db->rows(
+                "SELECT p.id,p.company,p.name FROM occ_projects p JOIN occ_members m ON m.project=p.id WHERE m.user_id=? AND m.role='surveyor' ORDER BY p.id DESC",
+                [$uid]
+            );
+
+        if ($projects === []) {
+            return [
+                'projects' => [],
+                'currentProjectId' => 0,
+                'denied' => false,
+                'jobs' => [],
+                'shifts' => [],
+                'counts' => ['total' => 0, 'done' => 0],
+                'rows' => [],
+                'pagination' => ['page' => 1, 'lastPage' => 1, 'total' => 0],
+            ];
+        }
+
+        $requestedPid = isset($b['project']) && is_numeric($b['project']) ? (int) $b['project'] : 0;
+        $allowedIds = array_map(static fn (array $p): int => (int) $p['id'], $projects);
+        if ($requestedPid > 0 && ! in_array($requestedPid, $allowedIds, true)) {
+            return [
+                'projects' => $projects,
+                'currentProjectId' => 0,
+                'denied' => true,
+                'jobs' => [],
+                'shifts' => [],
+                'counts' => ['total' => 0, 'done' => 0],
+                'rows' => [],
+                'pagination' => ['page' => 1, 'lastPage' => 1, 'total' => 0],
+            ];
+        }
+
+        $currentPid = $requestedPid > 0 ? $requestedPid : (int) $projects[0]['id'];
+        $jobs = $db->rows(
+            'SELECT id,factory,department,name,site,state FROM occ_jobs WHERE project=? ORDER BY name,id',
+            [$currentPid]
+        );
+
+        $filterJob = isset($b['job']) && is_numeric($b['job']) ? (int) $b['job'] : 0;
+        $filterShift = field($b, 'shift', 64, false);
+        $showAll = ! empty($b['all']);
+        $search = field($b, 'query', 160, false);
+        $page = max(1, isset($b['page']) && is_numeric($b['page']) ? (int) $b['page'] : 1);
+        $perPage = 25;
+
+        $whereBase = 'WHERE w.project=? AND w.project=j.project';
+        $argsBase = [$currentPid];
+        if ($filterJob > 0) {
+            $whereBase .= ' AND w.job=?';
+            $argsBase[] = $filterJob;
+        }
+
+        $shiftRows = $db->rows(
+            "SELECT DISTINCT w.shift FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id JOIN occ_jobs j ON j.id=w.job $whereBase ORDER BY w.shift",
+            $argsBase
+        );
+        $shifts = array_values(array_map(static fn (array $r): string => (string) $r['shift'], $shiftRows));
+
+        if ($filterShift !== '') {
+            $whereBase .= ' AND w.shift=?';
+            $argsBase[] = $filterShift;
+        }
+
+        $countSummary = $db->rows(
+            "SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN s.done=1 THEN 1 ELSE 0 END),0) done FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id JOIN occ_jobs j ON j.id=w.job $whereBase",
+            $argsBase
+        )[0] ?? ['total' => 0, 'done' => 0];
+
+        $whereList = $whereBase;
+        $argsList = $argsBase;
+        if (! $showAll) {
+            $whereList .= " AND s.done=0 AND j.state NOT IN ('approved','confirmed')";
+        }
+        if ($search !== '') {
+            $term = '%'.$search.'%';
+            $whereList .= ' AND (w.name LIKE ? OR w.code LIKE ?)';
+            $argsList[] = $term;
+            $argsList[] = $term;
+        }
+
+        $filteredTotal = (int) ($db->scalar(
+            "SELECT COUNT(*) FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id JOIN occ_jobs j ON j.id=w.job $whereList",
+            $argsList
+        ) ?? 0);
+
+        $lastPage = max(1, (int) ceil($filteredTotal / $perPage));
+        $safePage = min($page, $lastPage);
+        $offset = ($safePage - 1) * $perPage;
+
+        $rows = $db->rows(
+            "SELECT w.id,w.code,w.name,w.shift,w.job,j.name title,j.site,s.revision,s.done,s.modified,j.state FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id JOIN occ_jobs j ON j.id=w.job $whereList ORDER BY s.done ASC, CASE WHEN s.revision>0 THEN 0 ELSE 1 END ASC, s.modified DESC, w.id ASC LIMIT $perPage OFFSET $offset",
+            $argsList
+        );
+
+        return [
+            'projects' => $projects,
+            'currentProjectId' => $currentPid,
+            'denied' => false,
+            'jobs' => $jobs,
+            'shifts' => $shifts,
+            'counts' => [
+                'total' => (int) $countSummary['total'],
+                'done' => (int) $countSummary['done'],
+            ],
+            'rows' => $rows,
+            'pagination' => [
+                'page' => $safePage,
+                'lastPage' => $lastPage,
+                'total' => $filteredTotal,
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $b
+     * @return array<string, mixed>
+     */
+    private function systemAudit(OccRepository $db, array $b): array
+    {
+        $filterProject = isset($b['project']) && is_numeric($b['project']) ? (int) $b['project'] : 0;
+        $filterOp = field($b, 'action', 32, false);
+        $search = field($b, 'query', 160, false);
+        $page = max(1, isset($b['page']) && is_numeric($b['page']) ? (int) $b['page'] : 1);
+        $perPage = 30;
+
+        $clauses = ['1=1'];
+        $args = [];
+        if ($filterProject > 0) {
+            $clauses[] = 'a.project=?';
+            $args[] = $filterProject;
+        }
+        if ($filterOp !== '') {
+            $clauses[] = 'a.op=?';
+            $args[] = $filterOp;
+        }
+        if ($search !== '') {
+            $term = '%'.$search.'%';
+            $clauses[] = '(p.company LIKE ? OR p.name LIKE ? OR u.username LIKE ? OR u.full_name LIKE ? OR COALESCE(j.name,\'\') LIKE ?)';
+            array_push($args, $term, $term, $term, $term, $term);
+        }
+
+        $where = implode(' AND ', $clauses);
+        $total = (int) ($db->scalar(
+            "SELECT COUNT(*) FROM occ_audit a JOIN occ_projects p ON p.id=a.project JOIN plld_users u ON u.id=a.actor LEFT JOIN occ_jobs j ON j.id=a.job WHERE $where",
+            $args
+        ) ?? 0);
+
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $safePage = min($page, $lastPage);
+        $offset = ($safePage - 1) * $perPage;
+
+        $rows = $db->rows(
+            "SELECT a.id,a.project,p.company,p.name project_name,a.job,j.name job_name,a.worker,a.op,a.created,u.username,u.full_name FROM occ_audit a JOIN occ_projects p ON p.id=a.project JOIN plld_users u ON u.id=a.actor LEFT JOIN occ_jobs j ON j.id=a.job WHERE $where ORDER BY a.id DESC LIMIT $perPage OFFSET $offset",
+            $args
+        );
+
+        return [
+            'rows' => $rows,
+            'pagination' => [
+                'page' => $safePage,
+                'lastPage' => $lastPage,
+                'total' => $total,
+            ],
+        ];
     }
 }

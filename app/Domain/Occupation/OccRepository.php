@@ -122,9 +122,13 @@ final class OccRepository
         $ids = array_column($projects, 'id');
         $in = implode(',', array_fill(0, count($ids), '?'));
 
-        $jobs = $this->rows("SELECT id,project,factory,population,margin,state,result FROM occ_jobs WHERE project IN ($in) ORDER BY id", $ids);
+        $jobs = $this->rows("SELECT id,project,factory,department,name,site,population,margin,state,result FROM occ_jobs WHERE project IN ($in) ORDER BY id", $ids);
         $workerStats = $this->rows(
             "SELECT w.project,COUNT(*) total,SUM(CASE WHEN s.done=1 THEN 1 ELSE 0 END) done,SUM(CASE WHEN s.b_count>0 THEN 1 ELSE 0 END) b_done,SUM(CASE WHEN s.c_count>0 THEN 1 ELSE 0 END) c_done FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id WHERE w.project IN ($in) GROUP BY w.project",
+            $ids
+        );
+        $jobWorkerStats = $this->rows(
+            "SELECT w.job,COUNT(*) total,SUM(CASE WHEN s.done=1 THEN 1 ELSE 0 END) done FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id WHERE w.project IN ($in) GROUP BY w.job",
             $ids
         );
         $measureStats = $this->rows(
@@ -135,6 +139,13 @@ final class OccRepository
         $wByProj = [];
         foreach ($workerStats as $ws) {
             $wByProj[(int) $ws['project']] = $ws;
+        }
+        $wByJob = [];
+        foreach ($jobWorkerStats as $jws) {
+            $wByJob[(int) $jws['job']] = [
+                'total' => (int) $jws['total'],
+                'done' => (int) $jws['done'],
+            ];
         }
         $mByProj = [];
         foreach ($measureStats as $ms) {
@@ -159,12 +170,15 @@ final class OccRepository
             $classified = 0;
             $planned = 0;
             $levels = ['I' => 0, 'II' => 0, 'III' => 0, 'IV' => 0, 'V' => 0, 'VI' => 0];
+            $jobsSummary = [];
             foreach ($pJobs as $j) {
+                $jid = (int) $j['id'];
                 if ($j['factory'] !== '') {
                     $factories[$j['factory']] = true;
                 }
                 $population += (int) $j['population'];
-                $required += sampleSize((int) $j['population'], (float) $j['margin']);
+                $reqSample = sampleSize((int) $j['population'], (float) $j['margin']);
+                $required += $reqSample;
                 if ($j['state'] === 'approved') {
                     $approved++;
                 }
@@ -175,9 +189,23 @@ final class OccRepository
                 if (! empty($res['plan'])) {
                     $planned++;
                 }
-                if (! empty($res['level']) && isset($levels[$res['level']])) {
-                    $levels[$res['level']]++;
+                $jLevel = ! empty($res['level']) && isset($levels[$res['level']]) ? $res['level'] : null;
+                if ($jLevel !== null) {
+                    $levels[$jLevel]++;
                 }
+                $jw = $wByJob[$jid] ?? ['total' => 0, 'done' => 0];
+                $jobsSummary[] = [
+                    'id' => $jid,
+                    'factory' => $j['factory'],
+                    'department' => $j['department'],
+                    'name' => $j['name'],
+                    'site' => $j['site'],
+                    'state' => $j['state'],
+                    'level' => $jLevel,
+                    'required' => $reqSample,
+                    'workersCount' => $jw['total'],
+                    'doneSurveys' => $jw['done'],
+                ];
             }
             $ws = $wByProj[$pid] ?? ['total' => 0, 'done' => 0, 'b_done' => 0, 'c_done' => 0];
             $wTotal = (int) $ws['total'];
@@ -214,6 +242,7 @@ final class OccRepository
             $p['measuresCount'] = $mCount;
             $p['levels'] = $levels;
             $p['progress'] = $progress;
+            $p['jobsSummary'] = $jobsSummary;
         }
 
         return $projects;

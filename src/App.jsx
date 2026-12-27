@@ -3,7 +3,7 @@ import FieldTask from './occupation/FieldTask'
 import SystemPortal from './workspace/SystemPortal'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FolderKanban, RefreshCw, Server, WifiOff } from 'lucide-react'
-import Sidebar, { PROJECT_NAV, SYSTEM_NAV } from './components/Layout/Sidebar'
+import Sidebar, { ADMIN_ONLY_SECTIONS, PROJECT_NAV, SYSTEM_NAV } from './components/Layout/Sidebar'
 import Topbar from './components/Layout/Topbar'
 import Settings from './components/Settings/Settings'
 import Login from './components/Auth/Login'
@@ -63,6 +63,9 @@ function Workspace({ api, auth, locked, login }) {
   // Two-tier Project-based Workspace state
   const urlParams = useMemo(() => new URLSearchParams(location.search), [])
   const initialPid = urlParams.get('project') ? Number(urlParams.get('project')) : null
+  const [returnSection, setReturnSection] = useState(() =>
+    urlParams.get('return') === 'tasks' ? 'tasks' : 'projects'
+  )
   const [systemSection, setSystemSection] = useState(() => {
     const page = urlParams.get('page')
     if (page === 'data') return 'settings'
@@ -219,10 +222,12 @@ function Workspace({ api, auth, locked, login }) {
     }
   }
 
-  function openProject(pid, tab = 'overview') {
+  function openProject(pid, tab = 'overview', opts = {}) {
     if (occDirty.current && !confirm('Phiếu chưa lưu xong. Vẫn bỏ thay đổi và chuyển dự án?')) return
     occDirty.current = false
     const found = projects.find(p => Number(p.id) === Number(pid))
+    const backTarget = opts.returnTo || 'projects'
+    setReturnSection(backTarget)
     setActiveProjectId(Number(pid))
     setActiveProjectInfo(found || null)
     setProjectTab(tab)
@@ -231,21 +236,30 @@ function Workspace({ api, auth, locked, login }) {
     const url = new URL(location.href)
     url.search = ''
     url.searchParams.set('project', String(pid))
+    if (tab && tab !== 'overview') url.searchParams.set('tab', tab)
+    if (opts.job) url.searchParams.set('job', String(opts.job))
+    if (opts.worker) url.searchParams.set('worker', String(opts.worker))
+    if (opts.pending) url.searchParams.set('pending', '1')
+    if (backTarget === 'tasks') url.searchParams.set('return', 'tasks')
     history.replaceState(null, '', url)
     if (window.innerWidth <= 900) setOpen(false)
     window.scrollTo(0, 0)
   }
 
-  function exitProject(nextSection = 'projects') {
+  function exitProject(nextSection) {
     if (occDirty.current && !confirm('Phiếu chưa lưu xong. Vẫn bỏ thay đổi và rời không gian dự án?')) return
+    const targetSection = nextSection || returnSection || 'projects'
     occDirty.current = false
     setActiveProjectId(null)
     setActiveProjectInfo(null)
-    setSystemSection(nextSection)
+    setSystemSection(targetSection)
+    setReturnSection('projects')
     setProblem('')
     const url = new URL(location.href)
     url.search = ''
-    url.searchParams.set('page', nextSection)
+    if (targetSection !== 'overview') {
+      url.searchParams.set('page', targetSection)
+    }
     history.replaceState(null, '', url)
     loadProjects()
     if (window.innerWidth <= 900) setOpen(false)
@@ -256,14 +270,17 @@ function Workspace({ api, auth, locked, login }) {
     if (pending.current || loading) return
     if (occDirty.current && !confirm('Phiếu chưa lưu xong. Vẫn bỏ thay đổi và rời trang?')) return
     occDirty.current = false
-    if (['admin','tasks','directory'].includes(next)) {
-      location.assign({ admin: '/admin', tasks: '/viec-cua-toi', directory: admin ? '/admin/projects' : '/du-an' }[next])
+    if (next === 'admin-console') {
+      if (admin) location.assign('/admin')
       return
     }
-    if (webPortal) history.replaceState(null, '', next==='overview'?'/':'/?page='+encodeURIComponent(next))
+    const safeNext = !admin && ADMIN_ONLY_SECTIONS.includes(next) ? 'overview' : next
+    if (webPortal) {
+      history.replaceState(null, '', safeNext === 'overview' ? '/' : '/?page=' + encodeURIComponent(safeNext))
+    }
     setActiveProjectId(null)
     setActiveProjectInfo(null)
-    setSystemSection(next)
+    setSystemSection(safeNext)
     setProblem('')
     if (window.innerWidth <= 900) setOpen(false)
     window.scrollTo(0, 0)
@@ -302,18 +319,21 @@ function Workspace({ api, auth, locked, login }) {
   }
 
   const currentUser = data?.user || auth.user
+  const effectiveSection =
+    !admin && ADMIN_ONLY_SECTIONS.includes(systemSection) ? 'overview' : systemSection
   const currentProjectSummary =
     activeProjectInfo || projects.find(p => Number(p.id) === Number(activeProjectId)) || null
 
+  const activeNavEntry = SYSTEM_NAV.find(x => x.key === effectiveSection)
   const pageTitle = activeProjectId
     ? PROJECT_NAV.find(x => x.key === projectTab)?.label || 'Không gian dự án'
-    : SYSTEM_NAV.find(x => x.key === systemSection)?.label || 'Tổng quan'
+    : (!admin && activeNavEntry?.staffLabel ? activeNavEntry.staffLabel : activeNavEntry?.label) || 'Tổng quan'
 
   return (
     <>
       <Sidebar
         mode={activeProjectId ? 'project' : 'system'}
-        currentPage={systemSection}
+        currentPage={effectiveSection}
         onNavigate={navigateSystem}
         activeProject={currentProjectSummary}
         projectTab={projectTab}
@@ -338,7 +358,8 @@ function Workspace({ api, auth, locked, login }) {
           setBSub(sub)
           if (window.innerWidth <= 900) setOpen(false)
         }}
-        onExitProject={() => exitProject('projects')}
+        onExitProject={() => exitProject()}
+        returnLabel={returnSection === 'tasks' ? 'Việc của tôi' : 'Tất cả dự án'}
         isOpen={open}
         onClose={() => setOpen(false)}
         onToggle={() => setOpen(v => !v)}
@@ -350,7 +371,7 @@ function Workspace({ api, auth, locked, login }) {
 
       <div className={styles.mainArea + (!open ? ' ' + styles.mainExpanded : '')}>
         <Topbar
-          currentPage={activeProjectId ? projectTab : systemSection}
+          currentPage={activeProjectId ? projectTab : effectiveSection}
           isOpen={open}
           onToggleSidebar={() => setOpen(v => !v)}
           authUser={currentUser}
@@ -359,7 +380,7 @@ function Workspace({ api, auth, locked, login }) {
           onQuickSearch={q => {
             setQuickQuery(q || '')
             if (activeProjectId) exitProject('projects')
-            else if (!['projects', 'customers'].includes(systemSection)) navigateSystem('projects')
+            else if (!['projects', 'customers'].includes(effectiveSection)) navigateSystem('projects')
           }}
           actions={
             <>
@@ -390,7 +411,7 @@ function Workspace({ api, auth, locked, login }) {
                 <RefreshCw size={14} />
               </button>
 
-              {!activeProjectId && systemSection !== 'projects' && (
+              {!activeProjectId && effectiveSection !== 'projects' && (
                 <Button onClick={() => navigateSystem('projects')} disabled={busy || loading}>
                   <FolderKanban size={16} /> Chọn dự án ({projects.length})
                 </Button>
@@ -464,12 +485,12 @@ function Workspace({ api, auth, locked, login }) {
               onTabChange={setProjectTab}
               bSub={bSub}
               onChangeBSub={setBSub}
-              onExitProject={() => exitProject('projects')}
+              onExitProject={() => exitProject()}
               onProjectLoaded={({ project, meta }) =>
                 setActiveProjectInfo(prev => ({ ...(prev || {}), ...project, meta }))
               }
             />
-          ) : systemSection === 'settings' ? (
+          ) : effectiveSection === 'settings' ? (
             <Settings
               records={records}
               authUser={data.user}
@@ -496,7 +517,7 @@ function Workspace({ api, auth, locked, login }) {
             />
           ) : (
             <SystemPortal
-              section={systemSection}
+              section={effectiveSection}
               api={api}
               authUser={data.user}
               defaultAgency={data.settings?.companyName || 'Môi Trường Bảo Châu'}
