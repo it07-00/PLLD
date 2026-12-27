@@ -87,7 +87,7 @@ function ruleInput(array $r): array
 {
     $code = field($r, 'code', 40);
     insist(preg_match('/^[1-9]\d?(?:\.[a-zA-Z0-9]+)*$/D', $code), 'Mã bắt đầu bằng số yếu tố.');
-    $factor = whole($code === strval((int) $code) ? $code : explode('.', $code)[0], 1, 23);
+    $factor = whole($code === (string) ((int) $code) ? $code : explode('.', $code)[0], 1, 23);
     $group = $factor <= 10 ? 'A' : ($factor <= 17 ? 'B' : 'C');
     $type = field($r, 'type', 20);
     insist(in_array($type, $group === 'A' ? ['number', 'choice'] : ['number', 'choice', 'difference', 'increase', 'decrease'], true), 'Kiểu dữ liệu không hợp lệ.');
@@ -215,9 +215,9 @@ function sampleSize(int $n, float $percent): int
 }
 function adjustment(array $r, int $duration, int $shift, array $row): array
 {
-    $permitted = ($row['limit'] ?? '') !== '' ? numberOf($row['limit'],0.000001) : null;
+    $permitted = ($row['limit'] ?? '') !== '' ? numberOf($row['limit'], 0.000001) : null;
     if ($permitted !== null) {
-        field($row,'reference');
+        field($row, 'reference');
     }
     $threshold = $permitted !== null ? $permitted * 0.5 : $shift * ($r['short'] ? 0.25 : 0.5);
 

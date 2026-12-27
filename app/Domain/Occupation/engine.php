@@ -60,6 +60,7 @@ function linkedResult(array $rule, array $links, array $row): array
     $sum = 0;
     $total = 0;
     $parts = [];
+    $x = [];
     foreach ($links as [$m,$ex]) {
         if (! empty($row['sources']) && ! in_array($m['id'], $row['sources'])) {
             continue;
@@ -182,5 +183,5 @@ function packOcc($data): string
 }
 function unpackOcc($value): array
 {
-    return $value === null ? [] : json_decode($value,true,512,JSON_THROW_ON_ERROR);
+    return $value === null ? [] : json_decode($value, true, 512, JSON_THROW_ON_ERROR);
 }

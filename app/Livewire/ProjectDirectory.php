@@ -23,11 +23,6 @@ class ProjectDirectory extends Component
     #[Url]
     public string $business = '';
 
-    public function updatedBusiness(): void
-    {
-        $this->resetPage();
-    }
-
     public string $query = '';
 
     #[Url]
@@ -42,6 +37,11 @@ class ProjectDirectory extends Component
     public bool $creating = false;
 
     public ?int $expanded = null;
+
+    public function updatedBusiness(): void
+    {
+        $this->resetPage();
+    }
 
     public function updatedQuery(): void
     {

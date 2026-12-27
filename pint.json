@@ -1,0 +1,38 @@
+{
+    "preset": "laravel",
+    "rules": {
+        "array_push": true,
+        "backtick_to_shell_exec": true,
+        "date_time_immutable": false,
+        "declare_strict_types": false,
+        "lowercase_keywords": true,
+        "lowercase_static_reference": true,
+        "modernize_types_casting": true,
+        "no_superfluous_elseif": true,
+        "no_unused_imports": true,
+        "no_useless_else": true,
+        "ordered_class_elements": {
+            "order": [
+                "use_trait",
+                "case",
+                "constant",
+                "property",
+                "construct",
+                "destruct"
+            ]
+        },
+        "ordered_imports": {
+            "sort_algorithm": "alpha"
+        },
+        "simplified_if_return": true,
+        "strict_param": false
+    },
+    "exclude": [
+        "bootstrap/cache",
+        "node_modules",
+        "public/build",
+        "release",
+        "storage",
+        "vendor"
+    ]
+}

@@ -123,4 +123,10 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'bootstrap' => [
+        'admin' => (string) env('PLLD_BOOTSTRAP_ADMIN', ''),
+        'password' => (string) env('PLLD_BOOTSTRAP_PASSWORD', ''),
+        'seed_sample' => (bool) env('PLLD_SEED_SAMPLE', false),
+    ],
+
 ];

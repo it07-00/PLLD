@@ -63,7 +63,7 @@ class SurveyQueue extends Component
         $jobs = $current?->jobs()->orderBy('name')->get(['id', 'factory', 'department', 'name', 'site', 'state']) ?? collect();
         $base = DB::table('occ_workers as w')->join('occ_surveys as s', 's.worker', '=', 'w.id')
             ->join('occ_jobs as j', 'j.id', '=', 'w.job')
-            ->where('w.project', $current?->id ?? 0)->whereColumn('w.project', 'j.project')
+            ->where('w.project', $current ? $current->id : 0)->whereColumn('w.project', 'j.project')
             ->when($this->job, fn ($q) => $q->where('w.job', $this->job));
         $shifts = (clone $base)->distinct()->orderBy('w.shift')->pluck('w.shift');
         $base->when($this->shift !== '', fn ($q) => $q->where('w.shift', $this->shift));

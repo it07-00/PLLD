@@ -197,7 +197,7 @@ final class ProjectService
             $jobIds = array_column($db->rows('SELECT id FROM occ_jobs WHERE project=?', [$pid]), 'id');
             if ($jobIds) {
                 $inJ = implode(',', array_fill(0, count($jobIds), '?'));
-                $workerIds = array_column($db->rows("SELECT id FROM occ_workers WHERE project=?", [$pid]), 'id');
+                $workerIds = array_column($db->rows('SELECT id FROM occ_workers WHERE project=?', [$pid]), 'id');
                 if ($workerIds) {
                     $inW = implode(',', array_fill(0, count($workerIds), '?'));
                     $db->sql("DELETE FROM occ_photos WHERE worker IN ($inW)", $workerIds);
@@ -308,6 +308,8 @@ final class ProjectService
 
             return compact('job', 'check', 'jobs', 'meta') + $d;
         }
+        $wid = null;
+        $w = null;
         if (in_array($op, ['survey', 'history', 'photo', 'upload', 'save', 'recover', 'exposure'], true)) {
             $wid = whole($b['worker'] ?? null);
             $w = $db->surveys($jid, $wid)[0] ?? null;
@@ -360,7 +362,7 @@ final class ProjectService
             'reviewer' => ['calculate', 'confirm', 'return', 'savePlan'],
             'approver' => ['approve', 'return'],
         ];
-        $this->occAccess(in_array($op, $admin ? array_merge(...array_values($rights)) : $rights[$role] ?? [], true));
+        $this->occAccess(in_array($op, $admin ? array_merge(...array_values($rights)) : ($rights[$role] ?? []), true));
         insist($job['state'] !== 'confirmed' || in_array($op, ['return', 'approve'], true), 'Đã xác nhận. Hãy trả về sửa trước khi thay đổi.', 409);
         $out = [];
         $audit = $b;
@@ -380,7 +382,8 @@ final class ProjectService
         if (in_array($op, $rights['surveyor'], true)) {
             if ($op === 'upload') {
                 $bytes = base64_decode(field($b, 'image', 1500000), true);
-                insist($bytes && (@getimagesizefromstring($bytes)[2] ?? null) === IMAGETYPE_JPEG, 'Chỉ nhận ảnh JPEG tối đa 1 MB.');
+                $imageInfo = @getimagesizefromstring((string) $bytes);
+                insist($bytes && is_array($imageInfo) && $imageInfo[2] === IMAGETYPE_JPEG, 'Chỉ nhận ảnh JPEG tối đa 1 MB.');
                 $code = field($b, 'code', 40);
                 insist(isset($job['rules'][$code]), 'Sai mã chỉ tiêu.');
                 $id = $db->insert('INSERT INTO occ_photos(worker,code,image) VALUES(?,?,?)', [$wid, $code, $bytes]);
@@ -495,7 +498,7 @@ final class ProjectService
                 }
             }
         }
-        if ($result === null && $state === 'draft' && isset($job['result']['plan'])) {
+        if ($result === null && isset($job['result']['plan'])) {
             $result = ['plan' => $job['result']['plan']];
         }
         if ($op === 'return') {
@@ -660,15 +663,15 @@ final class ProjectService
                     $r = $job['rules'][$code] ?? null;
                     insist($r && $r['group'] === 'A', 'Không có mã A này trong danh mục.');
                     measureResult($r, $row);
-                    $pos = $db->position($jid,field($row,'position',140));
+                    $pos = $db->position($jid, field($row, 'position', 140));
                     $rows[$i]['id'] = $db->insert('INSERT INTO occ_measures(job,position_id,shift,code,measured,payload) VALUES(?,?,?,?,?,?)',
-                        [$jid, $pos, field($row,'shift',64), $code, $row['times'][0], packOcc($row)]);
+                        [$jid, $pos, field($row, 'shift', 64), $code, $row['times'][0], packOcc($row)]);
                 } elseif ($op === 'exposure') {
-                    $minutes = whole($row['minutes'] ?? null,1,$w['minutes']);
+                    $minutes = whole($row['minutes'] ?? null, 1, $w['minutes']);
                     $totalMinutes += $minutes;
-                    insist($totalMinutes <= $w['minutes'],'Vượt tổng phút trong ca.');
-                    $position = $db->position($jid,field($row,'position',140));
-                    $db->sql('INSERT INTO occ_exposures VALUES(?,?,?,?,?)',[$jid, $w['id'], $position, $minutes, field($row,'basis')]);
+                    insist($totalMinutes <= $w['minutes'], 'Vượt tổng phút trong ca.');
+                    $position = $db->position($jid, field($row, 'position', 140));
+                    $db->sql('INSERT INTO occ_exposures VALUES(?,?,?,?,?)', [$jid, $w['id'], $position, $minutes, field($row, 'basis')]);
                 }
             } catch (DomainException $e) {
                 throw new DomainException('Dòng '.($i + 1).' · '.$e->getMessage());

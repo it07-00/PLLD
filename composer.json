@@ -18,6 +18,7 @@
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
+        "larastan/larastan": "*",
         "laravel/pail": "^1.2.5",
         "laravel/pint": "^1.27",
         "mockery/mockery": "^1.6",
@@ -43,9 +44,20 @@
         }
     },
     "scripts": {
+        "format": "pint",
+        "lint": "pint --test",
+        "analyse": "phpstan analyse --memory-limit=512M --no-progress",
         "test": [
             "@php artisan config:clear --ansi",
             "@php artisan test"
+        ],
+        "test:domain": "@php tests/occupation.php",
+        "doctor": "@php artisan plld:doctor",
+        "quality": [
+            "@composer lint",
+            "@composer analyse",
+            "@composer test:domain",
+            "@composer test"
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",

@@ -4,21 +4,25 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use function App\Domain\Occupation\inspectJob;
+use function App\Domain\Occupation\inspectSurvey;
+use function App\Domain\Occupation\measureResult;
+
 use App\Domain\Occupation\OccRepository;
+
+use function App\Domain\Occupation\packOcc;
+
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
-use function App\Domain\Occupation\inspectJob;
-use function App\Domain\Occupation\inspectSurvey;
-use function App\Domain\Occupation\measureResult;
-use function App\Domain\Occupation\packOcc;
-
 class SampleProjectSeeder extends Seeder
 {
     private const COMPANY = 'Công ty TNHH Sản xuất Cơ khí & Điện tử An Phát';
+
     private const PROJECT_NAME = 'Phân loại lao động – Năm 2026';
+
     private const AGENCY = 'Môi Trường Bảo Châu';
 
     public function run(): void
@@ -461,6 +465,9 @@ class SampleProjectSeeder extends Seeder
         ];
     }
 
+    /**
+     * @return list<array<string, mixed>>
+     */
     private function jobConfigs(): array
     {
         return [

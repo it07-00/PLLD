@@ -1,0 +1,3 @@
+# Liên kết phiên Web Portal với bản ghi Sanctum Token để thu hồi tức thời
+
+Phiên đăng nhập Web (Livewire và Filament) không chỉ dựa vào cookie/file session của Laravel mà luôn gắn kèm mã định danh (`plld_token_id`) của một bản ghi Sanctum token có thời hạn trong cơ sở dữ liệu, và không bao giờ trả chuỗi plain-text token ra trình duyệt. Khi quản trị viên khóa tài khoản, hạ quyền hoặc người dùng đổi mật khẩu, observer trên `User` xóa toàn bộ token của tài khoản đó, khiến mọi phiên Web lẫn ứng dụng Desktop Electron bị thu hồi quyền truy cập ngay ở request kế tiếp mà không phụ thuộc vào trình điều khiển lưu trữ session (file, cookie hay database).
