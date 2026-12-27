@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { LOGO_BASE64 } from '../../store/logo'
-import { defaultUrl, loginWithServer } from '../../store/api.mjs'
+import { loginWithServer } from '@plld/session'
 import { Eye, EyeOff } from 'lucide-react'
 import styles from './Login.module.css'
 
@@ -71,7 +71,7 @@ export default function Login({ onSuccess, previous, onCancel }) {
       const session = await loginWithServer({
         username,
         password,
-        apiUrl: previous?.apiUrl || defaultUrl(),
+        resume: previous?.user.id,
       })
       await onSuccess(session)
     } catch (err) {

@@ -35,7 +35,7 @@ def wait(proc, number):
 
 
 def api(action, body=None, token='', expected=200):
-    request = Request(URL + '?action=' + action, json.dumps(body).encode() if body is not None else None,
+    request = Request(URL + '/' + action, json.dumps(body).encode() if body is not None else None,
                       headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token})
     try:
         response = urlopen(request, timeout=10)
@@ -47,7 +47,7 @@ def api(action, body=None, token='', expected=200):
 
 
 def exercise():
-    api('sync', {}, expected=410)
+    api('sync', {}, expected=404)
     api('workspace', expected=401)
     admin = api('login', dict(username='admin', password=PASSWORD))['token']
     api('create_user', dict(username='staff', password=PASSWORD), admin)
@@ -132,6 +132,32 @@ def exercise():
     print('API OK', flush=True)
 
 
+def desktop_test(browser):
+    # Keep every test request on the isolated server, including desktop login.
+    build = Path('dist/index.html').read_text(encoding='utf-8')
+    endpoint = 'https://25percent.tech/api/v1'
+    assert endpoint in build and 'workspace-actions' not in build
+    with tempfile.TemporaryDirectory() as folder:
+        html = Path(folder) / 'desktop.html'
+        html.write_text(build.replace(endpoint, ORIGIN + '/api/v1'), encoding='utf-8')
+        page = browser.new_page()
+        try:
+            page.route('**/*', lambda route: route.continue_()
+                       if route.request.url.startswith((ORIGIN + '/', 'file:')) else route.abort())
+            page.goto(html.as_uri())
+            page.fill('#login-username', 'admin')
+            page.fill('#login-password', PASSWORD)
+            with page.expect_response(ORIGIN + '/api/v1/workspace') as workspace:
+                page.get_by_role('button', name='Đăng nhập', exact=True).click()
+            assert workspace.value.ok
+            page.get_by_role('button', name='Đăng xuất tài khoản', exact=True).first.click()
+            page.locator('#login-username').wait_for()
+            assert not page.evaluate("localStorage.getItem('plld_online_auth')")
+            print('Desktop HTML login, workspace and logout via isolated v1 OK')
+        finally:
+            page.close()
+
+
 def browser_test():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -154,7 +180,162 @@ def browser_test():
                 page.screenshot(path=os.path.join(os.environ['QA_IMAGES'], name + '.png'))
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
             assert not errors, errors
+        def backup_workflow(archived=False):
+            def section(label):
+                page.get_by_role('navigation', name='Quản lý dữ liệu').get_by_role('button', name=label).click()
+
+            def approve(label):
+                page.get_by_role('dialog').get_by_role('button', name=label, exact=True).click()
+
+            if archived:
+                section('Thùng rác')
+                click('Khôi phục')
+                approve('Khôi phục')
+                page.get_by_text('Đã khôi phục 1 hồ sơ.').wait_for()
+            section('Sao lưu')
+            click('Tạo bản sao')
+            page.get_by_text('Đã sao lưu 28 hồ sơ', exact=False).wait_for()
+            screen('data-backup')
+            with page.expect_download() as downloaded:
+                click('Tải bản sao')
+            backup_file = downloaded.value.path()
+            assert len(json.loads(backup_file.read_text(encoding='utf-8'))['records']) == 28
+            page.locator('input[type=file]').set_input_files(dict(name='bad.json', mimeType='application/json', buffer=b'{bad'))
+            page.get_by_text('Không đọc được JSON', exact=False).wait_for()
+            page.locator('input[type=file]').set_input_files(dict(name='test.json', mimeType='application/json', buffer=backup_file.read_bytes()))
+            page.get_by_role('dialog').get_by_text('Không có hồ sơ mới').wait_for()
+            click('Hủy')
+            section('Hồ sơ')
+            page.get_by_role('searchbox').last.fill('dang')
+            page.get_by_role('checkbox').first.check()
+            click('Chuyển vào thùng rác')
+            approve('Chuyển vào thùng rác')
+            page.get_by_text('Đã chuyển 8 hồ sơ vào thùng rác.').wait_for()
+            section('Thùng rác')
+            page.get_by_role('button', name='Xóa vĩnh viễn', exact=True).first.click()
+            click('Hủy')
+            assert page.get_by_role('button', name='Khôi phục', exact=True).count() == 8
+            page.get_by_role('button', name='Xóa vĩnh viễn', exact=True).first.click()
+            approve('Xóa vĩnh viễn')
+            page.get_by_text('Đã xóa vĩnh viễn 1 hồ sơ', exact=False).wait_for()
+            page.get_by_role('checkbox').nth(1).check()
+            page.get_by_role('checkbox').nth(2).check()
+            screen('data-trash')
+            click('Xóa vĩnh viễn đã chọn')
+            assert page.get_by_role('dialog').get_by_role('button', name='Xóa vĩnh viễn').is_disabled()
+            page.get_by_role('dialog').get_by_role('textbox').fill('XÓA 2')
+            approve('Xóa vĩnh viễn')
+            page.get_by_text('Đã xóa vĩnh viễn 2 hồ sơ', exact=False).wait_for()
+            section('Sao lưu')
+            click('Xem và khôi phục')
+            page.get_by_role('dialog').get_by_role('checkbox').first.check()
+            screen('data-preview')
+            approve('Khôi phục 8 hồ sơ')
+            page.get_by_text('Đã thêm 3 hồ sơ mới và khôi phục 5 hồ sơ', exact=False).wait_for()
+            section('Hồ sơ')
+            page.get_by_role('searchbox').last.fill('thu ha')
+            page.get_by_role('checkbox').first.check()
+            click('Chuyển vào thùng rác')
+            approve('Chuyển vào thùng rác')
+            page.get_by_text('Đã chuyển 1 hồ sơ vào thùng rác.').wait_for()
+            section('Thùng rác')
+            click('Dọn sạch thùng rác (1)')
+            page.get_by_role('dialog').get_by_role('textbox').fill('XÓA 1')
+            approve('Dọn sạch thùng rác')
+            page.get_by_text('Thùng rác đang trống.').wait_for()
+            section('Sao lưu')
+            click('Xem và khôi phục')
+            approve('Khôi phục 1 hồ sơ')
+            page.get_by_text('Đã thêm 1 hồ sơ mới', exact=False).wait_for()
+
         try:
+            if os.getenv('QA_WORKFLOW'):
+                manifest = json.loads((root / 'public/build/manifest.json').read_text(encoding='utf-8'))
+                main = (root / 'public/build' / manifest['src/main.jsx']['file']).read_text(encoding='utf-8')
+                assert '25percent.tech' not in main and '/api/v1' not in main
+                page.goto(ORIGIN)
+                page.locator('#login-username').wait_for()
+                assert not page.get_by_text('Tùy chọn máy chủ API').count()
+                assert not page.locator('meta[name="plld-api"]').count()
+                rest = []
+                page.on('request', lambda req: rest.append(req.url) if req.url.startswith(ORIGIN + '/api/') else None)
+                page.set_viewport_size({'width':390,'height':844})
+                page.fill('#login-username','surveyor')
+                page.fill('#login-password',PASSWORD)
+                click('Đăng nhập')
+                page.wait_for_url('**/viec-cua-toi*')
+                page.get_by_text('Đang làm',exact=True).first.wait_for()
+                screen('worklist-mobile')
+                page.get_by_role('searchbox').fill('NV0')
+                page.get_by_text('1 / 75',exact=False).first.wait_for(state='hidden')
+                page.get_by_role('link',name='Tiếp tục',exact=True).first.click()
+                page.get_by_label('Lọc nhanh theo tên hoặc mã chỉ tiêu').fill('14.1')
+                assert page.get_by_label('Đầu ca',exact=True).input_value()=='250'
+                page.locator('.field-task .oc-item').first.scroll_into_view_if_needed()
+                screen('field-form')
+                click('Hoàn tất phiếu')
+                page.get_by_text('Đã hoàn tất phiếu',exact=True).wait_for()
+                page.get_by_role('link',name='Người tiếp theo cùng ca →').click()
+                page.get_by_label('Lọc nhanh theo tên hoặc mã chỉ tiêu').fill('14.1')
+                page.get_by_label('Đầu ca',exact=True).fill('201')
+                page.get_by_text('Đã lưu nháp · v1',exact=True).wait_for()
+                page.get_by_role('link',name='← Việc của tôi').click()
+                page.get_by_role('link',name='Tiếp tục',exact=True).first.click()
+                page.get_by_label('Lọc nhanh theo tên hoặc mã chỉ tiêu').fill('14.1')
+                assert page.get_by_label('Đầu ca',exact=True).input_value()=='201'
+                print('Mobile surveyor, resume, finish, next and autosave OK')
+                assert not page.evaluate("Object.keys(localStorage).some(k => k.startsWith('plld_online_'))")
+                page.goto(ORIGIN + '/viec-cua-toi')
+                click('Đăng xuất')
+                page.wait_for_url(ORIGIN + '/')
+                page.set_viewport_size({'width':1440,'height':960})
+                page.goto(ORIGIN)
+                page.fill('#login-username', 'admin')
+                page.fill('#login-password', PASSWORD)
+                click('Đăng nhập')
+                page.wait_for_url('**/admin/projects*')
+                page.get_by_role('button', name='Đăng xuất', exact=True).wait_for()
+                page.goto(ORIGIN+'/admin/projects?mode=companies')
+                page.get_by_role('link',name='Xem dự án →').first.click()
+                page.get_by_role('searchbox').fill('Vận hành')
+                page.get_by_text('Đánh giá xưởng',exact=True).wait_for()
+                click('Xem nghề')
+                page.get_by_text('Vận hành',exact=True).wait_for()
+                page.locator('article.card button').first.wait_for()
+                screen('laravel-projects')
+                page.get_by_role('link',name='Còn 1499 phiếu',exact=False).click()
+                page.get_by_text('Danh sách khảo sát · 1500 người').wait_for()
+                assert page.locator('.oc-roster').get_by_text('NV0 · Nguyễn An',exact=True).count()==0
+                page.set_viewport_size({'width':390,'height':844})
+                page.locator('.oc-roster tr').nth(1).scroll_into_view_if_needed()
+                screen('manager-people')
+                assert page.locator('.oc-roster .oc-scroll').evaluate('el => el.scrollWidth <= el.clientWidth')
+                page.set_viewport_size({'width':1440,'height':960})
+
+                nav = page.get_by_role('navigation', name='Quy trình dự án')
+                assert nav.get_by_role('button').count() == 6
+                nav.scroll_into_view_if_needed()
+                page.evaluate('window.scrollTo(0,0)')
+                screen('workflow')
+                for index, name in enumerate(['survey-jobs','workers','check','score','review','reports']):
+                    nav.get_by_role('button').nth(index).click()
+                    page.wait_for_url('**tab='+name+'*')
+                    assert nav.get_by_role('button').nth(index).get_attribute('aria-current') == 'step'
+                screen('workflow-reports')
+                print('Filament directory, mobile roster and six stages OK')
+                page.goto(ORIGIN+'/?page=data')
+                page.get_by_text('Sao lưu trên máy chủ',exact=True).wait_for()
+                backup_workflow()
+                page.get_by_role('button',name='Đăng xuất tài khoản',exact=True).first.click()
+                page.locator('#login-username').wait_for()
+                assert not rest, rest
+                assert not page.evaluate("Object.keys(localStorage).some(k => k.startsWith('plld_online_'))")
+                print('Laravel web session and Livewire without REST or stored web tokens OK')
+                print('Server backup, restore, individual, selected and full trash purge OK')
+                if os.getenv('QA_DESKTOP'):
+                    desktop_test(browser)
+                return
+
             page.goto(ORIGIN)
             page.fill('#login-username', 'admin')
             page.fill('#login-password', PASSWORD)
@@ -194,71 +375,7 @@ def browser_test():
             page.locator('#filter-query').wait_for()
             click('Cài đặt')
             click('Dữ liệu & Sao lưu')
-            def section(label):
-                page.get_by_role('navigation', name='Quản lý dữ liệu').get_by_role('button', name=label).click()
-
-            def approve(label):
-                page.get_by_role('dialog').get_by_role('button', name=label, exact=True).click()
-
-            section('Thùng rác')
-            click('Khôi phục')
-            approve('Khôi phục')
-            page.get_by_text('Đã khôi phục 1 hồ sơ.').wait_for()
-            section('Sao lưu')
-            click('Tạo bản sao')
-            page.get_by_text('Đã sao lưu 28 hồ sơ', exact=False).wait_for()
-            screen('data-backup')
-            with page.expect_download() as downloaded:
-                click('Tải bản sao')
-            backup_file = downloaded.value.path()
-            assert len(json.loads(backup_file.read_text(encoding='utf-8'))['records']) == 28
-            page.locator('input[type=file]').set_input_files(dict(name='bad.json', mimeType='application/json', buffer=b'{bad'))
-            page.get_by_text('Không đọc được JSON', exact=False).wait_for()
-            page.locator('input[type=file]').set_input_files(dict(name='test.json', mimeType='application/json', buffer=backup_file.read_bytes()))
-            page.get_by_role('dialog').get_by_text('Không có hồ sơ mới').wait_for()
-            click('Hủy')
-            section('Hồ sơ')
-            page.get_by_role('searchbox').fill('dang')
-            page.get_by_role('checkbox').first.check()
-            click('Chuyển vào thùng rác')
-            approve('Chuyển vào thùng rác')
-            page.get_by_text('Đã chuyển 8 hồ sơ vào thùng rác.').wait_for()
-            section('Thùng rác')
-            page.get_by_role('button', name='Xóa vĩnh viễn', exact=True).first.click()
-            click('Hủy')
-            assert page.get_by_role('button', name='Khôi phục', exact=True).count() == 8
-            page.get_by_role('button', name='Xóa vĩnh viễn', exact=True).first.click()
-            approve('Xóa vĩnh viễn')
-            page.get_by_text('Đã xóa vĩnh viễn 1 hồ sơ', exact=False).wait_for()
-            page.get_by_role('checkbox').nth(1).check()
-            page.get_by_role('checkbox').nth(2).check()
-            screen('data-trash')
-            click('Xóa vĩnh viễn đã chọn')
-            assert page.get_by_role('dialog').get_by_role('button', name='Xóa vĩnh viễn').is_disabled()
-            page.get_by_role('dialog').get_by_role('textbox').fill('XÓA 2')
-            approve('Xóa vĩnh viễn')
-            page.get_by_text('Đã xóa vĩnh viễn 2 hồ sơ', exact=False).wait_for()
-            section('Sao lưu')
-            click('Xem và khôi phục')
-            page.get_by_role('dialog').get_by_role('checkbox').first.check()
-            screen('data-preview')
-            approve('Khôi phục 8 hồ sơ')
-            page.get_by_text('Đã thêm 3 hồ sơ mới và khôi phục 5 hồ sơ', exact=False).wait_for()
-            section('Hồ sơ')
-            page.get_by_role('searchbox').fill('thu ha')
-            page.get_by_role('checkbox').first.check()
-            click('Chuyển vào thùng rác')
-            approve('Chuyển vào thùng rác')
-            page.get_by_text('Đã chuyển 1 hồ sơ vào thùng rác.').wait_for()
-            section('Thùng rác')
-            click('Dọn sạch thùng rác (1)')
-            page.get_by_role('dialog').get_by_role('textbox').fill('XÓA 1')
-            approve('Dọn sạch thùng rác')
-            page.get_by_text('Thùng rác đang trống.').wait_for()
-            section('Sao lưu')
-            click('Xem và khôi phục')
-            approve('Khôi phục 1 hồ sơ')
-            page.get_by_text('Đã thêm 1 hồ sơ mới', exact=False).wait_for()
+            backup_workflow(archived=True)
             click('Thông tin mặc định')
             page.fill('#default-unit', 'Phòng thử nghiệm')
             click('Lưu cài đặt')
@@ -299,7 +416,7 @@ def browser_test():
             keys = set(page.evaluate('Object.keys(localStorage)'))
             portal_ui = {'filament:theme:mode', 'filament:sidebar:open',
                          'filament:sidebar:desktop_open', 'filament:sidebar:collapsed_groups'}
-            assert keys - portal_ui == {'plld_online_auth', 'plld_online_url'}, keys
+            assert not keys - portal_ui, keys
             for tab in ['Tổng quan','Lịch sử','Cài đặt','Kiểm tra mới','Thống kê']:
                 page.set_viewport_size({'width':390, 'height':844})
                 if not page.locator('nav').first.get_by_role('button', name=tab, exact=True).first.is_visible():
@@ -327,7 +444,7 @@ if __name__ == '__main__':
         web = root / 'public'
         dbport, http = port(), port()
         ORIGIN = f'http://127.0.0.1:{http}'
-        URL = ORIGIN + '/api/index.php'
+        URL = ORIGIN + '/api/v1'
         env = dict(os.environ, APP_KEY='base64:'+base64.b64encode(secrets.token_bytes(32)).decode(), APP_ENV='testing',APP_LOCALE='vi',APP_DEBUG='false',APP_URL=ORIGIN,DB_CONNECTION='mysql',DB_HOST='127.0.0.1',DB_PORT=str(dbport),DB_DATABASE='plldqa',DB_USERNAME='root',DB_PASSWORD='',DB_URL='',BCRYPT_ROUNDS='4',CACHE_STORE='array',APP_CONFIG_CACHE=str(base/'test-config.php'),SESSION_DRIVER='file')
         def artisan(*args, db='plldqa', **extra):
             sp.run(['php','artisan',*args],cwd=root,env=dict(env, DB_DATABASE=db, **extra),check=True,creationflags=HIDDEN)

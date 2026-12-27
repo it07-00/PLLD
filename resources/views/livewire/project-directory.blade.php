@@ -1,8 +1,12 @@
 <div>
-    @php($labels=['draft'=>'Đang thu thập','calculated'=>'Đã tính','confirmed'=>'Đã xác nhận','approved'=>'Đã phê duyệt'])
+    @php $labels=['draft'=>'Đang thu thập','calculated'=>'Đã tính','confirmed'=>'Đã xác nhận','approved'=>'Đã phê duyệt']; @endphp
     <div class="bar">
-        <div><small>ĐIỀU KIỆN LAO ĐỘNG</small><h1>Quản lý dự án</h1></div>
+        @unless($embedded)<div><small>ĐIỀU KIỆN LAO ĐỘNG</small><h1>Quản lý dự án</h1></div>@endunless
+        @if($business)<button wire:click="$set('business','')">{{ $business }} ×</button>@endif
+        @php $target=['collect'=>2,'review'=>6,'reports'=>9][$mode]??0; @endphp
+        @if($target)<p>Chọn “Xem nghề” để mở đúng nơi đánh giá.</p>@else
         @can('admin')<button class="primary" wire:click="$toggle('creating')">{{ $creating ? 'Đóng' : '+ Tạo dự án' }}</button>@endcan
+        @endif
     </div>
     @if($creating)
       <form wire:submit="create" class="card">
@@ -30,7 +34,7 @@
                   @if($project->jobs_count)
                     <button wire:click="$set('expanded', {{ $expanded===$project->id?'null':$project->id }})">{{ $expanded===$project->id?'Thu gọn':'Xem nghề' }}</button>
                   @endif
-                  <a class="primary" href="{{ route('workspace',['project'=>$project->id]) }}">Mở dự án</a>
+                  <a class="primary" href="{{ route('workspace',['project'=>$project->id,'step'=>$target]) }}">{{ ['collect'=>'Thu thập','review'=>'Kiểm tra','reports'=>'Báo cáo'][$mode]??'Mở dự án' }}</a>
                 </div>
             </div>
             <div class="row metrics">
@@ -41,9 +45,21 @@
             @if($expanded===$project->id)
                 @foreach($jobs as $job)
                 <div class="bar job" wire:key="job-{{ $job->id }}">
-                    <div><b>{{ $job->name }}</b> · {{ $job->workers_count }} người<br><span class="job-sub">{{ $job->factory }} / {{ $job->department }} / {{ $job->site }}</span></div>
-                    <span class="state-pill state-{{ $job->state }}">{{ $labels[$job->state] }}</span>
-                    <a class="report-link" href="{{ route('workspace',['project'=>$project->id,'job'=>$job->id,'report'=>1]) }}">Xuất báo cáo →</a>
+                    <div><b>{{ $job->name }}</b>{{ $job->factory }} / {{ $job->department }} / {{ $job->site }}
+                        <small>{{ $job->done }} / {{ $job->workers_count }} phiếu hoàn tất</small>
+                        <progress aria-label="Tiến độ nghề" value="{{ $job->done }}" max="{{ max(1,$job->workers_count) }}"></progress>
+                    </div>
+                    <span class="pill {{ $job->state==='approved'?'done':'draft' }}">{{ $labels[$job->state] }}</span>
+                    @php
+                        $left=$job->workers_count-$job->done;
+                        $step=match(true) {
+                            $mode==='reports'=>9, $mode==='collect'=>2,
+                            in_array($job->state,['confirmed','calculated'])=>8,
+                            $job->state==='approved'=>9, $left>0 || !$job->workers_count=>2,
+                            default=>6,
+                        };
+                    @endphp
+                    <a href="{{ route('workspace',['project'=>$project->id,'job'=>$job->id,'step'=>$step,'pending'=>(int)($left && $step===2)]) }}">{{ [2=>$left?'Còn '.$left.' phiếu':'Danh sách',6=>'Kiểm tra dữ liệu',8=>'Xem xét hồ sơ',9=>'Xuất báo cáo'][$step] }} →</a>
                 </div>
                 @endforeach
             @endif

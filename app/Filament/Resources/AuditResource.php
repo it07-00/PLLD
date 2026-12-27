@@ -10,6 +10,8 @@ use Illuminate\Support\Carbon;
 
 final class AuditResource extends Resource
 {
+    protected static string|\UnitEnum|null $navigationGroup = 'Hệ thống';
+
     protected static ?string $model = Audit::class;
 
     protected static ?string $modelLabel = 'sự kiện';

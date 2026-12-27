@@ -138,7 +138,7 @@ function Backups({ api, admin, busy, run, ask, hasSession }) {
     <div className={admin ? styles.grid : ''}>
       {admin && <Card className={styles.primary}>
         <div className={styles.title}><HardDrive size={20} /><h2>Sao lưu trên máy chủ</h2></div>
-        <p>Lưu toàn bộ hồ sơ đang hoạt động cùng cài đặt cá nhân. Không bao gồm thùng rác và phiên nháp.</p>
+        <p>Lưu hồ sơ đo lẻ đang hoạt động và cài đặt cá nhân. Dự án, phiếu khảo sát theo nghề, thùng rác và phiên nháp nằm ngoài bản sao này.</p>
         <div className={styles.actions}>
           <Button disabled={busy || loading} onClick={() => run('Đang tạo bản sao…', create)}><DatabaseBackup size={17} />Tạo bản sao</Button>
           <Button variant="ghost" disabled={busy} onClick={() => run('Đang tạo tệp…', async () => {

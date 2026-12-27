@@ -5,6 +5,8 @@ namespace App\Livewire;
 use App\Domain\Occupation\ProjectService;
 use App\Models\Project;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -12,8 +14,23 @@ class ProjectDirectory extends Component
 {
     use WithPagination;
 
+    #[Locked]
+    public string $mode = 'projects';
+
+    #[Locked]
+    public bool $embedded = false;
+
+    #[Url]
+    public string $business = '';
+
+    public function updatedBusiness(): void
+    {
+        $this->resetPage();
+    }
+
     public string $query = '';
 
+    #[Url]
     public string $state = '';
 
     public string $company = '';
@@ -55,7 +72,13 @@ class ProjectDirectory extends Component
     {
         $term = '%'.trim($this->query).'%';
         $state = $this->state;
-        $projects = Project::visibleTo(auth()->user())->select('id', 'name', 'company', 'agency')
+        $visible = Project::visibleTo(auth()->user());
+        if ($this->mode === 'companies') {
+            $companies = $visible->selectRaw('company, COUNT(*) as total')->where('company', 'like', $term)->groupBy('company')->orderBy('company')->paginate(20);
+
+            return view('livewire.companies', compact('companies'));
+        }
+        $projects = $visible->when($this->business !== '', fn ($q) => $q->where('company', $this->business))->select('id', 'name', 'company', 'agency')
             ->when(trim($this->query) !== '', fn ($q) => $q->where(fn ($q) => $q->where('company', 'like', $term)->orWhere('name', 'like', $term)
                 ->orWhereHas('jobs', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('factory', 'like', $term)->orWhere('department', 'like', $term)))))
             ->when($state, fn ($q) => $q->whereHas('jobs', fn ($q) => $q->where('state', $state)))
@@ -64,8 +87,8 @@ class ProjectDirectory extends Component
             ->orderByDesc('id')->paginate(12);
         $current = $projects->getCollection()->firstWhere('id', $this->expanded);
         $jobs = $current?->jobs()->select('id', 'factory', 'name', 'site', 'department', 'state')->when($state, fn ($q) => $q->where('state', $state))
-            ->withCount('workers')->orderBy('name')->get();
+            ->withCount(['workers', 'workers as done' => fn ($q) => $q->whereHas('survey', fn ($q) => $q->where('done', true))])->orderBy('name')->get();
 
-        return view('livewire.project-directory',compact('projects','jobs'));
+        return view('livewire.project-directory', compact('projects', 'jobs'));
     }
 }

@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\ManageUsers;
 use App\Livewire\ProjectDirectory;
+use App\Livewire\SurveyQueue;
+use App\Livewire\Workspace;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -18,6 +23,46 @@ class PlatformTest extends TestCase
         return User::create(['username' => $name, 'full_name' => 'Kiểm thử', 'role' => $name === 'admin' ? 'admin' : 'staff', 'is_active' => true, 'password_hash' => 'test-password-111']);
     }
 
+    private function signIn(User $user)
+    {
+        return $this->postJson('/dang-nhap', ['username' => $user->username, 'password' => 'test-password-111'])
+            ->assertOk()->assertJsonMissingPath('token')->assertSessionHas('plld_token_id');
+    }
+
+    public function test_web_sessions_do_not_expose_tokens_or_allow_cross_account_actions(): void
+    {
+        $staff = $this->account('employee');
+        $admin = $this->account();
+        $this->signIn($staff)->assertJsonPath('home', '/');
+        $this->get('/')->assertOk()->assertSee('workspace-actions')->assertDontSee('plld-api');
+        $old = Livewire::test(Workspace::class)
+            ->call('backups', 'backups', [])->assertReturned(['status' => 403, 'error' => 'Bạn không có quyền thực hiện thao tác này.'])
+            ->call('records', 'purge', [])->assertReturned(['status' => 403, 'error' => 'Bạn không có quyền thực hiện thao tác này.'])
+            ->call('team', 'users', [])->assertReturned(['status' => 403, 'error' => 'Bạn không có quyền thực hiện thao tác này.']);
+        $this->signIn($admin)->assertJsonPath('home', '/admin/projects');
+        $old->call('loadWorkspace')->assertReturned(['status' => 401, 'error' => 'Phiên làm việc đã thay đổi. Hãy đăng nhập lại.']);
+        $this->postJson('/dang-xuat')->assertNoContent();
+        $this->assertGuest();
+        $this->assertSame(0, $admin->tokens()->count());
+        $this->get('/')->assertDontSee('workspace-actions');
+    }
+
+    public function test_web_password_rotation_keeps_current_session_and_revokes_prior_tokens(): void
+    {
+        $user = $this->account();
+        $user->issueToken();
+        $this->signIn($user);
+        $this->assertSame(2, $user->tokens()->count());
+        Livewire::test(Workspace::class)
+            ->call('changePassword', ['currentPassword' => 'test-password-111', 'newPassword' => 'test-password-222'])
+            ->assertReturned(['data' => []]);
+        $this->assertSame(1, $user->tokens()->count());
+        $this->get('/du-an')->assertOk();
+        $this->postJson('/dang-xuat')->assertNoContent();
+        $this->postJson('/dang-nhap', ['username' => 'admin', 'password' => 'test-password-111'])->assertUnauthorized();
+        $this->postJson('/dang-nhap', ['username' => 'admin', 'password' => 'test-password-222'])->assertOk()->assertJsonMissingPath('token');
+    }
+
     public function test_laravel_endpoints_preserve_old_shared_data_and_require_authorization(): void
     {
         $user = $this->account('member');
@@ -26,7 +71,10 @@ class PlatformTest extends TestCase
             'payload' => json_encode(['id' => 'prior', 'worker' => ['name' => 'Hồ sơ cũ']]),
         ]);
         $this->getJson('/api/v1/workspace')->assertUnauthorized();
-        $this->postJson('/api/index.php?action=sync')->assertStatus(410);
+        $this->postJson('/api/index.php?action=sync')->assertNotFound();
+        $this->postJson('/api/index.php?action=login')->assertNotFound();
+        $this->postJson('/api/v1/sync')->assertNotFound();
+        $this->postJson('/phien')->assertNotFound();
         $token = $this->postJson('/api/v1/login', ['username' => $user->username, 'password' => 'test-password-111'])->assertOk()->json('token');
         $this->withToken($token)->getJson('/api/v1/workspace')->assertOk()->assertJsonPath('records.0.worker.name', 'Hồ sơ cũ');
         $this->withToken($token)->getJson('/api/v1/users')->assertForbidden();
@@ -51,12 +99,15 @@ class PlatformTest extends TestCase
     {
         $this->get('/admin')->assertRedirect('/');
         $member = $this->account('staff');
-        $this->withToken($member->issueToken())->postJson('/phien')->assertNoContent();
+        $this->signIn($member);
         $this->get('/admin/users')->assertForbidden();
         $this->app['auth']->forgetGuards();
         $admin = $this->account();
-        $this->withToken($admin->issueToken())->postJson('/phien')->assertNoContent();
+        $this->signIn($admin);
         $this->get('/admin/users')->assertOk();
+        $this->get('/admin/projects')->assertOk()->assertSee('Tạo dự án');
+        $this->get('/admin/projects?mode=companies')->assertOk()->assertSee('Tìm doanh nghiệp');
+        $this->get('/viec-cua-toi')->assertOk()->assertSee('Việc của tôi');
         $admin->update(['is_active' => false]);
         $this->app['auth']->forgetGuards();
         $this->get('/du-an')->assertRedirect('/');
@@ -68,16 +119,16 @@ class PlatformTest extends TestCase
         $token = $user->issueToken();
         $url = '/api/v1/occupation';
         $id = $this->withToken($token)->postJson($url, ['op' => 'create', 'name' => 'QA', 'company' => 'A', 'agency' => 'BC'])->assertOk()->json('id');
-        $this->withToken($token)->postJson('/api/index.php?action=occupation', ['op' => 'home', 'project' => $id])->assertOk()->assertJsonCount(54, 'project.rules');
+        $this->withToken($token)->postJson($url, ['op' => 'home', 'project' => $id])->assertOk()->assertJsonCount(54, 'project.rules');
         $this->withToken($token)->postJson($url, ['op' => 'member', 'project' => $id, 'revision' => 0])->assertConflict();
     }
 
     public function test_filament_can_create_and_disable_staff_without_replacing_the_password(): void
     {
         $admin = $this->account();
-        $this->withToken($admin->issueToken())->postJson('/phien')->assertNoContent();
+        $this->signIn($admin);
         $this->get('/admin/users')->assertOk();
-        $panel = Livewire::actingAs($admin)->test(\App\Filament\Resources\ManageUsers::class);
+        $panel = Livewire::actingAs($admin)->test(ManageUsers::class);
         $panel->callAction('create', [
             'username' => 'newstaff',
             'role' => 'staff',
@@ -86,9 +137,9 @@ class PlatformTest extends TestCase
             'new_password' => 'test-staff-password',
         ])->assertHasNoErrors();
         $staff = User::where('username', 'newstaff')->firstOrFail();
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('test-staff-password', $staff->password_hash));
+        $this->assertTrue(Hash::check('test-staff-password', $staff->password_hash));
         $staff->issueToken();
-        $panel->callAction(\Filament\Actions\Testing\TestAction::make('edit')->table($staff), [
+        $panel->callAction(TestAction::make('edit')->table($staff), [
             'is_active' => false,
             'new_password' => '',
         ])->assertHasNoErrors();
@@ -286,5 +337,18 @@ class PlatformTest extends TestCase
         ])->assertOk()->assertJsonPath('user.fullName', 'Nguyễn Kỹ Thuật');
 
         $this->withToken($token)->postJson($url, ['op' => 'deleteProject', 'project' => $clone['id']])->assertOk();
+    }
+
+    public function test_field_queue_only_includes_assigned_survey_projects(): void
+    {
+        $staff = $this->account('employee');
+        foreach (['surveyor', 'viewer', 'manager'] as $role) {
+            $id = DB::table('occ_projects')->insertGetId(['company' => 'QA', 'name' => 'Project-'.$role, 'rules' => '{}', 'agency' => 'Lab']);
+            DB::table('occ_members')->insert(['user_id' => $staff->id, 'role' => $role, 'project' => $id]);
+        }
+        $this->signIn($staff)->assertJsonPath('home', '/viec-cua-toi');
+        Livewire::actingAs($staff)->test(SurveyQueue::class)
+            ->assertSee('Project-surveyor')->assertDontSee('Project-viewer')->assertDontSee('Project-manager')
+            ->set('project', $id)->assertSee('Không còn quyền khảo sát')->assertDontSee('Project-manager');
     }
 }

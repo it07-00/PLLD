@@ -53,7 +53,7 @@ export default function Settings({
   onLogout,
   onOpenStaff,
 }) {
-  const [activeTab, setActiveTab] = useState(authUser ? 'account' : 'general')
+  const [activeTab, setActiveTab] = useState(new URLSearchParams(location.search).get('page')==='data' && authUser?.role==='admin' ? 'data' : authUser ? 'account' : 'general')
 
   // General settings
   const [settings, setSettings] = useState(initialSettings)

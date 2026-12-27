@@ -4,7 +4,7 @@ import { Field, Panel, jobTitle, roles } from './ui'
 import { Projects, Dashboard } from './Projects'
 import { Workers, Measures, Exposure } from './Inputs'
 import Survey from './Survey'
-import { AssessmentPlan, Calculation, Review } from './Results'
+import { AssessmentPlan, Calculation, Check, Review } from './Results'
 import Reports from './Reports.jsx'
 import './occupation.css'
 
@@ -17,6 +17,7 @@ const TAB_KEYS = [
   'group-a',
   'group-b',
   'group-c',
+  'check',
   'score',
   'review',
   'reports',
@@ -30,7 +31,7 @@ const LEGACY_INDEX = {
   3: 'group-b',
   4: 'group-a',
   5: 'time',
-  6: 'review',
+  6: 'check',
   7: 'score',
   8: 'review',
   9: 'reports',
@@ -168,6 +169,18 @@ export default function Occupation({
       seq.current++
     }
   }, [projectId])
+
+  useEffect(() => {
+    if (!project || loading || syncing) return
+    const url = new URL(location.href)
+    if (Number(url.searchParams.get('project')) !== Number(projectId)) return
+    url.searchParams.set('tab', activeTab)
+    for (const key of ['step', 'report']) url.searchParams.delete(key)
+    if (activeTab !== 'workers') url.searchParams.delete('pending')
+    if (job) url.searchParams.set('job', job.id)
+    else url.searchParams.delete('job')
+    history.replaceState(history.state, '', url)
+  }, [activeTab, job?.id, project, projectId, loading, syncing])
 
   function switchJob(nextJobId, nextTab = activeTab, nextWorker = '') {
     if (!safe()) return
@@ -336,6 +349,7 @@ export default function Occupation({
     if (activeTab === 'group-b' || activeTab === 'group-c') {
       return <Survey key={`survey-${job.id}-${wid}`} {...ctx} fixedGroup={activeTab === 'group-b' ? 'B' : 'C'} />
     }
+    if (activeTab === 'check') return <Check {...ctx} />
     if (activeTab === 'score') return <Calculation {...ctx} />
     if (activeTab === 'review') return <Review {...ctx} />
     if (activeTab === 'reports') return <Reports {...ctx} />
@@ -345,6 +359,19 @@ export default function Occupation({
   const headerProject = project || initialProject
   const allApproved = home?.jobs?.length > 0 && home.jobs.every(j => j.state === 'approved')
 
+  const people = detail?.workers || []
+  const stages = [
+    ['Khởi tạo', 'survey-jobs', (home?.jobs.length || 0) + ' nghề', [['survey-jobs', 'Nghề và nơi đánh giá'], ['plan', 'Phương án đánh giá']]],
+    ['Thu thập', 'workers', people.filter(w => w.done).length + '/' + people.length + ' phiếu', [
+      ['workers', 'Người lao động'], ['time', 'Thời gian'], ['group-a', 'Nhóm A'], ['group-b', 'Nhóm B'], ['group-c', 'Nhóm C'],
+    ]],
+    ['Kiểm tra', 'check', detail?.check?.errors.length ? detail.check.errors.length + ' vấn đề' : 'Đủ dữ liệu'],
+    ['Phân loại', 'score', job?.result?.level ? 'Loại ' + job.result.level : 'Tính điểm'],
+    ['Phê duyệt', 'review', allApproved || job?.state === 'approved' ? 'Đã duyệt' : 'Soát xét'],
+    ['Báo cáo', 'reports', 'Xuất hồ sơ'],
+  ]
+  const current = stages.find(([, key, , tabs]) => key === activeTab || tabs?.some(([id]) => id === activeTab))
+  const sections = current?.[3]
   return (
     <div className="occ">
       {error && (
@@ -354,114 +381,38 @@ export default function Occupation({
         </div>
       )}
 
-      {/* Top Project Context Bar */}
-      <div className="oc-panel" style={{ padding: '16px 20px', marginBottom: 16 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            paddingBottom: 12,
-            marginBottom: 12,
-            borderBottom: '1px solid #f0f2f6',
-            flexWrap: 'wrap',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => safe() && onExitProject?.()}
-            style={{
-              border: 'none',
-              background: 'none',
-              padding: 0,
-              height: 'auto',
-              minHeight: 0,
-              color: '#5b6475',
-              fontSize: 13,
-              fontWeight: 600,
-            }}
-          >
-            <ArrowLeft size={15} /> Tất cả dự án{' '}
-            {headerProject && (
-              <span style={{ color: '#181c29' }}>
-                / {headerProject.company} / {headerProject.name}
-              </span>
-            )}
-          </button>
-
-          {headerProject && (
-            <div className="oc-actions" style={{ height: 'auto' }}>
-              <span className={`oc-tag ${allApproved ? 'ok' : 'pending'}`}>
-                {allApproved ? 'Đã hoàn thành' : 'Đang thực hiện'}
-              </span>
-              <button
-                type="button"
-                title="Đồng bộ dữ liệu dự án"
-                aria-label="Tải lại dự án"
-                disabled={loading || syncing}
-                style={{ height: 32, minHeight: 32, padding: '0 10px' }}
-                onClick={() => {
-                  if (!safe()) return
-                  jobCacheRef.current.clear()
-                  sync()
-                }}
-              >
-                <RefreshCw size={14} /> {syncing ? 'Đang tải…' : 'Làm mới'}
-              </button>
-            </div>
-          )}
+      {headerProject && <section className="oc-panel oc-project-context">
+        <div className="oc-line">
+          <button onClick={() => onExitProject?.()}><ArrowLeft size={15} /> Tất cả dự án</button>
+          <span className="oc-tag">{meta?.projectCode || 'PLLD-' + headerProject.id}</span>
+          <span className={allApproved ? 'oc-tag ok' : 'oc-tag pending'}>{allApproved ? 'Đã hoàn thành' : 'Đang thực hiện'}</span>
+          <button aria-label="Tải lại dự án" disabled={loading || syncing} onClick={() => {
+            if (!safe()) return
+            jobCacheRef.current.clear()
+            sync()
+          }}><RefreshCw size={14} /> {syncing ? 'Đang tải…' : 'Làm mới'}</button>
         </div>
-
-        {headerProject && (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: home?.jobs?.length ? 'minmax(0, 1.2fr) minmax(260px, 1fr)' : '1fr',
-              gap: 16,
-              alignItems: 'center',
-            }}
-          >
-            <div>
-              <h2
-                style={{
-                  fontSize: 17.5,
-                  fontWeight: 700,
-                  color: '#181c29',
-                  margin: 0,
-                  letterSpacing: '-0.01em',
-                  lineHeight: 1.35,
-                }}
-              >
-                {(headerProject.company || '').toUpperCase()} – {(headerProject.name || '').toUpperCase()}
-              </h2>
-              <div style={{ fontSize: 13.5, color: '#5b6475', marginTop: 4 }}>
-                Mã dự án:{' '}
-                <strong style={{ color: '#181c29' }}>
-                  {meta?.projectCode || `PLLD-${headerProject.id}`}
-                </strong>{' '}
-                · Đơn vị đánh giá: {headerProject.agency}
-                {project?.role && (
-                  <>
-                    {' '}
-                    · Quyền của bạn: <strong style={{ color: '#181c29' }}>{roles[project.role]}</strong>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {home?.jobs?.length > 0 && job && (
-              <Field
-                label="Nghề, công việc · Nơi đánh giá đang thao tác"
-                empty={null}
-                value={job.id}
-                options={jobSelectorOptions}
-                onChange={id => switchJob(Number(id), activeTab)}
-              />
-            )}
+        <div className="oc-context-body">
+          <div>
+            <h2>{headerProject.name}</h2>
+            {headerProject.company} · {headerProject.agency} {project?.role && <>· {roles[project.role]}</>}
           </div>
-        )}
-      </div>
+          {job && <Field label="Nghề, công việc và nơi đánh giá" empty={null}
+            value={job.id} options={jobSelectorOptions} onChange={id => switchJob(Number(id), activeTab)} />}
+        </div>
+      </section>}
+      {project && <nav className="oc-process" aria-label="Quy trình dự án">
+        {stages.map(([label, key, hint], i) => (
+          <button key={key} disabled={(!job && i > 0) || loading || mutating}
+            aria-current={current?.[1] === key ? 'step' : undefined} onClick={() => go(key)}>
+            <span>{i + 1}. {label}</span><small>{job || !i ? hint : 'Chưa có nghề'}</small>
+          </button>
+        ))}
+      </nav>}
+      {sections && job && <nav className="oc-sections" aria-label={current[0]}>
+        {sections.map(([key, label]) => <button key={key} aria-current={activeTab === key ? 'page' : undefined}
+          disabled={loading || mutating} onClick={() => go(key)}>{label}</button>)}
+      </nav>}
 
       {renderTab()}
       {loading && (

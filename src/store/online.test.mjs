@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { draftWriter } from './drafts.mjs'
-import { createApi } from './api.mjs'
+import { createApi, readSession } from './api.mjs'
+import { retireConnectionSettings } from './connectionCleanup.mjs'
 import { dailyCounts, filterRecords, distribution } from '../utils/analysis.mjs'
 
 const records = ['2026-12-31', '2027-01-01', '2027-01-03'].map((date, i) => ({
@@ -54,9 +55,10 @@ test('lost draft and finish acknowledgements retry identical revisions', async (
 
 test('API rejects expired sessions, does not send device data or legacy credentials', async t => {
   let expired
-  const api = createApi({ token: 'qa', apiUrl: 'https://test.invalid/api' }, token => { expired = token })
+  const api = createApi({ token: 'qa' }, session => { expired = session.token })
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url.searchParams.get('action'), 'workspace')
+    assert.equal(url.pathname, '/api/v1/workspace')
+    assert.equal(url.search, '')
     assert.deepEqual(options.headers, { Authorization: 'Bearer qa' })
     assert.equal(options.body, undefined)
     assert.equal(options.cache, 'no-store')
@@ -66,9 +68,35 @@ test('API rejects expired sessions, does not send device data or legacy credenti
   assert.equal(expired, 'qa')
 })
 
+test('retiring connection settings leaves records and drafts untouched and keeps desktop sessions on their own host', () => {
+  const store = new Map([
+    ['envmonitor_sync_config', 'old'], ['plld_online_url', 'old'],
+    ['envmonitor_worker_tests', 'records'], ['envmonitor_draft', 'draft'],
+  ])
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => store.get(key), setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key),
+  } })
+  try {
+    retireConnectionSettings(false)
+    assert.deepEqual([...store.values()], ['records', 'draft'])
+    const session = { user: { id: 1 }, token: 'example' }
+    store.set('plld_online_auth', JSON.stringify({ ...session, apiUrl: 'https://other.invalid/api' }))
+    assert.equal(readSession(), null)
+    store.set('plld_online_auth', JSON.stringify({ ...session, apiUrl: 'https://25percent.tech/api/index.php' }))
+    assert.deepEqual(readSession(), session)
+    assert.deepEqual(JSON.parse(store.get('plld_online_auth')), session)
+    retireConnectionSettings(true)
+    assert.deepEqual([...store.values()], ['records', 'draft'])
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
+    else delete globalThis.localStorage
+  }
+})
+
 test('production bundle excludes offline storage and sync', () => {
   const html = readFileSync(new URL('../../dist/index.html', import.meta.url), 'utf8')
-  assert.doesNotMatch(html, /envmonitor_|X-Api-Key|syncWithServer/)
+  assert.doesNotMatch(html, /envmonitor_(worker_tests|settings|draft|device_id)|X-Api-Key|syncWithServer|api\/index\.php/)
   assert.match(html, /plld_online_auth/)
 })
 

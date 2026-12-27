@@ -1,4 +1,5 @@
 import Occupation from './occupation/Occupation'
+import FieldTask from './occupation/FieldTask'
 import SystemPortal from './workspace/SystemPortal'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FolderKanban, RefreshCw, Server, WifiOff } from 'lucide-react'
@@ -8,7 +9,7 @@ import Settings from './components/Settings/Settings'
 import Login from './components/Auth/Login'
 import { useRecords } from './hooks/useRecords'
 import { Button, Card } from './components/UI/UI'
-import { createApi, onSessionChange, readSession, remember } from './store/api.mjs'
+import { webPortal, createApi, onSessionChange, readSession, remember } from '@plld/session'
 import styles from './components/Layout/Layout.module.css'
 import './App.css'
 
@@ -18,15 +19,23 @@ export default function App() {
   const api = useMemo(() => auth && createApi(auth, setExpired), [auth])
   useEffect(() => onSessionChange(setAuth), [])
   const login = session => {
-    if (session && auth && (session.user.id !== auth.user.id || session.apiUrl !== auth.apiUrl)) {
+    if (session && auth && session.user.id !== auth.user.id) {
       throw new Error('Hãy đăng nhập lại đúng tài khoản đang làm việc.')
     }
+    if (!session && webPortal) return location.replace('/')
     remember(session)
     setExpired('')
     setAuth(session)
   }
-  if (!auth) return <Login onSuccess={login} />
-  const locked = expired === auth.token
+  const params = new URLSearchParams(location.search)
+  async function startSession(session) {
+    if (!webPortal) return login(session)
+    const { home } = session
+    if (!location.search && home !== '/') location.replace(home)
+    else location.reload()
+  }
+  if (!auth) return <Login onSuccess={startSession} />
+  const locked = expired === auth
   return (
     <>
       {locked && (
@@ -39,7 +48,9 @@ export default function App() {
         />
       )}
       <div hidden={locked}>
-        <Workspace key={auth.apiUrl + '/' + auth.user.id} auth={auth} api={api} locked={locked} login={login} />
+        {webPortal && params.has('task') ? (
+          <FieldTask key={auth.user.id} params={params} api={api} />
+        ) : <Workspace key={auth.user.id} auth={auth} api={api} locked={locked} login={login} />}
       </div>
     </>
   )
@@ -52,10 +63,19 @@ function Workspace({ api, auth, locked, login }) {
   // Two-tier Project-based Workspace state
   const urlParams = useMemo(() => new URLSearchParams(location.search), [])
   const initialPid = urlParams.get('project') ? Number(urlParams.get('project')) : null
-  const [systemSection, setSystemSection] = useState('overview')
+  const [systemSection, setSystemSection] = useState(() => {
+    const page = urlParams.get('page')
+    if (page === 'data') return 'settings'
+    return SYSTEM_NAV.some(item => item.key === page) ? page : 'overview'
+  })
   const [activeProjectId, setActiveProjectId] = useState(initialPid)
   const [activeProjectInfo, setActiveProjectInfo] = useState(null)
-  const [projectTab, setProjectTab] = useState(Number(urlParams.get('report')) === 1 ? 'reports' : 'overview')
+  const [projectTab, setProjectTab] = useState(() => {
+    if (urlParams.get('report') === '1') return 'reports'
+    const tab = urlParams.get('tab')
+    if (PROJECT_NAV.some(item => item.key === tab)) return tab
+    return ({2:'workers',6:'check',8:'review',9:'reports'})[urlParams.get('step')] || 'overview'
+  })
   const [bSub, setBSub] = useState('all')
   const [quickQuery, setQuickQuery] = useState('')
 
@@ -144,13 +164,13 @@ function Workspace({ api, auth, locked, login }) {
     }
   }, [data, loadProjects])
 
-  const lastToken = useRef(auth.token)
+  const lastSession = useRef(auth)
   useEffect(() => {
-    if (lastToken.current !== auth.token && !data && !locked) {
+    if (lastSession.current !== auth && !data && !locked) {
       load()
     }
-    lastToken.current = auth.token
-  }, [auth.token, data, locked, load])
+    lastSession.current = auth
+  }, [auth, data, locked, load])
 
   useEffect(() => {
     const connection = () => setOnline(navigator.onLine)
@@ -209,6 +229,7 @@ function Workspace({ api, auth, locked, login }) {
     setBSub('all')
     setProblem('')
     const url = new URL(location.href)
+    url.search = ''
     url.searchParams.set('project', String(pid))
     history.replaceState(null, '', url)
     if (window.innerWidth <= 900) setOpen(false)
@@ -223,9 +244,8 @@ function Workspace({ api, auth, locked, login }) {
     setSystemSection(nextSection)
     setProblem('')
     const url = new URL(location.href)
-    url.searchParams.delete('project')
-    url.searchParams.delete('job')
-    url.searchParams.delete('report')
+    url.search = ''
+    url.searchParams.set('page', nextSection)
     history.replaceState(null, '', url)
     loadProjects()
     if (window.innerWidth <= 900) setOpen(false)
@@ -236,21 +256,11 @@ function Workspace({ api, auth, locked, login }) {
     if (pending.current || loading) return
     if (occDirty.current && !confirm('Phiếu chưa lưu xong. Vẫn bỏ thay đổi và rời trang?')) return
     occDirty.current = false
-    if (next === 'admin') {
-      run(async () => {
-        const response = await fetch('/phien', {
-          method: 'POST',
-          headers: {
-            Authorization: 'Bearer ' + auth.token,
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-            Accept: 'application/json',
-          },
-        })
-        if (!response.ok) throw Error('Phiên quản lý hết hạn. Tải lại trang và thử lại.')
-        location.assign('/admin')
-      })
+    if (['admin','tasks','directory'].includes(next)) {
+      location.assign({ admin: '/admin', tasks: '/viec-cua-toi', directory: admin ? '/admin/projects' : '/du-an' }[next])
       return
     }
+    if (webPortal) history.replaceState(null, '', next==='overview'?'/':'/?page='+encodeURIComponent(next))
     setActiveProjectId(null)
     setActiveProjectInfo(null)
     setSystemSection(next)
@@ -259,9 +269,16 @@ function Workspace({ api, auth, locked, login }) {
     window.scrollTo(0, 0)
   }
 
-  const logout = () => {
+  const logout = async () => {
     if (busy || (occDirty.current && !confirm('Còn tiến độ chưa lưu trên máy chủ. Vẫn đăng xuất?'))) return
-    api('logout', {}).catch(() => {})
+    try {
+      await api('logout', {})
+    } catch (e) {
+      if (webPortal && ![401, 419].includes(e.status)) {
+        setProblem('Chưa đăng xuất được. Kiểm tra kết nối và thử lại.')
+        return
+      }
+    }
     login(null)
   }
 
@@ -328,7 +345,7 @@ function Workspace({ api, auth, locked, login }) {
         disabled={busy}
         authUser={currentUser}
         onLogout={logout}
-        portal={!!document.querySelector('meta[name="plld-api"]') && new URL(auth.apiUrl).origin === location.origin}
+        portal={webPortal}
       />
 
       <div className={styles.mainArea + (!open ? ' ' + styles.mainExpanded : '')}>
@@ -350,7 +367,7 @@ function Workspace({ api, auth, locked, login }) {
                 className="server-status"
                 onClick={refresh}
                 disabled={loading || projectsLoading || busy}
-                title="Đồng bộ dữ liệu máy chủ"
+                title="Tải lại dữ liệu máy chủ"
                 aria-label="Tải lại dữ liệu máy chủ"
               >
                 {loading || projectsLoading ? (
@@ -459,7 +476,7 @@ function Workspace({ api, auth, locked, login }) {
               onLogout={logout}
               onOpenStaff={() => navigateSystem('staff')}
               api={api}
-              onToken={token => login({ ...auth, token })}
+              onToken={token => { if (token) login({ ...auth, token }) }}
               initialSettings={data.settings}
               onSaveSettings={saveSettings}
               tools={{

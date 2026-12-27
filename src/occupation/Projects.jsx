@@ -751,7 +751,7 @@ export function Dashboard({ jobs, allWorkers, go }) {
               j.level ? <b>Loại {j.level}</b> : '—',
               <Badge state={j.state} />,
               <div className="oc-actions">
-                <button onClick={() => go('group-b', '', j.id)}>Nhóm B</button>
+                <button onClick={() => go('workers', undefined, j.id)}>Danh sách</button>
                 <button onClick={() => go('score', '', j.id)}>Tính điểm</button>
               </div>,
             ]

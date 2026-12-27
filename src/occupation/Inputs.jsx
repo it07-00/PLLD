@@ -169,15 +169,16 @@ export function Workers(ctx) {
   const f = bind(workerModal || {}, setWorkerModal)
   const edit = allow('manager') && !locked
 
+  const [pending, setPending] = useState(() => new URLSearchParams(location.search).get('pending') === '1')
   const indexedWorkers = useMemo(
     () => workers.map(w => ({ w, hay: person(w).toLowerCase() })),
     [workers]
   )
   const list = useMemo(() => {
     const needle = deferredQ.trim().toLowerCase()
-    if (!needle) return workers
-    return indexedWorkers.filter(item => item.hay.includes(needle)).map(item => item.w)
-  }, [workers, indexedWorkers, deferredQ])
+    if (!needle && !pending) return workers
+    return indexedWorkers.filter(({ w, hay }) => (!pending || !w.done) && hay.includes(needle)).map(item => item.w)
+  }, [workers, indexedWorkers, deferredQ, pending])
 
   return (
     <Panel
@@ -209,6 +210,17 @@ export function Workers(ctx) {
         )
       }
     >
+      <div className="oc-actions oc-filter">
+        {[false, true].map(value => <button key={String(value)} aria-pressed={pending === value}
+          className={pending === value ? 'primary' : ''} onClick={() => {
+            setPending(value)
+            const url = new URL(location.href)
+            if (value) url.searchParams.set('pending', '1')
+            else url.searchParams.delete('pending')
+            history.replaceState(history.state, '', url)
+          }}>{value ? 'Chưa hoàn tất · ' + workers.filter(w => !w.done).length : 'Tất cả'}</button>)}
+      </div>
+      <div className="oc-roster">
       <Field label="Tìm theo mã hoặc họ tên" type="search" value={q} onChange={search} />
       <Table
         heads={['Người lao động', 'Ca', 'Phiếu', 'Người ghi', 'Lần cuối', 'Thao tác']}
@@ -255,6 +267,7 @@ export function Workers(ctx) {
         ])}
       />
 
+      </div>
       <Modal
         open={Boolean(workerModal && edit)}
         onClose={() => {

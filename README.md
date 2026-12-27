@@ -1,6 +1,6 @@
 # PLLĐ-BC trên Laravel
 
-Ứng dụng dùng Laravel 13, Sanctum, Livewire 4, Filament 5 và MySQL. Múi giờ mặc định là Asia/Ho_Chi_Minh. Laravel phục vụ giao diện chính qua Blade và Vite. React xử lý các bài đo thời gian, nhập liệu, biểu đồ và xuất tài liệu trên trình duyệt. Electron dùng chung API.
+Ứng dụng dùng Laravel 13, Sanctum, Livewire 4, Filament 5 và MySQL. Múi giờ mặc định là Asia/Ho_Chi_Minh. Laravel phục vụ giao diện chính qua Blade và Vite. React xử lý các bài đo thời gian, nhập liệu, biểu đồ và xuất tài liệu trên trình duyệt. Web đăng nhập bằng phiên Laravel và gọi các thao tác Livewire. Electron gọi API v1 bằng Sanctum. Hai giao diện dùng chung dịch vụ nghiệp vụ và quyền truy cập.
 
 ## Kiến trúc & Truy cập (Project-based Workspace)
 
@@ -10,9 +10,13 @@ Hệ thống tổ chức theo kiến trúc **Không gian làm việc hai cấp (
   - **Tổng quan, Khách hàng, Dự án, Lịch khảo sát, Thống kê:** Quản lý phân cấp `Công ty → Nhà máy → Dự án đánh giá`, theo dõi tiến độ `%`, đặt lịch khảo sát và **Sao chép cấu trúc dự án** sang kỳ đánh giá năm mới (giữ danh mục nghề, cỡ mẫu, phương án đánh giá, cấu trúc nhà máy; không mang kết quả đo hay điểm cũ sang).
   - **Danh mục chuẩn dùng chung:** Bộ 23 yếu tố / 54 chỉ tiêu Thông tư `03/2025`, danh mục thiết bị đo & hạn hiệu chuẩn, bộ công cụ thử nghiệm Nhóm B dùng chung và 10 biểu mẫu báo cáo chuẩn.
   - **Nhân sự & Cài đặt:** Quản lý tài khoản nhân viên Bảo Châu, phân quyền theo dự án (`Project-based Permission`), đổi mật khẩu, cấu hình đơn vị & sao lưu JSON.
-  - **Cổng dự án `/du-an` (Livewire) & Quản trị `/admin` (Filament):** Truy cập trực tiếp từ trình đơn dành cho quản trị viên.
-- **Cấp 2 — Không gian làm việc riêng từng dự án (`/?project=<id>`):**
-  - Gồm 11 phân hệ nghiệp vụ độc lập: `Tổng quan dự án` → `Khảo sát` → `Người lao động` → `Thời gian lao động` → `Phương án đánh giá` → `Nhóm A` → `Nhóm B` (`14.1` Thị vận động, `14.2` Thính vận động, `15.2` Trí nhớ, `17.3` Khả năng chú ý Schulte `5×5`, Tim mạch & chỉ tiêu khác) → `Nhóm C` → `Tính điểm` → `Soát xét` → `Báo cáo` (xuất `Word`, `Excel`, `PDF` và Phụ lục II).
+  - Sau khi đăng nhập tại trang chủ, quản trị viên vào `/admin/projects` để xem tiến độ theo doanh nghiệp, dự án và nghề. Chọn **Xem nghề** rồi chọn số phiếu còn lại để lọc người chưa hoàn tất.
+  - Người có vai trò khảo sát vào `/viec-cua-toi`. Danh sách dựa trên quyền theo dự án, chưa chia riêng từng người lao động cho từng khảo sát viên. Chọn dự án, nghề, ca và tìm theo tên hoặc mã. Mở **Tiếp tục** để nhập tiếp phiếu nháp. Khi hoàn tất, có thể chuyển sang người còn thiếu phiếu cùng nghề và ca.
+  - Các thành viên dự án khác vào `/du-an`. Tài khoản chưa tham gia dự án vào trang tổng quan. Phiếu và bản nháp được lưu trên máy chủ. Khi mất mạng, giữ nguyên trang cho đến khi thấy thông báo đã lưu.
+  - Mục **Dữ liệu & Sao lưu** tại `/?page=data` dùng cho hồ sơ đo lẻ và cài đặt cá nhân. Để lưu trọn dự án và phiếu nghề, cần sao lưu cơ sở dữ liệu máy chủ theo hướng dẫn triển khai.
+- **Cấp 2 — Không gian làm việc riêng từng dự án** tại `/?project=<id>`
+  - Sáu bước gồm **Khởi tạo → Thu thập → Kiểm tra → Phân loại → Phê duyệt → Báo cáo**. Khởi tạo gồm nghề và phương án đánh giá. Thu thập gồm người lao động, thời gian và ba nhóm A, B, C.
+  - Nhóm B giữ công cụ đo phản xạ thị giác, thính giác, trí nhớ và chú ý Schulte 5×5. Có thể xuất Word, Excel, PDF và Phụ lục II từ bước Báo cáo.
   - Hồ sơ nghề sau khi phê duyệt sẽ khóa bất biến để bảo toàn lịch sử pháp lý; khi cần đánh giá điều chỉnh có thể khởi tạo phiên bản nghề mới giữ nguyên cấu trúc.
 
 ## Triển khai gói ZIP trên hosting iNET
@@ -31,7 +35,7 @@ php artisan package:discover
 php artisan migrate --force
 ```
 
-Migration tạo bảng còn thiếu và kiểm tra các cột nghiệp vụ có sẵn. Nếu báo cấu trúc sai, dừng để đối chiếu CSDL cũ. Không dùng migrate:fresh, db:wipe hoặc nhập lại schema cũ. Bản PHP trước Laravel có thể dùng lại tài khoản có mật khẩu bcrypt. Mọi người đăng nhập lại sau chuyển đổi. URL `/api/index.php?action=...` được Laravel tiếp nhận để tương thích với ứng dụng cũ dùng máy chủ trực tuyến.
+Migration tạo bảng còn thiếu và kiểm tra các cột nghiệp vụ có sẵn. Nếu báo cấu trúc sai, dừng để đối chiếu CSDL cũ. Không dùng migrate:fresh, db:wipe hoặc nhập lại schema cũ. Bản PHP trước Laravel có thể dùng lại tài khoản có mật khẩu bcrypt. Mọi người đăng nhập lại sau chuyển đổi. Đường dẫn PHP cũ và chế độ đồng bộ kho máy đã được gỡ. Cập nhật ứng dụng desktop cùng lúc với máy chủ để sử dụng `/api/v1`. Trình duyệt chỉ cần mở trang chủ. Cấu hình đồng bộ cũ được dọn khi mở ứng dụng, hồ sơ và bản nháp cũ trên máy được giữ nguyên.
 
 6. Nếu cài mới chưa có tài khoản, chạy `php artisan plld:admin` và nhập mật khẩu riêng từ 12 đến 72 byte tại lời nhắc ẩn. Tên đăng nhập mặc định là `admin`. Lệnh không ghi đè người dùng đã có. Không có mật khẩu chung.
 7. Kiểm tra `/up`, đăng nhập, đối chiếu số hồ sơ, thùng rác, dự án, phiếu, tài khoản và tải thử báo cáo. Kiểm tra quyền nhân viên trước khi mở lại cho cả nhóm. Có thể đặt cron chạy `php artisan schedule:run` mỗi phút trong thư mục dự án để dọn mã truy cập đã hết hạn theo lịch.
@@ -59,8 +63,11 @@ Mở http://127.0.0.1:8000. Với web dùng `npm run build:web`. Với Electron 
 ```powershell
 php artisan test
 php tests/occupation.php
+npm.cmd run build
 npm.cmd test
 $env:QA_BROWSER='1'
+$env:QA_WORKFLOW='1'
+$env:QA_DESKTOP='1'
 python -Bu tests/online.py
 ```
 

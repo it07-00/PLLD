@@ -89,6 +89,12 @@ def exercise_projects(api, password):
     other=p('job',revision=9,name='Bảo trì',factory='Nhà máy 1',department='Tổ 2',site='Xưởng B',population=1500,margin=10,basis='Mẫu đại diện')['id']
     p('workers',job=other,revision=1,rows=[dict(person,code=f'NV{i}') for i in range(1500)])
     assert len(p('home')['workers'])==1502
+    roster=p('open',job=other)['workers']
+    wid=roster[0]['id']
+    p('task',job=other,worker=wid,token=tokens['viewer'],expect=403)
+    p('task',job=other,worker=a,token=tokens['surveyor'],expect=404)
+    assert p('task',job=other,worker=wid,token=tokens['surveyor'])['next']==roster[1]['id']
+    p('save',job=other,worker=wid,form=form,revision=0,done=False,token=tokens['surveyor'])
     print('Project lifecycle, roles, rules, audit, 1500-worker import OK')
 
 def browser_projects(page,click,screen):

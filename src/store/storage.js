@@ -8,29 +8,6 @@ import { validateSession } from '../utils/session.mjs'
 const KEY = 'envmonitor_worker_tests'
 const SETTINGS_KEY = 'envmonitor_settings'
 const DRAFT_KEY = 'envmonitor_draft'
-const DEVICE_ID_KEY = 'envmonitor_device_id'
-
-let syncDirty = false
-
-function markSyncDirty() {
-  syncDirty = true
-}
-
-function getDeviceId({ persist = true } = {}) {
-  try {
-    let id = localStorage.getItem(DEVICE_ID_KEY)
-    if (!id) {
-      if (!persist) return 'dev-local'
-      id = typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `dev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-      localStorage.setItem(DEVICE_ID_KEY, id)
-    }
-    return id
-  } catch {
-    return 'dev-local'
-  }
-}
 
 function read(key, fallback) {
   try {
@@ -53,10 +30,6 @@ function write(entries) {
 }
 
 export const storage = {
-  getDeviceId,
-  isSyncDirty: () => syncDirty,
-  clearSyncDirty: () => { syncDirty = false },
-
   getAllRaw: () => {
     const records = validateRecords(read(KEY, []))
     if (new Set(records.map(r => String(r.id))).size !== records.length) throw new Error('Kho dữ liệu có mã hồ sơ trùng. Hãy tải dữ liệu gốc và khôi phục để loại trùng.')
@@ -71,43 +44,37 @@ export const storage = {
       ...record,
       updatedAt: record.updatedAt || now,
       deletedAt: null,
-      deviceId: record.deviceId || getDeviceId(),
     })
     const all = storage.getAllRaw()
     const idx = all.findIndex(r => String(r.id) === String(normalized.id))
     if (idx >= 0) all[idx] = normalized
     else all.unshift(normalized)
     write([[KEY, sortRecords(all)]])
-    markSyncDirty()
     return normalized
   },
 
   delete: (id) => {
     const now = new Date().toISOString()
-    const deviceId = getDeviceId({ persist: false })
     const all = storage.getAllRaw().map(r =>
       String(r.id) === String(id) && !r.deletedAt
-        ? { ...r, deletedAt: now, updatedAt: now, deviceId }
+        ? { ...r, deletedAt: now, updatedAt: now }
         : r
     )
     write([[KEY, all]])
-    markSyncDirty()
   },
 
   deleteCompany: (companyName) => {
     const company = normalizeCompanyName(companyName)
     if (!company) return 0
     const now = new Date().toISOString()
-    const deviceId = getDeviceId({ persist: false })
     let deleted = 0
     const all = storage.getAllRaw().map(record => {
       if (record.deletedAt || normalizeCompanyName(record.worker?.companyName) !== company) return record
       deleted++
-      return { ...record, deletedAt: now, updatedAt: now, deviceId }
+      return { ...record, deletedAt: now, updatedAt: now }
     })
     if (deleted) {
       write([[KEY, all]])
-      markSyncDirty()
     }
     return deleted
   },
@@ -123,28 +90,16 @@ export const storage = {
     if (!name || !ids.length) throw new Error('Chọn hồ sơ và nhập tên công ty')
     const selected = new Set(ids.map(String))
     const now = new Date().toISOString()
-    const deviceId = getDeviceId()
     let count = 0
     const records = storage.getAllRaw().map(record => {
       if (record.deletedAt || !selected.has(String(record.id)) || normalizeCompanyName(record.worker.companyName)) return record
       count++
-      return { ...record, updatedAt: now, deviceId, worker: { ...record.worker, companyName: name } }
+      return { ...record, updatedAt: now, worker: { ...record.worker, companyName: name } }
     })
     if (count) {
       write([[KEY, records]])
-      markSyncDirty()
     }
     return count
-  },
-
-  applySyncMerge: (remoteRecords) => {
-    const incoming = validateRecords(remoteRecords || [])
-    const existing = storage.getAllRaw()
-    const merged = mergeRecords(existing, incoming)
-    if (merged.added > 0 || merged.updated > 0) {
-      write([[KEY, merged.records]])
-    }
-    return merged
   },
 
   getDraft: () => validateSession(read(DRAFT_KEY, null)),
@@ -174,7 +129,6 @@ export const storage = {
         if (restoreSettings && incoming.settings || replaceCorrupt) entries.push([SETTINGS_KEY, incoming.settings || normalizeSettings({})])
         if (incomingDraft) entries.push([DRAFT_KEY, incomingDraft])
         write(entries)
-        markSyncDirty()
         resolve({ added: merged.added, updated: merged.updated, skipped: merged.skipped, settingsRestored: restoreSettings && Boolean(incoming.settings), draftRestored: Boolean(incomingDraft) })
       } catch (error) { reject(new Error(`Không nhập dữ liệu: ${error.message}`)) }
     }

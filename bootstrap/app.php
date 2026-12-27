@@ -20,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontReport([DomainException::class, UniqueConstraintViolationException::class]);
         $exceptions->render(function (Throwable $e, Request $request) {
-            if (! $request->is('api/*')) {
+            if (! $request->is('api/*', 'dang-nhap', 'dang-xuat')) {
                 return null;
             }
             [$status,$message] = match (true) {

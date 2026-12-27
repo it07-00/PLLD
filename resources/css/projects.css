@@ -1,8 +1,13 @@
 @import "@fontsource/inter/400.css";
 @import "@fontsource/inter/600.css";
 @import "@fontsource/inter/700.css";
+body.plld-directory{margin:0}
+.plld-directory,.portal{font:14.5px/1.55 Inter,sans-serif;color:#181c29;overflow-wrap:anywhere}
+.plld-directory{background:#f6f6f4}
+.plld-directory header .wrap{padding-bottom:0}
+.plld-directory,.portal{
 *{box-sizing:border-box}
-body{font:14.5px/1.55 Inter,sans-serif;background:#f6f6f4;color:#181c29;margin:0}
+
 .wrap{max-width:1240px;margin:auto;padding:0 24px 40px}
 header{background:#1b1e29;margin-bottom:32px;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.06)}
 header a{color:#fff;display:flex;align-items:center;gap:12px}
@@ -39,3 +44,83 @@ form .row{align-items:end}
 progress{accent-color:#e0912a;flex:1;height:10px}
 [role=alert]{color:#b91c1c;font-size:13px;font-weight:500}
 @media(max-width:680px){.wrap{padding:0 14px 28px}.card{padding:16px}header{font-size:13px;margin-bottom:22px}input,select,progress,label{flex-basis:100%;width:100%}.metrics{gap:6px}h1{font-size:20px}}
+
+}
+.portal {
+.queue{max-width:920px;margin:auto}
+.queue h1{font-size:30px}
+.scope{margin:20px 0}
+.scope label{font-weight:600;font-size:14px;min-width:0}
+.scope label:first-child{flex:1.5}
+.scope select{display:block;width:100%;margin-top:6px;font-size:16px;font-weight:400;text-overflow:ellipsis}
+.meter{margin:20px 0}
+progress{min-width:100px}
+.roster{padding:0;overflow:hidden}
+.tools,.person,.notice{padding:18px 22px}
+.tools{background:#f8fbfa}
+.tools [aria-pressed=true],button[aria-expanded=true]{background:#fff4dc;border-color:#d89332;color:#754000}
+.person,.notice{border-top:1px solid #e1ebe8}
+.person>div{flex:1;overflow-wrap:anywhere}
+.person small{display:block;font-size:14px;font-weight:400;margin-top:4px}
+.pill{font-size:13px;font-weight:600;background:#edf1f4;color:#465966;border-radius:7px;padding:5px 10px}
+.pill.done{background:#ddf5e9;color:#065944}
+.pill.draft{color:#804500;background:#fff0d2}
+.secondary{border:1px solid #bfdbd4;padding:11px 15px;border-radius:9px}
+.person a{text-align:center;min-width:112px}
+.secondary:hover{background:#effaf6}
+.primary:hover{background:#303446}
+:focus-visible{outline:3px solid #2586ad;outline-offset:2px}
+@media(max-width:680px){
+ .scope{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+ .scope label:first-child{grid-column:1/-1}
+ .scope label,.tools input{min-width:0}
+ .meter progress{flex:1;width:auto}
+ .meter{font-size:13px;gap:8px}
+ .person>div{flex-basis:100%}
+ .person{justify-content:space-between}
+ .tools,.person,.notice{gap:10px;padding:14px}
+ .tools button{flex:1}
+ .queue h1{font-size:25px}
+
+}
+
+ h1,h2{font-weight:700}
+ button:disabled{opacity:.5;cursor:default}
+ .filters{margin:12px 0}
+ .job{justify-content:space-between}
+ .job>div{flex:1 1 235px}
+ .job a{display:inline-flex;align-items:center;min-height:44px}
+ .job b{display:block;color:#173e38}
+ .job progress{width:100%}
+ .company{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+ .card small{display:block}
+}
+
+.portal progress{appearance:none;border:0;background:#e2eeeb;height:9px;overflow:hidden;border-radius:8px}
+.portal progress::-webkit-progress-bar{background:#e2eeeb}
+.portal progress::-webkit-progress-value{background:#037763;border-radius:8px}
+.portal progress::-moz-progress-bar{background:#037763}
+.portal .job progress{margin-top:9px}
+.portal .job b{font-size:16px;margin-bottom:3px}
+.portal .job small{margin-top:4px}
+
+.plld-directory header nav a{min-height:44px;padding:0 5px}
+.portal .person a,.portal button,.portal select,.portal input,.portal .primary{min-height:44px}
+.portal .person a{display:inline-flex;align-items:center;justify-content:center;padding:0 14px}
+.portal .scope select{padding-inline:9px}
+.portal h2{font-weight:700}
+@media(max-width:680px){
+ .plld-directory header{margin-bottom:16px;padding:8px 0 2px}
+ .plld-directory header .bar{gap:2px}
+ .plld-directory header nav{gap:5px}
+ .plld-directory header nav a{font-size:13px}
+ .portal input,.portal select{font-size:16px}
+}
+
+.plld-directory header form{display:inline-flex;margin:0}
+.plld-directory header nav{margin-left:auto}
+.plld-directory header form button{border:0;background:transparent;font:inherit;font-weight:600;color:#fff;cursor:pointer;min-height:44px;padding:0 5px}
+@media(max-width:680px){
+ .plld-directory header form button{font-size:13px}
+ .plld-directory header nav{order:1;flex-basis:100%;margin:0}
+}

@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Hash;
 
 final class UserResource extends Resource
 {
+    protected static string|\UnitEnum|null $navigationGroup = 'Hệ thống';
+
     protected static ?string $model = User::class;
 
     protected static ?string $modelLabel = 'tài khoản';

@@ -1,7 +1,7 @@
 # Phân loại điều kiện lao động · thiết kế trước triển khai
 
 ## Hiện trạng và phạm vi
-Dự án đã chuyển sang Laravel 13, Livewire 4 và Filament 5. Laravel Vite nạp giao diện React 18 từ Blade, Electron vẫn dùng bản Vite một tệp. Tái sử dụng App, Sidebar, Topbar, phiên đăng nhập và API Bearer, plld_users, ExcelJS, cơ chế kiểm thử MySQL tách biệt. plld_records chứa bài kiểm tra cá nhân. ranking.js xếp hạng tuyệt đối, không đủ dữ liệu về nghề và phơi nhiễm. PLLĐ.xlsx là mẫu phản xạ 10 lần. Giữ độc lập chức năng cũ. Bổ sung phân hệ dự án theo phương pháp chấm điểm khoản 1 Điều 4, Phụ lục I, II của [TT 03/2025/TT-BLĐTBXH](https://congbao.chinhphu.vn/van-ban/thong-tu-so-03-2025-tt-bldtbxh-44170.htm). Trường hợp khoản 2 chuyển xử lý theo thẩm quyền, không phát hành loại qua luồng điểm.
+Dự án đã chuyển sang Laravel 13, Livewire 4 và Filament 5. Laravel Vite nạp giao diện React 18 từ Blade, Electron vẫn dùng bản Vite một tệp. Tái sử dụng App, Sidebar, Topbar, phiên Laravel cho web, Sanctum cho Electron, plld_users, ExcelJS, cơ chế kiểm thử MySQL tách biệt. plld_records chứa bài kiểm tra cá nhân. ranking.js xếp hạng tuyệt đối, không đủ dữ liệu về nghề và phơi nhiễm. PLLĐ.xlsx là mẫu phản xạ 10 lần. Giữ độc lập chức năng cũ. Bổ sung phân hệ dự án theo phương pháp chấm điểm khoản 1 Điều 4, Phụ lục I, II của [TT 03/2025/TT-BLĐTBXH](https://congbao.chinhphu.vn/van-ban/thong-tu-so-03-2025-tt-bldtbxh-44170.htm). Trường hợp khoản 2 chuyển xử lý theo thẩm quyền, không phát hành loại qua luồng điểm.
 
 ## Luồng
 ```mermaid
@@ -39,7 +39,7 @@ erDiagram
 Mỗi dự án gắn doanh nghiệp và danh mục phiên bản. Khóa nghề theo dự án, nhà máy, bộ phận, nghề, địa điểm. Vị trí có thể nhiều trong cùng ca. Mã người duy nhất theo dự án. Ca gắn phiếu và lần đo, liên kết qua phân bổ theo vị trí, ca và căn cứ áp dụng. Các trường động trong JSON, khóa ngoại và giao dịch InnoDB bảo vệ liên kết. Lịch sử bất biến và phục hồi phiên bản phiếu thành nháp mới.
 
 ## API và phân quyền
-POST /api/v1/occupation, thân JSON có op, project, job, revision tùy thao tác. Danh sách dự án, tạo dự án, cấu hình quy tắc, thành viên, tạo nghề, nhập người và đo theo lô, phiếu, ảnh, tiếp xúc, kiểm tra, tính, xác nhận, trả về sửa, duyệt, nhật ký và báo cáo. 401 hết phiên, 403 sai quyền, 409 xung đột hoặc khóa, 422 sai nghiệp vụ. Không tin điểm hoặc quyền từ trình duyệt. Quản trị toàn hệ thống, quản lý phụ trách dự án và mẫu, khảo sát viên ghi B/C, kỹ thuật viên ghi A và thời gian, soát xét chọn và xác nhận, phê duyệt khóa, người xem chỉ đọc trong dự án.
+Trên web, Livewire gọi dịch vụ dự án bằng phiên Laravel. Trên Electron, POST /api/v1/occupation gửi JSON gồm op, project, job, revision tùy thao tác. Danh sách dự án, tạo dự án, cấu hình quy tắc, thành viên, tạo nghề, nhập người và đo theo lô, phiếu, ảnh, tiếp xúc, kiểm tra, tính, xác nhận, trả về sửa, duyệt, nhật ký và báo cáo. 401 hết phiên, 403 sai quyền, 409 xung đột hoặc khóa, 422 sai nghiệp vụ. Không tin điểm hoặc quyền từ trình duyệt. Quản trị toàn hệ thống, quản lý phụ trách dự án và mẫu, khảo sát viên ghi B/C, kỹ thuật viên ghi A và thời gian, soát xét chọn và xác nhận, phê duyệt khóa, người xem chỉ đọc trong dự án.
 
 ## Biểu mẫu và tính toán
 Mỗi mã có nhóm, yếu tố, tên, đơn vị, phương pháp, phiên bản, kiểu, miền, điều kiện, thang 6 cột hoặc đáp án, căn cứ, ghi chú, ảnh. Công thức nằm trong danh sách cho phép, không chạy mã do người dùng nhập. Trống, chưa đánh giá, không áp dụng có lý do, sai, 0, có giá trị, đã xác nhận tách biệt. Tách PHP đọc dữ liệu, kiểm tra, quy tắc chấm và tính nghề. Một nguồn đại diện được chỉ định, giải trình theo yếu tố, đối chiếu với các phiếu, không bình quân người. Thu thập ba thời điểm, nhóm B cùng ca. Không nội suy khoảng trống hoặc tự chọn khi chồng lấn. Phương pháp trọng số chỉ dùng với số đo tuyến tính có căn cứ chuyên môn do đơn vị cung cấp. So sánh trước khi làm tròn.
@@ -58,10 +58,10 @@ Mỗi mã có nhóm, yếu tố, tên, đơn vị, phương pháp, phiên bản,
 - Trùng mã khác hoa thường, ca lệch, đo chưa gắn, thiếu thời điểm, tổng phút lệch, sai phiên bản, sửa sau duyệt, truy cập chéo dự án, mất phản hồi, khôi phục nháp, lọc dashboard và đọc lại báo cáo.
 
 ## Đối chiếu thiết kế với bản triển khai
-Bảng dùng tiền tố `occ_`. Mỗi hàng `jobs` là một nghề tại một nơi, kèm nhà máy và bộ phận. `workers` là danh sách cần khảo sát, gồm mã, họ tên, ca và phút. Mỗi người có một phiếu, mỗi vị trí có một tổng thời gian trong ca. Khóa ngoại ghép theo dự án và nghề ngăn liên kết chéo. Các phiên bản tính, ký và trả về được lưu trong `audit`, kết quả hiện hành trong `jobs.result`. Mỗi phiên bản quy tắc tách khỏi dữ liệu thử nghiệm. Ảnh nén JPEG có mã riêng trong `photos`, chỉ lấy qua API đã xác thực.
+Bảng dùng tiền tố `occ_`. Mỗi hàng `jobs` là một nghề tại một nơi, kèm nhà máy và bộ phận. `workers` là danh sách cần khảo sát, gồm mã, họ tên, ca và phút. Mỗi người có một phiếu, mỗi vị trí có một tổng thời gian trong ca. Khóa ngoại ghép theo dự án và nghề ngăn liên kết chéo. Các phiên bản tính, ký và trả về được lưu trong `audit`, kết quả hiện hành trong `jobs.result`. Mỗi phiên bản quy tắc tách khỏi dữ liệu thử nghiệm. Ảnh nén JPEG có mã riêng trong `photos`, chỉ lấy sau khi xác thực và kiểm tra quyền dự án.
 
 ### Hợp đồng API
-Gọi POST JSON tới `/api/v1/occupation` bằng phiên Bearer hiện hành. Các mã định danh phải thuộc đúng dự án. Mỗi lệnh ghi kiểm tra quyền ở máy chủ, chạy trong giao dịch và ghi người thực hiện cùng giờ UTC. Giao diện hiển thị ngày giờ theo trình duyệt. Thời điểm đo nhập theo giờ tại nơi làm việc.
+Ứng dụng desktop gọi POST JSON tới `/api/v1/occupation` bằng phiên Bearer hiện hành. Các mã định danh phải thuộc đúng dự án. Mỗi lệnh ghi kiểm tra quyền ở máy chủ, chạy trong giao dịch và ghi người thực hiện cùng giờ UTC. Giao diện hiển thị ngày giờ theo trình duyệt. Thời điểm đo nhập theo giờ tại nơi làm việc.
 
 | Phạm vi | Lệnh op | Dữ liệu và quyền |
 |---|---|---|

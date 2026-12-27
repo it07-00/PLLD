@@ -240,11 +240,14 @@ export default function Survey(ctx) {
   const [pending, wait] = useState(false)
   const ref = useRef({})
   const worker = Number(wid)
-  const edit = allow('surveyor') && !locked
+  const edit = allow('surveyor') && !locked && (!ctx.field || !data?.done)
   const q = ref.current
 
   useEffect(() => {
-    if (fixedGroup) select(fixedGroup)
+    if (fixedGroup) {
+      select(fixedGroup)
+      search('')
+    }
   }, [fixedGroup])
 
   function accept(w, inspection) {
@@ -261,10 +264,11 @@ export default function Survey(ctx) {
 
   useEffect(() => {
     if (!wid) return
+    let current = true
     q.active = true
     request('survey', { worker })
       .then(v => {
-        if (q.active) accept(v.worker, v.inspection)
+        if (current) accept(v.worker, v.inspection)
       })
       .catch(e => fail(e.message))
     const warn = e => {
@@ -279,6 +283,7 @@ export default function Survey(ctx) {
     window.addEventListener('beforeunload', warn)
     window.addEventListener('online', retry)
     return () => {
+      current = false
       clearTimeout(q.timer)
       q.active = false
       dirty.current = false
@@ -319,6 +324,7 @@ export default function Survey(ctx) {
       if (q.form === form) {
         dirty.current = false
         tell(done ? 'Đã hoàn tất phiếu' : 'Đã lưu nháp · v' + r.revision)
+        if (done) ctx.onDone?.()
       } else q.timer = setTimeout(() => save(), 300)
     } catch (e) {
       if (!q.active) return
@@ -448,7 +454,7 @@ export default function Survey(ctx) {
     <>
       <Panel
         title={
-          (activeGroup === 'B' ? 'Đo & đánh giá Nhóm B' : 'Khảo sát Ecgônômi Nhóm C') +
+          ctx.field ? person(data) : (activeGroup === 'B' ? 'Đo & đánh giá Nhóm B' : 'Khảo sát Ecgônômi Nhóm C') +
           ' · ' +
           person(data)
         }
@@ -465,14 +471,15 @@ export default function Survey(ctx) {
           </button>
         }
       >
-        <Picker {...ctx} />
-        <p>
+        {!ctx.field && <Picker {...ctx} />}
+        {!ctx.field && <p>
           {data.username ? 'Cập nhật gần nhất bởi ' + data.username + ' · ' + when(data.modified) : 'Phiếu mới'} ·{' '}
           <b>{status}</b>
-        </p>
-        <fieldset disabled={!edit}>
-          <Times data={form} set={change} />
-        </fieldset>
+        </p>}
+        {ctx.field ? <details>
+          <summary>Thời điểm khảo sát · {form.times?.filter(Boolean).length || 0}/3</summary>
+          <fieldset disabled={!edit}><Times data={form} set={change} /></fieldset>
+        </details> : <fieldset disabled={!edit}><Times data={form} set={change} /></fieldset>}
       </Panel>
 
       <Modal
@@ -532,7 +539,15 @@ export default function Survey(ctx) {
         }}
       />
 
+      {ctx.field && <div className="oc-field-groups">
+        <b>{person(data)}</b>
+        {['B','C'].map(g=><button key={g} type="button" aria-pressed={activeGroup===g}
+          className={activeGroup===g?'primary':''} onClick={()=>go('group-'+g.toLowerCase(),wid)}>
+          Nhóm {g} · {check?.counts[g]||0}/{g==='B'?bTotalCount:cTotalCount}
+        </button>)}
+      </div>}
       <div className="oc-save">
+        {!ctx.field && <>
         <span className="oc-tag ok">
           Nhóm {activeGroup} đã ghi nhận: {check?.counts[activeGroup] || 0}/{allGroupRules.length} chỉ tiêu
         </span>
@@ -545,6 +560,7 @@ export default function Survey(ctx) {
             ← Mở Nhóm B ({check?.counts.B || 0}/{bTotalCount})
           </button>
         )}
+        </>}
         <span aria-live="polite">{status}</span>
         {edit && (
           <>
@@ -557,7 +573,7 @@ export default function Survey(ctx) {
               className="primary"
               onClick={() => save(true)}
             >
-              Hoàn tất phiếu B &amp; C
+              {ctx.field ? 'Hoàn tất phiếu' : 'Hoàn tất phiếu B & C'}
             </button>
           </>
         )}
@@ -691,8 +707,9 @@ export default function Survey(ctx) {
         >
           <Field label="Căn cứ loại trừ / lý do không áp dụng chung *" area value={reason} onChange={explain} />
         </Modal>
-        {visible.map(r => (
-          <Answer
+        {!visible.length && <p>Không có chỉ tiêu phù hợp trong nhóm {activeGroup}.</p>}
+        {visible.map(r => {
+          const item = <Answer
             key={r.code}
             r={r}
             disabled={!edit}
@@ -704,7 +721,11 @@ export default function Survey(ctx) {
             onUpload={handleUpload}
             onPhoto={handlePhoto}
           />
-        ))}
+          return ctx.field && visible.length>1 ? <details key={r.code} className="oc-field-rule">
+            <summary>{r.code} · {r.name} <Badge state={resolvedCheckAnswers[r.code]?.status || 'empty'}/></summary>
+            {item}
+          </details> : item
+        })}
         {check?.errors.length > 0 && (
           <details>
             <summary>Các mục còn thiếu để hoàn tất phiếu ({check.errors.length})</summary>

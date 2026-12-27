@@ -1,23 +1,17 @@
-const AUTH = 'plld_online_auth'
-const API = 'plld_online_url'
+export const webPortal = false
 
-export function defaultUrl() {
-  const laravel = document.querySelector('meta[name="plld-api"]')
-  if (laravel) return laravel.content
-  const { protocol, hostname, origin } = window.location
-  if (/^https?:$/.test(protocol) && !['localhost', '127.0.0.1'].includes(hostname)) return origin + '/api/index.php'
-  return 'https://25percent.tech/api/index.php'
-}
+const AUTH = 'plld_online_auth'
+const desktopApi = 'https://25percent.tech/api/v1'
 
 export function readSession() {
   try {
     const saved = JSON.parse(localStorage.getItem(AUTH))
-    return saved?.token && saved?.user?.id && saved?.apiUrl ? saved : null
+    if (saved?.apiUrl && new URL(saved.apiUrl).origin !== new URL(desktopApi).origin) return null
+    if (!saved?.token || !saved.user?.id) return null
+    const session = { user: saved.user, token: saved.token }
+    if (saved.apiUrl) remember(session)
+    return session
   } catch { return null }
-}
-
-export function lastUrl() {
-  try { return localStorage.getItem(API) || defaultUrl() } catch { return defaultUrl() }
 }
 
 export function onSessionChange(listener) {
@@ -30,17 +24,11 @@ export function onSessionChange(listener) {
 
 export function remember(session) {
   if (!session) return localStorage.removeItem(AUTH)
-  localStorage.setItem(API, session.apiUrl)
-  localStorage.setItem(AUTH, JSON.stringify(session))
+  localStorage.setItem(AUTH, JSON.stringify({ user: session.user, token: session.token }))
 }
 
-async function request(apiUrl, action, body, token) {
-  const url = new URL(apiUrl)
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
-    throw new Error('Vui lòng dùng địa chỉ máy chủ HTTPS.')
-  }
-  if (/\/api\/v1\/?$/.test(url.pathname)) url.pathname = url.pathname.replace(/\/$/, '') + '/' + action
-  else url.searchParams.set('action', action)
+async function request(action, body, token) {
+  const url = new URL(desktopApi + '/' + action)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 20000)
   try {
@@ -63,19 +51,18 @@ async function request(apiUrl, action, body, token) {
   } finally { clearTimeout(timer) }
 }
 
-export async function loginWithServer({ username, password, apiUrl }) {
-  const url = apiUrl.trim()
-  const { token, user } = await request(url, 'login', { username: username.trim(), password })
+export async function loginWithServer({ username, password }) {
+  const { token, user } = await request('login', { username: username.trim(), password })
   if (!token || !user?.id) throw new Error('Máy chủ không trả về phiên đăng nhập.')
-  return { token, user, apiUrl: url }
+  return { token, user }
 }
 
-// A request always uses the account and server associated with this screen.
 export function createApi(session, expired) {
   return async (action, body) => {
-    try { return await request(session.apiUrl, action, body, session.token) }
-    catch (error) {
-      if (error.status === 401) expired(session.token)
+    try {
+      return await request(action, body, session.token)
+    } catch (error) {
+      if ([401, 419].includes(error.status)) expired(session)
       throw error
     }
   }

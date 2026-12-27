@@ -147,7 +147,7 @@ final class ProjectService
             return ['id' => $newId, 'jobsCopied' => count($sourceJobs)];
         }
         $pid = whole($b['project'] ?? null);
-        $read = in_array($op, ['home', 'open', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage'], true);
+        $read = in_array($op, ['home', 'open', 'task', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage'], true);
         $project = $db->one('SELECT * FROM occ_projects WHERE id=?'.($read ? '' : ' FOR UPDATE'), [$pid]);
         $role = $admin ? 'admin' : $db->scalar('SELECT role FROM occ_members WHERE project=? AND user_id=?', [$pid, $uid]);
         $this->occAccess((bool) $role);
@@ -265,6 +265,15 @@ final class ProjectService
         $job = $db->one('SELECT * FROM occ_jobs WHERE project=? AND id=?'.($read ? '' : ' FOR UPDATE'), [$pid, $jid]);
         $job['rules'] = unpackOcc($job['rules']);
         $job['result'] = unpackOcc($job['result']);
+        if ($op === 'task') {
+            $this->occAccess($admin || $role === 'surveyor');
+            $worker = whole($b['worker'] ?? null);
+            $db->one('SELECT id FROM occ_workers WHERE job=? AND id=?', [$jid, $worker]);
+            unset($job['result'], $project['rules']);
+            $next = $db->scalar('SELECT w.id FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id WHERE w.job=? AND w.shift=(SELECT shift FROM occ_workers WHERE id=?) AND w.id<>? AND s.done=0 ORDER BY CASE WHEN s.revision>0 THEN 0 ELSE 1 END, s.modified DESC, w.id LIMIT 1', [$jid, $worker, $worker]);
+
+            return compact('project', 'job', 'next') + ['devices' => $db->sharedDevices()];
+        }
         if ($op === 'reportPage') {
             $this->sameRevision($b, $job);
             $after = whole($b['after'] ?? 0, 0, PHP_INT_MAX);
