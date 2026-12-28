@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react'
+import { useToast } from '../components/UI/Toast'
 import {Panel,Field,person,Badge} from './ui'
 import {buildReport,titles,download} from './reports'
 import {FileText,FileSpreadsheet,FileDown} from 'lucide-react'
 export default function Reports({job,wid,project,workers,request,run}){
+  const toast = useToast()
   const [id,set]=useState(wid)
   const workerOptions = useMemo(() => Object.fromEntries(workers.map(w=>[w.id,person(w)])), [workers])
   const exportFile=(i,format)=>run(async()=>{
@@ -25,7 +27,8 @@ export default function Reports({job,wid,project,workers,request,run}){
     }
     const report=buildReport(i,{...result,project},id)
     await download(report,format,job.id)
-  })
+    toast.success('Đã tạo báo cáo ' + format.toUpperCase() + '.')
+  }, { toastError: true })
   return <Panel title="Xuất báo cáo" action={<Badge state={job.state}/>} sub="Báo cáo trước phê duyệt có nhãn riêng. Phiếu tổng hợp lập riêng cho từng nghề tại từng nơi.">
     <Field label="Người lao động cho phiếu cá nhân" options={workerOptions} value={id} onChange={set}/>
     {titles.map((t,i)=><div className="oc-line oc-report" key={i}><h4>{i+1}. {t}</h4>

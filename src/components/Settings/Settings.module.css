@@ -437,26 +437,7 @@
   color: #6c7486;
 }
 
-.savedMsg {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #15803d;
-}
-
 /* ── Alerts ── */
-.msgSuccess {
-  margin-top: 12px;
-  font-size: 13px;
-  padding: 10px 12px;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  border-radius: 8px;
-  color: #065f46;
-}
-
 .msgError {
   margin-top: 12px;
   font-size: 13px;

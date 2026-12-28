@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { Download, RotateCcw } from 'lucide-react'
 import { Card, Button, Input, Select } from '../UI/UI'
+import { useToast } from '../UI/Toast'
 import { exportExcel } from '../../store/exports'
 import { companyOptions, normalizeCompanyName } from '../../utils/company.mjs'
 import { normalizeText } from '../../utils/records.mjs'
@@ -8,6 +9,7 @@ import { ranks } from '../../utils/analysis.mjs'
 import styles from './History.module.css'
 
 export default function Filters({ records, value, change, results }) {
+  const toast = useToast()
   const [busy, setBusy] = useState(false)
   const companies = useMemo(() => companyOptions(records), [records])
   const units = useMemo(() => {
@@ -55,7 +57,12 @@ export default function Filters({ records, value, change, results }) {
       {Object.values(value).some(Boolean) && <button type="button" className="link" onClick={() => change({})}><RotateCcw size={14} /> Xóa bộ lọc</button>}
       <Button variant="ghost" size="sm" disabled={!results.length || busy} onClick={async () => {
         setBusy(true)
-        try { await exportExcel(results) } finally { setBusy(false) }
+        try {
+          await exportExcel(results)
+          toast.success('Đã tạo tệp Excel.')
+        } catch (error) {
+          toast.error(error.message)
+        } finally { setBusy(false) }
       }}><Download size={16} /> {busy ? 'Đang xuất…' : 'Xuất Excel'}</Button>
     </div>
   </Card>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, RefreshCw } from 'lucide-react'
+import { useToast } from '../components/UI/Toast'
 import { Field, Panel, jobTitle, roles } from './ui'
 import { Projects, Dashboard } from './Projects'
 import { Workers, Measures, Exposure } from './Inputs'
@@ -7,6 +8,29 @@ import Survey from './Survey'
 import { AssessmentPlan, Calculation, Check, Review } from './Results'
 import Reports from './Reports.jsx'
 import './occupation.css'
+
+const savedMessages = {
+  editProject: 'Đã cập nhật dự án.',
+  member: 'Đã cập nhật phân công trong dự án.',
+  rule: 'Đã lưu quy tắc của dự án.',
+  applyRules: 'Đã áp dụng quy tắc cho nghề.',
+  job: 'Đã thêm nghề và nơi đánh giá.',
+  editJob: 'Đã cập nhật thông tin nghề.',
+  deleteJob: 'Đã xóa nghề khỏi dự án.',
+  forkJob: 'Đã tạo phiên bản đánh giá mới.',
+  workers: 'Đã thêm người lao động vào danh sách mẫu.',
+  editWorker: 'Đã cập nhật thông tin người lao động.',
+  removeWorker: 'Đã gỡ người lao động khỏi danh sách mẫu.',
+  measures: 'Đã lưu kết quả đo nhóm A.',
+  editMeasure: 'Đã cập nhật kết quả đo nhóm A.',
+  deleteMeasure: 'Đã xóa kết quả đo nhóm A.',
+  exposure: 'Đã cập nhật thời gian tiếp xúc.',
+  savePlan: 'Đã lưu phương án đánh giá.',
+  calculate: 'Đã tính điểm phân loại.',
+  confirm: 'Đã xác nhận kết quả soát xét.',
+  approve: 'Đã phê duyệt và khóa hồ sơ.',
+  return: 'Đã trả hồ sơ để chỉnh sửa.',
+}
 
 const TAB_KEYS = [
   'overview',
@@ -53,6 +77,7 @@ export default function Occupation({
   onExitProject,
   onProjectLoaded,
 }) {
+  const toast = useToast()
   const [home, setHome] = useState(() => {
     if (!cachedBoot) return null
     const { detail: _d, ...rest } = cachedBoot
@@ -146,7 +171,10 @@ export default function Occupation({
       }
       onProjectLoaded?.({ project: homeClean.project, meta: homeClean.meta, jobsCount: homeClean.jobs.length })
     } catch (e) {
-      if (key === seq.current) setError(e.message)
+      if (key === seq.current) {
+        setError(e.message)
+        return false
+      }
     } finally {
       if (key === seq.current) {
         setLoading(false)
@@ -253,13 +281,14 @@ export default function Occupation({
     }
   }, [activeTab, home, job])
 
-  async function run(fn, { mutation = false } = {}) {
+  async function run(fn, { mutation = false, toastError = false } = {}) {
     if (mutation) setMutating(true)
     setError('')
     try {
       return await fn()
     } catch (e) {
-      setError(e.message)
+      if (toastError) toast.error(e.message)
+      else setError(e.message)
       return false
     } finally {
       if (mutation) setMutating(false)
@@ -276,10 +305,15 @@ export default function Occupation({
         const resolved = LEGACY_INDEX[target] || target
         const nextJobId = op === 'deleteJob' ? null : ['job', 'forkJob'].includes(op) ? r.id : body.job || job?.id
         jobCacheRef.current.clear()
-        await sync(projectId, nextJobId, resolved, wid, { silent: true })
+        const refreshed = await sync(projectId, nextJobId, resolved, wid, { silent: true })
+        if (refreshed === false) {
+          toast.error('Đã lưu thay đổi nhưng chưa tải được dữ liệu mới. Hãy làm mới dự án.')
+        } else {
+          toast.success(savedMessages[op])
+        }
         return true
       },
-      { mutation: true }
+      { mutation: true, toastError: op === 'calculate' }
     )
 
   const markSurveySaved = useCallback(() => {

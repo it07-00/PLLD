@@ -124,10 +124,13 @@ export function generateReportHTML(record, settings = {}) {
   `
 }
 
-export function printReport(record, settings) {
+export function printReport(record, settings, onError) {
   const html = generateReportHTML(record, settings)
   const printWindow = window.open('', '_blank')
-  if (!printWindow) { alert('Trình duyệt đã chặn cửa sổ in. Hãy cho phép popup và thử lại.'); return false }
+  if (!printWindow) {
+    onError?.('Trình duyệt đã chặn cửa sổ in. Hãy cho phép cửa sổ bật lên và thử lại.')
+    return false
+  }
   printWindow.opener = null
   printWindow.document.write(`
     <!DOCTYPE html>

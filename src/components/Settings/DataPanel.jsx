@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArchiveRestore, CheckCircle2, CircleAlert, DatabaseBackup, Download, FileJson, FolderOpen, HardDrive, RefreshCw, Trash2, Upload, X } from 'lucide-react'
+import { ArchiveRestore, CircleAlert, DatabaseBackup, Download, FileJson, FolderOpen, HardDrive, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { Button, Card } from '../UI/UI'
+import { useToast } from '../UI/Toast'
 import { downloadJSON } from '../../store/exports'
 import { newId } from '../../utils/session.mjs'
 import { formatTime, parseBackup, previewBackup, readBackup, references } from '../../utils/backup.mjs'
@@ -193,24 +194,23 @@ export default function DataPanel({ api, admin, records, archived, onImport, mut
   const [tab, setTab] = useState('backups')
   const [pending, setPending] = useState('')
   const [action, setAction] = useState(null)
-  const [message, setMessage] = useState('')
+  const toast = useToast()
   const [problem, setProblem] = useState('')
   const lock = useRef(false)
   const busy = pending || (loading ? 'Đang tải…' : '')
-  const close = () => { setAction(null); setProblem(''); setMessage('') }
-  const ask = next => { setProblem(''); setMessage(''); setAction(next) }
+  const close = () => { setAction(null); setProblem('') }
+  const ask = next => { setProblem(''); setAction(next) }
 
   async function run(label, task, dismiss = false) {
     if (lock.current || loading) return
     lock.current = true
     setProblem('')
-    setMessage('')
     setPending(label)
     onBusy(true)
     try {
       const text = await task()
       if (dismiss) setAction(null)
-      setMessage(text || '')
+      if (text) toast.success(text)
     } catch (err) {
       if (err.status === 401) setAction(null)
       setProblem(err.message)
@@ -224,8 +224,8 @@ export default function DataPanel({ api, admin, records, archived, onImport, mut
       {tabs.map(([id, label, Icon, count]) => <button key={id} disabled={!!busy} aria-pressed={tab === id}
         onClick={() => { close(); setTab(id) }}><Icon size={16} />{label}{count != null && <span>{count}</span>}</button>)}
     </nav>}
-    {!action && (problem || pending || message) && <div role={problem ? 'alert' : 'status'} className={problem ? styles.error : styles.notice}>
-      {problem ? <CircleAlert size={18} /> : !pending && <CheckCircle2 size={18} />}{problem || pending || message}
+    {!action && (problem || pending) && <div role={problem ? 'alert' : 'status'} className={problem ? styles.error : styles.notice}>
+      {problem && <CircleAlert size={18} />}{problem || pending}
       {!pending && <button className={styles.icon} aria-label="Đóng thông báo" onClick={close}><X size={16} /></button>}
     </div>}
     {tab === 'backups' ? <Backups {...{ api, admin, run, ask, hasSession }} busy={!!busy} /> :

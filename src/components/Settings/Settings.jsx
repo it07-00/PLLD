@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Card, Button, Input } from '../UI/UI'
+import { useToast } from '../UI/Toast'
 import DataPanel from './DataPanel'
 import History from '../History/History'
 import { normalizeWorker } from '../../utils/records.mjs'
 import {
-  CheckCircle2,
   ShieldCheck,
   LogOut,
   Users,
@@ -64,13 +64,12 @@ export default function Settings({
 
   // General settings
   const [settings, setSettings] = useState(initialSettings)
-  const [saved, setSaved] = useState(false)
+  const toast = useToast()
   const [saveError, setSaveError] = useState('')
   const fileRef = useRef(null)
 
   // Account password
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
-  const [pwMsg, setPwMsg] = useState('')
   const [pwErr, setPwErr] = useState('')
 
   const [saving, setSaving] = useState(false)
@@ -79,18 +78,15 @@ export default function Settings({
 
   const updateSetting = (key, val) => {
     setSettings(s => ({ ...s, [key]: val }))
-    setSaved(false)
   }
 
   const handleSaveSettings = async () => {
     try {
       setSaving(true)
       await onSaveSettings(settings)
-      setSaved(true)
+      toast.success('Đã lưu cài đặt.')
       setSaveError('')
-      setTimeout(() => setSaved(false), 2000)
     } catch (error) {
-      setSaved(false)
       setSaveError(error.message)
     } finally {
       setSaving(false)
@@ -113,7 +109,6 @@ export default function Settings({
 
   const handleChangePassword = async e => {
     e.preventDefault()
-    setPwMsg('')
     setPwErr('')
     if (pwForm.newPassword.length < 6) {
       setPwErr('Mật khẩu mới phải có ít nhất 6 ký tự.')
@@ -130,7 +125,7 @@ export default function Settings({
       })
       onToken(res.token)
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
-      setPwMsg('Đổi mật khẩu thành công!')
+      toast.success('Đã đổi mật khẩu.')
     } catch (error) {
       setPwErr(error.message || 'Không thể đổi mật khẩu.')
     }
@@ -242,7 +237,6 @@ export default function Settings({
                   </Button>
                 </div>
               </form>
-              {pwMsg && <div className={styles.msgSuccess}>{pwMsg}</div>}
               {pwErr && <div className={styles.msgError} role="alert">{pwErr}</div>}
             </Card>
           </div>
@@ -324,12 +318,6 @@ export default function Settings({
               <Button variant="primary" size="sm" disabled={saving} onClick={handleSaveSettings}>
                 Lưu cài đặt
               </Button>
-              {saved && (
-                <span className={styles.savedMsg}>
-                  <CheckCircle2 size={15} />
-                  Đã lưu!
-                </span>
-              )}
             </div>
             {saveError && <div className={styles.msgError} role="alert">{saveError}</div>}
           </Card>
@@ -351,7 +339,16 @@ export default function Settings({
         <History
           settings={settings}
           records={records}
-          onDelete={tools.admin ? r => tools.mutate('archive', [r]) : null}
+          onDelete={tools.admin ? async record => {
+            try {
+              const count = await tools.mutate('archive', [record])
+              if (count) toast.success('Đã chuyển hồ sơ vào thùng rác.')
+              return count
+            } catch (error) {
+              toast.error(error.message)
+              return false
+            }
+          } : null}
           onUpdate={r => tools.mutate('edit', [r], { worker: normalizeWorker(r.worker) })}
         />
       )}

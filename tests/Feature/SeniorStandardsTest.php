@@ -191,6 +191,7 @@ final class SeniorStandardsTest extends TestCase
         $viewerToken = $viewer->issueToken();
 
         // Surveyor sees assigned project & pending worker in unified myTasks
+        $this->app['auth']->forgetGuards();
         $this->withToken($surveyorToken)->postJson('/api/v1/occupation', ['op' => 'myTasks'])
             ->assertOk()
             ->assertJsonPath('currentProjectId', $projectId)
@@ -198,6 +199,7 @@ final class SeniorStandardsTest extends TestCase
             ->assertJsonPath('rows.0.code', 'TN-01');
 
         // Viewer is NOT a surveyor, so myTasks returns empty project queue
+        $this->app['auth']->forgetGuards();
         $this->withToken($viewerToken)->postJson('/api/v1/occupation', ['op' => 'myTasks'])
             ->assertOk()
             ->assertJsonCount(0, 'projects')
@@ -210,9 +212,11 @@ final class SeniorStandardsTest extends TestCase
             ->assertJsonPath('projects.0.jobsSummary.0.workersCount', 1);
 
         // Staff cannot access systemAudit; Admin can list and inspect audit payload details
+        $this->app['auth']->forgetGuards();
         $this->withToken($surveyorToken)->postJson('/api/v1/occupation', ['op' => 'systemAudit'])
             ->assertForbidden();
 
+        $this->app['auth']->forgetGuards();
         $auditRes = $this->withToken($adminToken)->postJson('/api/v1/occupation', ['op' => 'systemAudit'])
             ->assertOk()
             ->json();

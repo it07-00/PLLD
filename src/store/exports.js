@@ -201,7 +201,6 @@ export async function exportExcel(records) {
     const dateStr = vietnamDateTime().date.split('-').reverse().join('-')
     saveAs(blob, `KẾT QUẢ PHÂN LOẠI LAO ĐỘNG ${dateStr}.xlsx`)
   } catch (err) {
-    console.error(err)
-    alert("Lỗi xuất Excel: " + err.message)
+    throw new Error('Không thể xuất Excel. ' + err.message, { cause: err })
   }
 }

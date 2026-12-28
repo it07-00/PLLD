@@ -48,8 +48,7 @@ export function ResultsTable({ rows, view, onDelete }) {
         if (!deletingRow) return
         setBusy(true)
         try {
-          await onDelete(deletingRow)
-          setDeletingRow(null)
+          if (await onDelete(deletingRow)) setDeletingRow(null)
         } finally {
           setBusy(false)
         }

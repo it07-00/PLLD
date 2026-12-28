@@ -1,5 +1,6 @@
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Card, Button, Input, Select, Modal, ConfirmModal } from '../components/UI/UI'
+import { useToast } from '../components/UI/Toast'
 import TestRunner from '../components/NewTest/TestRunner'
 import { Scale, roles } from '../occupation/ui'
 import { titles as reportTitles } from '../occupation/reports'
@@ -162,7 +163,7 @@ export default function SystemPortal({
   const [editingProj, setEditingProj] = useState(null)
   const [deletingProj, setDeletingProj] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState('')
+  const toast = useToast()
   const [err, setErr] = useState('')
 
   useEffect(() => {
@@ -259,7 +260,6 @@ export default function SystemPortal({
   const [removingAssign, setRemovingAssign] = useState(null)
 
   useEffect(() => {
-    setMsg('')
     setErr('')
   }, [section])
 
@@ -418,6 +418,7 @@ export default function SystemPortal({
       })
       await onReloadProjects()
       setShowCreate(false)
+      toast.success(`Đã tạo dự án “${createForm.name}”.`)
       onOpenProject(res.id)
     } catch (error) {
       setErr(error.message)
@@ -446,6 +447,7 @@ export default function SystemPortal({
       })
       await onReloadProjects()
       setShowClone(false)
+      toast.success(`Đã sao chép dự án thành “${cloneForm.name}”.`)
       onOpenProject(res.id)
     } catch (error) {
       setErr(error.message)
@@ -480,7 +482,7 @@ export default function SystemPortal({
       })
       await onReloadProjects()
       setEditSchedule(null)
-      setMsg('Đã cập nhật lịch khảo sát dự án.')
+      toast.success('Đã cập nhật lịch khảo sát dự án.')
     } catch (error) {
       setErr(error.message)
     } finally {
@@ -504,7 +506,7 @@ export default function SystemPortal({
       })
       await onReloadProjects()
       setEditingProj(null)
-      setMsg('Đã cập nhật thông tin dự án.')
+      toast.success('Đã cập nhật thông tin dự án.')
     } catch (error) {
       setErr(error.message)
     } finally {
@@ -521,7 +523,7 @@ export default function SystemPortal({
       await onReloadProjects()
       setDeletingProj(null)
       setEditingProj(null)
-      setMsg(`Đã xóa dự án "${proj.name}".`)
+      toast.success(`Đã xóa dự án "${proj.name}".`)
     } catch (error) {
       setErr(error.message)
     } finally {
@@ -1137,7 +1139,6 @@ export default function SystemPortal({
     return (
       <div className={styles.portal}>
         {err && <div className={styles.alertErr}>{err}</div>}
-        {msg && <div className={styles.alertOk}>{msg}</div>}
 
         <div className={styles.toolbar}>
           <div className={styles.searchWrap}>
@@ -1365,7 +1366,6 @@ export default function SystemPortal({
     return (
       <div className={styles.portal}>
         {err && !editSchedule && <div className={styles.alertErr}>{err}</div>}
-        {msg && <div className={styles.alertOk}>{msg}</div>}
 
         <Modal
           open={Boolean(editSchedule)}
@@ -1634,7 +1634,7 @@ export default function SystemPortal({
         const res = await api('occupation', { op: 'sharedCatalog', sub: 'devices', devices: next })
         setSharedData(s => ({ ...s, devices: res.devices }))
         setNewDevice({ code: '', name: '', group: 'A', model: '', calibrationDate: '', status: 'Đạt hiệu chuẩn' })
-        setMsg(editDeviceIdx !== null ? 'Đã cập nhật thông tin thiết bị.' : 'Đã lưu thiết bị vào danh mục chuẩn dùng chung.')
+        toast.success(editDeviceIdx !== null ? 'Đã cập nhật thông tin thiết bị.' : 'Đã lưu thiết bị vào danh mục chuẩn dùng chung.')
         setEditDeviceIdx(null)
         setDeviceModalOpen(false)
       } catch (error) {
@@ -1653,7 +1653,7 @@ export default function SystemPortal({
         setSharedData(s => ({ ...s, rules: res.rules }))
         setSelectedRule(editingSharedRule.code)
         setEditingSharedRule(null)
-        setMsg('Đã cập nhật quy tắc chuẩn toàn hệ thống.')
+        toast.success('Đã cập nhật quy tắc chuẩn toàn hệ thống.')
       } catch (error) {
         setErr(error.message)
       } finally {
@@ -1670,7 +1670,7 @@ export default function SystemPortal({
         const res = await api('occupation', { op: 'sharedCatalog', sub: 'devices', devices: next })
         setSharedData(s => ({ ...s, devices: res.devices }))
         setDeletingDeviceIdx(null)
-        setMsg('Đã xóa thiết bị khỏi danh mục chuẩn.')
+        toast.success('Đã xóa thiết bị khỏi danh mục chuẩn.')
       } catch (error) {
         setErr(error.message)
       } finally {
@@ -1683,7 +1683,6 @@ export default function SystemPortal({
     return (
       <div className={styles.portal}>
         {err && !hasOpenCatalogModal && <div className={styles.alertErr}>{err}</div>}
-        {msg && <div className={styles.alertOk}>{msg}</div>}
 
         <div className={styles.subTabs} role="tablist">
           <button
@@ -2107,7 +2106,7 @@ export default function SystemPortal({
                     selectedTests={{ [sandboxTool]: true }}
                     onComplete={() => {
                       setSandboxTool('')
-                      setMsg('Đã hoàn thành bài kiểm tra thử thiết bị (không ghi vào dữ liệu dự án).')
+                      toast.success('Đã hoàn thành bài kiểm tra thử thiết bị (không ghi vào dữ liệu dự án).')
                     }}
                   />
                 )}
@@ -2157,7 +2156,7 @@ export default function SystemPortal({
         setUsers(r.users || [])
         setNewStaff({ username: '', fullName: '', password: '', role: 'staff' })
         setShowCreateStaff(false)
-        setMsg('Đã tạo tài khoản nhân sự Bảo Châu mới.')
+        toast.success('Đã tạo tài khoản nhân sự Bảo Châu mới.')
       } catch (error) {
         setErr(error.message)
       } finally {
@@ -2174,7 +2173,7 @@ export default function SystemPortal({
         const r = await api('users')
         setUsers(r.users || [])
         setTogglingStaff(null)
-        setMsg(`Đã ${user.isActive ? 'khóa' : 'mở khóa'} tài khoản @${user.username}.`)
+        toast.success(`Đã ${user.isActive ? 'khóa' : 'mở khóa'} tài khoản @${user.username}.`)
       } catch (error) {
         setErr(error.message)
       } finally {
@@ -2194,7 +2193,7 @@ export default function SystemPortal({
         })
         const r = await api('users')
         setUsers(r.users || [])
-        setMsg(`Đã cập nhật thông tin nhân sự @${editingStaff.username}.`)
+        toast.success(`Đã cập nhật thông tin nhân sự @${editingStaff.username}.`)
         setEditingStaff(null)
       } catch (error) {
         setErr(error.message)
@@ -2213,7 +2212,7 @@ export default function SystemPortal({
       setErr('')
       try {
         await api('reset_password', { userId: resetStaff.user.id, newPassword: resetStaff.password })
-        setMsg(`Đã đặt lại mật khẩu cho @${resetStaff.user.username}.`)
+        toast.success(`Đã đặt lại mật khẩu cho @${resetStaff.user.username}.`)
         setResetStaff(null)
       } catch (error) {
         setErr(error.message)
@@ -2241,7 +2240,7 @@ export default function SystemPortal({
         })
         await onReloadProjects()
         setAssignModal(null)
-        setMsg(`Đã cập nhật phân công @${assignModal.username} tại dự án ${proj.company} · ${proj.name}.`)
+        toast.success(`Đã cập nhật phân công @${assignModal.username} tại dự án ${proj.company} · ${proj.name}.`)
       } catch (error) {
         setErr(error.message)
       } finally {
@@ -2265,7 +2264,7 @@ export default function SystemPortal({
         })
         await onReloadProjects()
         setRemovingAssign(null)
-        setMsg(`Đã gỡ @${removingAssign.username} khỏi dự án "${proj.name}".`)
+        toast.success(`Đã gỡ @${removingAssign.username} khỏi dự án "${proj.name}".`)
       } catch (error) {
         setErr(error.message)
       } finally {
@@ -2280,7 +2279,6 @@ export default function SystemPortal({
     return (
       <div className={styles.portal}>
         {err && !hasStaffModalOpen && <div className={styles.alertErr}>{err}</div>}
-        {msg && <div className={styles.alertOk}>{msg}</div>}
 
         <Modal
           open={showCreateStaff}

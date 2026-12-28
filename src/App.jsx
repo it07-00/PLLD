@@ -9,6 +9,7 @@ import Settings from './components/Settings/Settings'
 import Login from './components/Auth/Login'
 import { useRecords } from './hooks/useRecords'
 import { Button, Card } from './components/UI/UI'
+import { ToastProvider } from './components/UI/Toast'
 import { webPortal, createApi, onSessionChange, readSession, remember } from '@plld/session'
 import styles from './components/Layout/Layout.module.css'
 import './App.css'
@@ -48,9 +49,11 @@ export default function App() {
         />
       )}
       <div hidden={locked}>
-        {webPortal && params.has('task') ? (
-          <FieldTask key={auth.user.id} params={params} api={api} />
-        ) : <Workspace key={auth.user.id} auth={auth} api={api} locked={locked} login={login} />}
+        <ToastProvider key={auth.user.id}>
+          {webPortal && params.has('task') ? (
+            <FieldTask params={params} api={api} />
+          ) : <Workspace auth={auth} api={api} locked={locked} login={login} />}
+        </ToastProvider>
       </div>
     </>
   )

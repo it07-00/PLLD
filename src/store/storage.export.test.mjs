@@ -22,11 +22,20 @@ const module = { exports: {} }
 new Function('require', 'module', 'exports', bundled.outputFiles[0].text)(require, module, module.exports)
 const { storage } = module.exports
 globalThis.__plldExportCapture = blob => { exportedBlob = blob }
-globalThis.alert = message => { throw new Error(message) }
 
 const record = (id, companyName, tests, timeline = 'Đầu ca') => ({
   id, date: '2026-10-29',
   worker: { companyName, name: 'Nguyễn Văn A', code: '01', timeline, seniority: 0 }, tests: Object.keys(tests).length ? tests : { memory: { score: 3 } },
+})
+
+test('Excel export reports download failures to the UI', async () => {
+  const capture = globalThis.__plldExportCapture
+  globalThis.__plldExportCapture = () => { throw new Error('Lỗi tải tệp') }
+  try {
+    await assert.rejects(storage.exportExcel([record(1, 'A', {})]), /Không thể xuất Excel.*Lỗi tải tệp/)
+  } finally {
+    globalThis.__plldExportCapture = capture
+  }
 })
 
 test('Excel contains each company without merging identical names/STT across companies', async () => {
@@ -259,12 +268,8 @@ test('print HTML uses the record company/position and escapes input; blocked pop
   assert.ok(!html.includes('<img src=x'))
   let message = ''
   globalThis.window = { open: () => null }
-  const previousAlert = globalThis.alert
-  globalThis.alert = value => { message = value }
-  try {
-    assert.equal(reportModule.exports.printReport(data), false)
-    assert.match(message, /chặn cửa sổ in/)
-  } finally { globalThis.alert = previousAlert }
+  assert.equal(reportModule.exports.printReport(data, {}, value => { message = value }), false)
+  assert.match(message, /chặn cửa sổ in/)
 })
 
 test('Excel summary has a filter and one row per session, including zero and missing results', async () => {

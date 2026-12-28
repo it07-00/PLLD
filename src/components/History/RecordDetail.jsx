@@ -3,8 +3,10 @@ import { Card, Button, Badge, BarChart, Input, Select, Modal, ConfirmModal } fro
 import { Brain, Volume2, Eye, Pencil } from 'lucide-react'
 import styles from './History.module.css'
 import { printReport } from '../../utils/report'
+import { useToast } from '../UI/Toast'
 
 export default function RecordDetail({ settings, record, onBack, onDelete, onUpdate }) {
+  const toast = useToast()
   const r = record
   const [editing, setEditing] = useState(false)
   const [confirmTrash, setConfirmTrash] = useState(false)
@@ -40,6 +42,7 @@ export default function RecordDetail({ settings, record, onBack, onDelete, onUpd
         },
       })
       setEditing(false)
+      toast.success('Đã cập nhật thông tin người lao động.')
       setEditError('')
     } catch (err) {
       setEditError(err.message || 'Không thể lưu thông tin')
@@ -55,7 +58,7 @@ export default function RecordDetail({ settings, record, onBack, onDelete, onUpd
       <div className={styles.detailTopBar}>
         <button className={styles.backBtn} onClick={onBack}>← Quay lại lịch sử</button>
         <div className={styles.detailActions}>
-          <Button variant="primary" size="sm" onClick={() => printReport(r, settings)}>In phiếu kiểm tra</Button>
+          <Button variant="primary" size="sm" onClick={() => printReport(r, settings, toast.error)}>In phiếu kiểm tra</Button>
           {onDelete && <Button variant="danger" size="sm" onClick={() => setConfirmTrash(true)}>Chuyển vào thùng rác</Button>}
         </div>
       </div>

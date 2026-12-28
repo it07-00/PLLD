@@ -1,5 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
+import { useToast } from '../components/UI/Toast'
 import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind } from './ui'
 import { Picker } from './Inputs'
 import TestRunner from '../components/NewTest/TestRunner'
@@ -223,6 +224,7 @@ const Answer = React.memo(function Answer({
 })
 
 export default function Survey(ctx) {
+  const toast = useToast()
   const { wid, request, allow, locked, dirty, job, project, run, fixedGroup, bSub = 'all', onChangeBSub, go } = ctx
   const [data, set] = useState(null)
   const [check, inspect] = useState(null)
@@ -302,8 +304,9 @@ export default function Survey(ctx) {
     q.timer = setTimeout(() => save(), 800)
   }
 
-  async function save(done = false) {
+  async function save(mode = 'auto') {
     if (q.sending || !q.active || q.conflict) return
+    const done = mode === 'complete'
     clearTimeout(q.timer)
     const form = q.form
     q.sending = true
@@ -324,6 +327,7 @@ export default function Survey(ctx) {
       if (q.form === form) {
         dirty.current = false
         tell(done ? 'Đã hoàn tất phiếu' : 'Đã lưu nháp · v' + r.revision)
+        if (mode !== 'auto') toast.success(done ? 'Đã hoàn tất phiếu khảo sát.' : 'Đã lưu bản nháp phiếu khảo sát.')
         if (done) ctx.onDone?.()
       } else q.timer = setTimeout(() => save(), 300)
     } catch (e) {
@@ -347,7 +351,7 @@ export default function Survey(ctx) {
         } catch {
           q.conflict = false
         }
-      } else if (!e.status || e.status >= 500) q.timer = setTimeout(() => save(done && q.form === form), 5000)
+      } else if (!e.status || e.status >= 500) q.timer = setTimeout(() => save(q.form === form ? mode : 'auto'), 5000)
       else if (done && dirty.current) {
         q.validation = e.message
         q.timer = setTimeout(() => save(), 800)
@@ -533,6 +537,7 @@ export default function Survey(ctx) {
             ctx.markSurveySaved?.()
             const x = await request('survey', { worker })
             accept(x.worker, x.inspection)
+            toast.success('Đã khôi phục phiên bản phiếu khảo sát.')
           })
           setRecoverTarget(null)
           setHistoryOpen(false)
@@ -564,14 +569,14 @@ export default function Survey(ctx) {
         <span aria-live="polite">{status}</span>
         {edit && (
           <>
-            <button type="button" disabled={pending || !!remote} onClick={() => save()}>
+            <button type="button" disabled={pending || !!remote} onClick={() => save('draft')}>
               Lưu nháp
             </button>
             <button
               type="button"
               disabled={pending || !!remote}
               className="primary"
-              onClick={() => save(true)}
+              onClick={() => save('complete')}
             >
               {ctx.field ? 'Hoàn tất phiếu' : 'Hoàn tất phiếu B & C'}
             </button>
@@ -632,7 +637,7 @@ export default function Survey(ctx) {
           q.conflict = false
           q.revision = remote.worker.revision
           compare(null)
-          save()
+          save('draft')
         }}
       />
 
