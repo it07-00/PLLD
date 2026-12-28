@@ -14,9 +14,9 @@ Hệ thống tổ chức theo kiến trúc **Không gian làm việc hai cấp (
   - **Tổng quan, Khách hàng, Dự án, Lịch khảo sát, Thống kê:** Quản lý phân cấp `Công ty → Nhà máy → Dự án đánh giá`, theo dõi tiến độ `%`, đặt lịch khảo sát và **Sao chép cấu trúc dự án** sang kỳ đánh giá năm mới (giữ danh mục nghề, cỡ mẫu, phương án đánh giá, cấu trúc nhà máy; không mang kết quả đo hay điểm cũ sang).
   - **Danh mục chuẩn dùng chung:** Bộ 23 yếu tố / 54 chỉ tiêu Thông tư `03/2025`, danh mục thiết bị đo & hạn hiệu chuẩn, bộ công cụ thử nghiệm Nhóm B dùng chung và 10 biểu mẫu báo cáo chuẩn.
   - **Nhân sự & Cài đặt:** Quản lý tài khoản nhân viên Bảo Châu, phân quyền theo dự án (`Project-based Permission`), đổi mật khẩu, cấu hình đơn vị & sao lưu JSON.
-  - Sau khi đăng nhập tại trang chủ, quản trị viên vào `/admin/projects` để xem tiến độ theo doanh nghiệp, dự án và nghề. Chọn **Xem nghề** rồi chọn số phiếu còn lại để lọc người chưa hoàn tất.
-  - Người có vai trò khảo sát vào `/viec-cua-toi`. Danh sách dựa trên quyền theo dự án. Chọn dự án, nghề, ca và tìm theo tên hoặc mã. Mở **Tiếp tục** để nhập tiếp phiếu nháp. Khi hoàn tất, có thể chuyển sang người còn thiếu phiếu cùng nghề và ca.
-  - Các thành viên dự án khác vào `/du-an`. Tài khoản chưa tham gia dự án vào trang tổng quan. Phiếu và bản nháp được lưu trên máy chủ.
+  - Đăng nhập từ trang chủ đưa quản trị viên đến tổng quan `/`. Có thể mở trực tiếp `/admin/projects`, chọn **Xem nghề** rồi chọn số phiếu còn lại để lọc người chưa hoàn tất.
+  - Khảo sát viên vào **Việc của tôi** tại `/?page=tasks`. Chọn **Tiếp tục** để mở đúng người và nghề đang nhập. Trang `/viec-cua-toi` vẫn hỗ trợ lọc theo ca và chuyển sang người tiếp theo cùng ca sau khi hoàn tất.
+  - Các thành viên dự án khác vào `/?page=projects`, cũng có thể mở trực tiếp `/du-an`. Tài khoản chưa tham gia dự án vào trang tổng quan. Phiếu và bản nháp được lưu trên máy chủ.
   - Mục **Dữ liệu & Sao lưu** tại `/?page=data` dùng cho hồ sơ đo lẻ và cài đặt cá nhân. Để lưu trọn dự án và phiếu nghề, cần sao lưu cơ sở dữ liệu máy chủ theo hướng dẫn triển khai.
 - **Cấp 2 — Không gian làm việc riêng từng dự án (`/?project=<id>`):**
   - Sáu bước gồm **Khởi tạo → Thu thập → Kiểm tra → Phân loại → Phê duyệt → Báo cáo**. Khởi tạo gồm nghề và phương án đánh giá. Thu thập gồm người lao động, thời gian và ba nhóm A, B, C.
@@ -52,6 +52,12 @@ Mở `http://127.0.0.1:8000`. Với giao diện web dùng `npm.cmd run build:web
 php artisan db:seed --class=SampleProjectSeeder
 ```
 
+## Phiên bản dữ liệu dự án
+
+- Web qua Livewire và desktop qua `/api/v1/occupation` cùng dùng `revision` từ máy chủ. Khi sửa lịch (`projectMeta`), sửa thông tin hoặc xóa dự án, gửi phiên bản của dự án lúc mở biểu mẫu. Lưu lịch thành công tăng phiên bản và giữ các trường không gửi lên. Khi nhận HTTP 409 hoặc trạng thái 409 của Livewire, tải lại để đối chiếu trước khi lưu tiếp.
+- Phương án nháp có thể chưa có nguồn đại diện. Khi đã chọn người hoặc bộ đo, các mã phải thuộc đúng nghề. Kết quả `calculate` có `state=draft` nếu còn lỗi. Chỉ `state=calculated` mới cho biết đã tính điểm thành công.
+- Khi nâng cấp máy chủ, cập nhật cùng lúc bản web và desktop. Bản cũ thiếu `revision` khi sửa lịch hoặc xóa dự án sẽ nhận 409. Không cần thay đổi cấu trúc cơ sở dữ liệu cho các thao tác này.
+
 ## Kiểm tra chất lượng & Kiểm thử (Quality Gate)
 
 ```powershell
@@ -71,12 +77,13 @@ npm.cmd test
 npm.cmd run build
 ```
 
-Kiểm thử tích hợp toàn luồng trình duyệt & nâng cấp CSDL (yêu cầu Python + Playwright):
+Kiểm thử tích hợp sau khi build cả hai giao diện. Cần Python, Playwright, Chrome, openpyxl, python-docx, PyMuPDF và MySQL 8 trên Windows. Đặt `MYSQL_BIN` nếu MySQL nằm ngoài đường dẫn mặc định trong `tests/online.py`. Kịch bản tạo MySQL tạm trên localhost, kiểm tra dữ liệu mẫu 1.500 người, sáu bước nghiệp vụ, lưu nháp khi có mạng trở lại và 10 báo cáo ở ba định dạng trên mỗi giao diện. Phần desktop chạy HTML đã build bằng Chrome với API tạm.
 
 ```powershell
 $env:QA_BROWSER='1'
 $env:QA_WORKFLOW='1'
 $env:QA_DESKTOP='1'
+$env:PYTHONIOENCODING='utf-8'
 python -Bu tests/online.py
 ```
 

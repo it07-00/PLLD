@@ -478,6 +478,7 @@ export default function SystemPortal({
       await api('occupation', {
         op: 'projectMeta',
         project: editSchedule.id,
+        revision: editSchedule.revision,
         meta: editSchedule.meta,
       })
       await onReloadProjects()
@@ -519,7 +520,7 @@ export default function SystemPortal({
     setBusy(true)
     setErr('')
     try {
-      await api('occupation', { op: 'deleteProject', project: proj.id })
+      await api('occupation', { op: 'deleteProject', project: proj.id, revision: proj.revision })
       await onReloadProjects()
       setDeletingProj(null)
       setEditingProj(null)
@@ -1496,7 +1497,7 @@ export default function SystemPortal({
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => setEditSchedule({ id: p.id, company: p.company, name: p.name, meta: { ...p.meta } })}
+                                onClick={() => setEditSchedule({ id: p.id, revision: p.revision, company: p.company, name: p.name, meta: { ...p.meta } })}
                               >
                                 <CalendarDays size={14} /> Đặt lịch
                               </Button>

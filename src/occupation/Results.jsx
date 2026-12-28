@@ -569,7 +569,7 @@ export function Calculation(ctx) {
                   ? a.sources?.length
                     ? a.sources.map(id => '#' + id).join(', ')
                     : 'Tất cả bộ đo liên kết'
-                  : a.minutes
+                  : a.minutes != null && a.minutes !== ''
                     ? `${a.minutes} phút`
                     : 'Chưa nhập phút'
               return [

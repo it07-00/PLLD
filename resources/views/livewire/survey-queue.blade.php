@@ -47,7 +47,7 @@
                     <div class="person row" wire:key="worker-{{ $w->id }}">
                         <div><b>{{ $w->name }}</b><small>{{ $w->code }} · {{ $w->title }} · {{ $w->site }} · {{ $w->shift }}</small></div>
                         <span class="pill {{ $w->done?'done':($w->revision?'draft':'') }}">{{ $w->done?'Hoàn tất':($w->revision?'Đang làm':'Chưa làm') }}</span>
-                        <a class="{{ !$view && $w->revision?'primary':'secondary' }}" href="{{ route('workspace',['project'=>$current->id,'job'=>$w->job,'task'=>$w->id,'scope'=>$job,'shift'=>$shift,'all'=>(int)$all,'page'=>$people->currentPage()]) }}">{{ $view?'Xem phiếu':($w->revision?'Tiếp tục':'Bắt đầu') }}</a>
+                        <a class="{{ !$view && $w->revision?'primary':'secondary' }}" href="{{ route('workspace',['from'=>'queue','project'=>$current->id,'job'=>$w->job,'task'=>$w->id,'scope'=>$job,'shift'=>$shift,'all'=>(int)$all,'page'=>$people->currentPage()]) }}">{{ $view?'Xem phiếu':($w->revision?'Tiếp tục':'Bắt đầu') }}</a>
                     </div>
                 @empty
                     <p class="notice">{{ trim($query)!==''?'Không tìm thấy người phù hợp.':($counts->total?'Không còn phiếu cần làm trong bộ lọc này.':'Chưa có người lao động trong phạm vi đã chọn.') }}</p>

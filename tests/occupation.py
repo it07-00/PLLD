@@ -1,4 +1,14 @@
 """API test with synthetic data only in the isolated online.py database."""
+from typing import NamedTuple
+
+
+class ProjectFixture(NamedTuple):
+    project: int
+    approved_job: int
+    current_job: int
+    first_worker: int
+
+
 def exercise_projects(api, password):
     def login(name):
         return api('login',dict(username=name,password=password))['token']
@@ -96,11 +106,65 @@ def exercise_projects(api, password):
     assert p('task',job=other,worker=wid,token=tokens['surveyor'])['next']==roster[1]['id']
     p('save',job=other,worker=wid,form=form,revision=0,done=False,token=tokens['surveyor'])
     print('Project lifecycle, roles, rules, audit, 1500-worker import OK')
+    return ProjectFixture(project=pid, approved_job=jid, current_job=other, first_worker=wid)
+
+
+def verify_imports_and_evidence(page, click, screen, url):
+    from pathlib import Path
+    import tempfile
+    import openpyxl
+
+    def upload(rows, duplicate=False):
+        click('Nhập Excel')
+        with tempfile.TemporaryDirectory() as tmp:
+            with page.expect_download() as download:
+                click('Tải tệp Excel mẫu')
+            path = Path(tmp) / 'test.xlsx'
+            download.value.save_as(path)
+            book = openpyxl.load_workbook(path)
+            for row in rows:
+                book.active.append(row)
+            choose = page.get_by_label('Chọn tệp Excel')
+            if duplicate:
+                book.active['A3'] = rows[0][0]
+                book.save(path)
+                choose.set_input_files(path)
+                page.get_by_text('Dòng 3 thiếu hoặc trùng mã / bộ đo.').first.wait_for()
+                assert not page.get_by_role('button', name='Nhập 2 dòng').count()
+                book.active['A3'] = rows[1][0]
+            book.save(path)
+            book.close()
+            choose.set_input_files(path)
+            click(f'Nhập {len(rows)} dòng')
+            choose.wait_for(state='hidden')
+
+    page.set_viewport_size({'width': 820, 'height': 1100})
+    page.goto(url + '&tab=workers')
+    upload([['001', 'Nguyễn An', 'A', 480], ['002', 'Trần Mai', 'A', 480]], duplicate=True)
+    page.locator('.oc-roster').get_by_text('001 · Nguyễn An', exact=True).wait_for()
+    screen('tablet-import')
+    page.locator('.oc-sections').get_by_role('button', name='Nhóm A').click()
+    upload([['4', 'Máy A', 'A', '2026-01-01T08:00', '2026-01-01T10:00', '2026-01-01T16:00', 1, 2, 3, 2, 'Biên bản']])
+    page.get_by_text('Kết quả đo môi trường Nhóm A · 1 bộ đo').wait_for()
+    page.locator('.oc-sections').get_by_role('button', name='Nhóm B').click()
+    search = page.get_by_label('Lọc nhanh theo tên hoặc mã chỉ tiêu')
+    search.fill('14.1')
+    page.get_by_label('Ảnh minh chứng 14.1', exact=True).set_input_files('public/logo.png')
+    page.get_by_text('Đã lưu nháp · v1', exact=True).first.wait_for()
+    page.reload()
+    search.fill('14.1')
+    page.get_by_role('button', name='Xem ảnh minh chứng #').click()
+    image = page.get_by_alt_text('Minh chứng 14.1', exact=True)
+    image.wait_for()
+    assert image.evaluate('async img => { await img.decode(); return img.naturalWidth > 0 }')
+    screen('tablet-evidence')
+    page.set_viewport_size({'width': 1440, 'height': 960})
+    print('Tablet, duplicate codes, Excel roster and measurements, saved evidence OK')
 
 def browser_projects(page,click,screen):
     from pathlib import Path
     import tempfile
-    import openpyxl, fitz, docx
+    import openpyxl
     click('Điều kiện lao động')
     ui=page.locator('.occ')
     def tab(name):
@@ -115,27 +179,7 @@ def browser_projects(page,click,screen):
         if name=='Phân loại':
             ui.get_by_text('Bảng tính theo nghề').wait_for()
             screen('project-result')
-    ui.locator('.oc-report').last.wait_for()
-    with tempfile.TemporaryDirectory() as tmp:
-        for i in range(10):
-            for k,ext in enumerate(['docx','xlsx','pdf']):
-                with page.expect_download(timeout=20000) as info:
-                    ui.locator('.oc-report').nth(i).get_by_role('button').nth(k).click()
-                file=Path(tmp)/f'{i}.{ext}'
-                info.value.save_as(file)
-                assert info.value.suggested_filename.endswith('.'+ext)
-                if k==0:
-                    doc=docx.Document(file)
-                    assert doc.tables and 'Đơn vị kiểm thử' in ' '.join(p.text for p in doc.paragraphs)
-                elif k==1:
-                    wb=openpyxl.load_workbook(file)
-                    assert wb.active['A1'].value and wb.active.max_row>4
-                else:
-                    with fitz.open(file) as pdf:
-                        content=' '.join(p.get_text() for p in pdf)
-                        assert 'Đơn vị kiểm thử' in content,content[:250]
-                        if i==5: assert '14.1' in content and 'II' in content
-    print('10 reports × 3 file types verified')
+    verify_reports(page, ui)
     tab('Người lao động')
     ui.locator('.oc-head select').nth(1).select_option(index=1)
     ui.get_by_text('Danh sách khảo sát · 1500 người').wait_for(timeout=20000)
@@ -205,3 +249,30 @@ def browser_projects(page,click,screen):
     ui.locator('button',has_text='Xem ảnh #').click()
     ui.locator('img[alt^="Minh chứng"]').wait_for()
     print('Excel imports, duplicate detection, network recovery OK')
+
+
+def verify_reports(page, ui):
+    from pathlib import Path
+    import tempfile
+    import openpyxl, fitz, docx
+    ui.locator('.oc-report').last.wait_for()
+    with tempfile.TemporaryDirectory() as tmp:
+        for i in range(10):
+            for k,ext in enumerate(['docx','xlsx','pdf']):
+                with page.expect_download(timeout=20000) as info:
+                    ui.locator('.oc-report').nth(i).get_by_role('button').nth(k).click()
+                file=Path(tmp)/f'{i}.{ext}'
+                info.value.save_as(file)
+                assert info.value.suggested_filename.endswith('.'+ext)
+                if k==0:
+                    doc=docx.Document(file)
+                    assert doc.tables and 'Đơn vị kiểm thử' in ' '.join(p.text for p in doc.paragraphs)
+                elif k==1:
+                    wb=openpyxl.load_workbook(file)
+                    assert wb.active['A1'].value and wb.active.max_row>4
+                else:
+                    with fitz.open(file) as pdf:
+                        content=' '.join(p.get_text() for p in pdf)
+                        assert 'Đơn vị kiểm thử' in content,content[:250]
+                        if i==5: assert '14.1' in content and 'II' in content
+    print('10 reports × 3 file types verified')

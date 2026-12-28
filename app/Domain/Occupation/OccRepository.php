@@ -53,6 +53,12 @@ final class OccRepository
     public function setting(string $id): ?array
     {
         $raw = $this->db->table('plld_settings')->where('id', $id)->value('payload');
+
+        return $this->decodeSetting($raw);
+    }
+
+    private function decodeSetting(mixed $raw): ?array
+    {
         if (! is_string($raw) || $raw === '') {
             return null;
         }
@@ -97,8 +103,11 @@ final class OccRepository
 
     public function projectMeta(int $project): array
     {
-        $saved = $this->setting('occ_meta:'.$project) ?? [];
+        return $this->projectMetaWithDefaults($project, $this->setting('occ_meta:'.$project) ?? []);
+    }
 
+    private function projectMetaWithDefaults(int $project, array $saved): array
+    {
         return [
             'projectCode' => $saved['projectCode'] ?? sprintf('PLLD-%s-%03d', date('Y'), $project),
             'factory' => $saved['factory'] ?? '',
@@ -120,6 +129,9 @@ final class OccRepository
             return [];
         }
         $ids = array_column($projects, 'id');
+        $schedules = $this->db->table('plld_settings')
+            ->whereIn('id', array_map(fn ($id) => 'occ_meta:'.$id, $ids))
+            ->pluck('payload', 'id');
         $in = implode(',', array_fill(0, count($ids), '?'));
 
         $jobs = $this->rows("SELECT id,project,factory,department,name,site,population,margin,state,result FROM occ_jobs WHERE project IN ($in) ORDER BY id", $ids);
@@ -158,7 +170,7 @@ final class OccRepository
 
         foreach ($projects as &$p) {
             $pid = (int) $p['id'];
-            $meta = $this->projectMeta($pid);
+            $meta = $this->projectMetaWithDefaults($pid, $this->decodeSetting($schedules->get('occ_meta:'.$pid)) ?? []);
             $pJobs = $jobsByProj[$pid] ?? [];
             $factories = [];
             if ($meta['factory'] !== '') {
@@ -274,12 +286,19 @@ final class OccRepository
     // Keep full answers off roster pages. Only the selected sources are needed for scoring.
     public function content(int $job, array $plan): array
     {
-        $workers = $this->rows('SELECT w.*,s.revision,s.done,s.modified,s.author,u.username,s.missing FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id LEFT JOIN plld_users u ON u.id=s.author WHERE w.job=? ORDER BY w.id', [$job]);
-        $needed = array_fill_keys(array_column($plan, 'worker'), true);
+        $needed = array_unique(array_map('intval', array_column($plan, 'worker')));
+        $answers = '';
+        if ($needed) {
+            $in = implode(',', array_fill(0, count($needed), '?'));
+            $answers = ",CASE WHEN w.id IN ($in) THEN s.payload END AS payload";
+        }
+        $workers = $this->rows("SELECT w.*,s.revision,s.done,s.modified,s.author,u.username,s.missing$answers FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id LEFT JOIN plld_users u ON u.id=s.author WHERE w.job=? ORDER BY w.id", [...$needed, $job]);
         foreach ($workers as &$worker) {
             $worker['missing'] = unpackOcc($worker['missing']);
-            if (isset($needed[$worker['id']])) {
-                $worker['payload'] = $this->surveys($job, $worker['id'])[0]['payload'];
+            if (isset($worker['payload'])) {
+                $worker['payload'] = unpackOcc($worker['payload']);
+            } else {
+                unset($worker['payload']);
             }
         }
         $measures = $this->rows('SELECT m.*,p.name positionName FROM occ_measures m JOIN occ_positions p ON p.id=m.position_id WHERE m.job=? ORDER BY m.id', [$job]);

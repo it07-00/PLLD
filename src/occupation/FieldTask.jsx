@@ -14,9 +14,11 @@ export default function FieldTask({api,params}) {
   const legacyQueue=params.get('from')==='queue' || document.referrer.includes('/viec-cua-toi')
   const back=new URL(legacyQueue?'/viec-cua-toi':'/',location.origin)
   if(!legacyQueue)back.searchParams.set('page','tasks')
-  back.searchParams.set('project',project)
-  if(Number(params.get('scope')))back.searchParams.set('job',job)
-  for(const key of ['shift','all','page'])if(params.get(key))back.searchParams.set(key,params.get(key))
+  if(legacyQueue){
+    back.searchParams.set('project',project)
+    if(Number(params.get('scope')))back.searchParams.set('job',job)
+    for(const key of ['shift','all','page'])if(params.get(key))back.searchParams.set(key,params.get(key))
+  }
 
   const request=(op,body={})=>api('occupation',{op,project,job,worker,...body})
   async function run(fn){
@@ -30,6 +32,7 @@ export default function FieldTask({api,params}) {
     return()=>{active=false}
   },[api,project,job,worker])
   const next=new URL(location.href)
+  if(legacyQueue)next.searchParams.set('from','queue')
   if(task?.next)next.searchParams.set('task',task.next)
 
   return <main className="occ field-task">

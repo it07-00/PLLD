@@ -15,8 +15,8 @@ final class ProjectService
     public function execute(User $actor, array $input): array
     {
         $op = is_string($input['op'] ?? null) ? trim($input['op']) : '';
-        $readOnly = in_array($op, ['list', 'myTasks', 'systemAudit', 'systemAuditDetail', 'home', 'open', 'survey', 'photo', 'history', 'audit', 'detail', 'reportPage'], true)
-            || ($op === 'sharedCatalog' && trim((string) ($input['sub'] ?? '')) === '');
+        $readOnly = in_array($op, ['list', 'myTasks', 'systemAudit', 'systemAuditDetail', 'home', 'open', 'survey', 'photo', 'history', 'audit', 'detail'], true)
+            || ($op === 'sharedCatalog' && field($input, 'sub', 20, false) === '');
         if ($readOnly) {
             return $this->handle(new OccRepository($this->db, $actor->getKey()), $actor->profile(), $input);
         }
@@ -41,6 +41,9 @@ final class ProjectService
         $uid = $db->uid;
         $admin = $user['role'] === 'admin';
         $op = field($b, 'op', 25);
+        if (in_array($op, ['projectMeta', 'editProject', 'create', 'clone'], true) && array_key_exists('meta', $b)) {
+            insist(is_array($b['meta']), 'Thông tin lịch khảo sát không hợp lệ.');
+        }
         if ($op === 'list') {
             $assignments = $admin ? $db->rows('SELECT m.project,m.user_id,m.role,u.username,u.full_name,p.company,p.name project_name FROM occ_members m JOIN plld_users u ON u.id=m.user_id JOIN occ_projects p ON p.id=m.project ORDER BY p.id DESC,u.username') : [];
 
@@ -69,7 +72,7 @@ final class ProjectService
             }
             $this->occAccess($admin);
             if ($sub === 'rule') {
-                $r = ruleInput($b['rule'] ?? []);
+                $r = $this->validatedRule($b['rule'] ?? null);
                 $rules = $db->sharedRules();
                 $rules[$r['code']] = $r;
                 $db->saveSetting('occ_catalog:shared', $rules);
@@ -100,7 +103,7 @@ final class ProjectService
         if ($op === 'create') {
             $this->occAccess($admin);
             $id = $db->insert('INSERT INTO occ_projects(company,name,agency,rules) VALUES(?,?,?,?)', [field($b, 'company', 180), field($b, 'name', 180), field($b, 'agency', 200), packOcc($db->sharedRules())]);
-            if (! empty($b['meta']) && is_array($b['meta'])) {
+            if (! empty($b['meta'])) {
                 $this->saveProjectMeta($db, $id, $b['meta']);
             }
             $db->log($id, null, $op, $b);
@@ -118,7 +121,7 @@ final class ProjectService
             $newId = $db->insert('INSERT INTO occ_projects(company,name,agency,rules) VALUES(?,?,?,?)', [$company, $name, $agency, $rulesRaw]);
 
             $sourceMeta = $db->projectMeta($sourceId);
-            $metaInput = is_array($b['meta'] ?? null) ? $b['meta'] : [];
+            $metaInput = $b['meta'] ?? [];
             $this->saveProjectMeta($db, $newId, [
                 'factory' => $metaInput['factory'] ?? $sourceMeta['factory'],
                 'startDate' => $metaInput['startDate'] ?? '',
@@ -189,10 +192,12 @@ final class ProjectService
         }
         if ($op === 'projectMeta') {
             $this->occAccess($manager);
-            $meta = $this->saveProjectMeta($db, $pid, is_array($b['meta'] ?? null) ? $b['meta'] : $b);
+            $this->sameRevision($b, $project);
+            $meta = $this->saveProjectMeta($db, $pid, $b['meta'] ?? $b);
+            $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
             $db->log($pid, null, 'projectMeta', $meta);
 
-            return ['meta' => $meta];
+            return ['meta' => $meta, 'revision' => $project['revision'] + 1];
         }
         if ($op === 'editProject') {
             $this->occAccess($admin);
@@ -201,13 +206,14 @@ final class ProjectService
             $name = field($b, 'name', 180);
             $agency = field($b, 'agency', 200);
             $db->sql('UPDATE occ_projects SET company=?,name=?,agency=?,revision=revision+1 WHERE id=?', [$company, $name, $agency, $pid]);
-            $meta = ! empty($b['meta']) && is_array($b['meta']) ? $this->saveProjectMeta($db, $pid, $b['meta']) : $db->projectMeta($pid);
+            $meta = ! empty($b['meta']) ? $this->saveProjectMeta($db, $pid, $b['meta']) : $db->projectMeta($pid);
             $db->log($pid, null, 'editProject', compact('company', 'name', 'agency', 'meta'));
 
             return ['revision' => $project['revision'] + 1, 'meta' => $meta];
         }
         if ($op === 'deleteProject') {
             $this->occAccess($admin);
+            $this->sameRevision($b, $project);
             $lockedCount = (int) $db->scalar("SELECT COUNT(*) FROM occ_jobs WHERE project=? AND state IN ('confirmed','approved')", [$pid]);
             insist($lockedCount === 0, 'Dự án đã có hồ sơ nghề được xác nhận hoặc phê duyệt, không thể xóa.', 409);
             $jobIds = array_column($db->rows('SELECT id FROM occ_jobs WHERE project=?', [$pid]), 'id');
@@ -259,7 +265,7 @@ final class ProjectService
                 }
             } elseif ($op === 'rule') {
                 $this->occAccess($admin);
-                $r = ruleInput($b['rule']);
+                $r = $this->validatedRule($b['rule'] ?? null);
                 $rules = $project['rules'];
                 insist(($rules[$r['code']]['version'] ?? null) !== $r['version'], 'Hãy đổi phiên bản khi sửa chỉ tiêu.');
                 $rules[$r['code']] = $r;
@@ -305,24 +311,16 @@ final class ProjectService
             if ($op === 'open') {
                 return $this->openJobPayload($db, $pid, $jid, $job);
             }
-            $d = $db->content($jid, $job['result']['plan'] ?? []);
-            foreach ($d['workers'] as &$person) {
-                if (! $person['revision']) {
-                    $person['missing'] = ['Chưa nhập phiếu'];
-                }
-            }
-            unset($person);
-            $check = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $job['result']['plan'] ?? []);
             $this->sameRevision($b, $job);
+            $detail = $this->openJobPayload($db, $pid, $jid, $job);
             $db->log($pid, $jid, $op, $b);
-            foreach ($d['workers'] as &$w) {
-                unset($w['payload']);
-            }
             $homeInfo = $db->home($pid, false);
             $jobs = $homeInfo['jobs'];
             $meta = $homeInfo['meta'];
 
-            return compact('job', 'check', 'jobs', 'meta') + $d;
+            unset($project['rules']);
+
+            return compact('project', 'jobs', 'meta') + $detail;
         }
         $wid = null;
         $w = null;
@@ -413,18 +411,18 @@ final class ProjectService
                 $b['form'] = unpackOcc($old['payload'])['form'];
                 $b['done'] = false;
             }
+            $b += ['done' => false];
+            insist(is_bool($b['done']), 'Trạng thái hoàn tất phiếu không hợp lệ.');
             $out = $this->saveSurvey($db, $job, $w, $b);
-            $audit = ['revision' => $out['revision'], 'form' => $b['form'], 'done' => $b['done'] === true];
+            $audit = ['revision' => $out['revision'], 'form' => $b['form'], 'done' => $b['done']];
         } else {
             $this->sameRevision($b, $job);
             if ($op === 'savePlan') {
                 insist($job['state'] === 'draft', 'Chỉ lập hoặc sửa phương án khi hồ sơ đang ở trạng thái thu thập.');
-                $plan = $b['plan'] ?? null;
-                insist(is_array($plan) && count($plan) <= 60, 'Danh sách yếu tố phương án không hợp lệ.');
+                $plan = $this->validatePlanLinks($jid, $b['plan'] ?? null);
                 $seenFactors = [];
                 $cleanPlan = [];
                 foreach ($plan as $row) {
-                    insist(is_array($row), 'Dòng phương án không hợp lệ.');
                     $c = field($row, 'code', 40);
                     $rule = $job['rules'][$c] ?? null;
                     insist($rule, "Mã chỉ tiêu $c không tồn tại trong danh mục nghề.");
@@ -434,22 +432,22 @@ final class ProjectService
                     }
                     $seenFactors[$factor] = $c;
                     $entry = ['code' => $c];
-                    if (isset($row['worker']) && $row['worker'] !== '') {
-                        $entry['worker'] = whole($row['worker']);
+                    if (isset($row['worker'])) {
+                        $entry['worker'] = $row['worker'];
                     }
-                    if (! empty($row['sources']) && is_array($row['sources'])) {
-                        $entry['sources'] = array_values(array_map(fn ($x) => whole($x), $row['sources']));
+                    if (! empty($row['sources'])) {
+                        $entry['sources'] = $row['sources'];
                     }
-                    if (! empty($row['minutes'])) {
+                    if (isset($row['minutes']) && $row['minutes'] !== '') {
                         $entry['minutes'] = whole($row['minutes'], 0, 1440);
                     }
-                    if (! empty($row['reason'])) {
+                    if (isset($row['reason']) && $row['reason'] !== '') {
                         $entry['reason'] = field($row, 'reason', 1000, false);
                     }
-                    if (! empty($row['limit'])) {
+                    if (isset($row['limit']) && $row['limit'] !== '') {
                         $entry['limit'] = numberOf($row['limit'], 1, 1440);
                     }
-                    if (! empty($row['reference'])) {
+                    if (isset($row['reference']) && $row['reference'] !== '') {
                         $entry['reference'] = field($row, 'reference', 500, false);
                     }
                     $cleanPlan[] = $entry;
@@ -463,17 +461,12 @@ final class ProjectService
                     field($b, 'note');
                 } else {
                     $plan = $op === 'calculate' ? ($b['plan'] ?? []) : ($existing['plan'] ?? []);
-                    insist(is_array($plan) && count($plan) <= 60, 'Danh sách yếu tố không hợp lệ.');
-                    foreach ($plan as $row) {
-                        insist(is_array($row) && is_array($row['sources'] ?? []), 'Dòng lựa chọn không hợp lệ.');
-                        if (isset($row['worker']) && $row['worker'] !== '') {
-                            whole($row['worker']);
-                        }
-                    }
+                    $plan = $this->validatePlanLinks($jid, $plan);
                     $d = $db->content($jid, $plan);
                     $result = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $plan);
                     if ($op === 'calculate') {
                         $state = $result['errors'] ? 'draft' : 'calculated';
+                        $out['state'] = $state;
                     } else {
                         $expected = $op === 'approve' ? 'confirmed' : 'calculated';
                         insist($job['state'] === $expected && ! $result['errors'] && $result['lines'] == $existing['lines'] && $result['level'] === $existing['level'], 'Phải tính lại và soát xét đủ dữ liệu.', 409);
@@ -531,6 +524,46 @@ final class ProjectService
         return $out + ['jobRevision' => $job['revision'] + 1];
     }
 
+    private function validatedRule(mixed $rule): array
+    {
+        insist(is_array($rule), 'Chỉ tiêu không hợp lệ.');
+
+        return ruleInput($rule);
+    }
+
+    private function validatePlanLinks(int $job, mixed $plan): array
+    {
+        insist(is_array($plan) && array_is_list($plan) && count($plan) <= 60, 'Danh sách yếu tố không hợp lệ.');
+        $workers = $measures = [];
+        foreach ($plan as &$row) {
+            insist(is_array($row), 'Dòng phương án không hợp lệ.');
+            if (isset($row['worker']) && $row['worker'] !== '') {
+                $row['worker'] = whole($row['worker']);
+                $workers[$row['worker']] = true;
+            } else {
+                unset($row['worker']);
+            }
+            if (array_key_exists('sources', $row)) {
+                $ids = $row['sources'];
+                insist(is_array($ids) && array_is_list($ids), 'Danh sách bộ đo không hợp lệ.');
+                $ids = array_map(fn ($id) => whole($id), $ids);
+                insist(count($ids) === count(array_unique($ids)), 'Bộ đo bị chọn trùng.');
+                $row['sources'] = $ids;
+                foreach ($ids as $id) {
+                    $measures[$id] = true;
+                }
+            }
+        }
+        foreach (['occ_workers' => $workers, 'occ_measures' => $measures] as $table => $ids) {
+            if ($ids) {
+                $found = $this->db->table($table)->where('job', $job)->whereIntegerInRaw('id', array_keys($ids))->count();
+                insist($found === count($ids), 'Người lao động hoặc bộ đo không thuộc nghề đang chọn.');
+            }
+        }
+
+        return $plan;
+    }
+
     private function openJobPayload(OccRepository $db, int $pid, int $jid, ?array $preloadedJob = null): array
     {
         if ($preloadedJob === null) {
@@ -570,7 +603,7 @@ final class ProjectService
             }
         }
         $inspection = inspectSurvey($job['rules'], $form, $w['minutes']);
-        $done = ($b['done'] ?? false) === true;
+        $done = $b['done'];
         if ($done) {
             insist(! $inspection['errors'], implode(' · ', array_slice($inspection['errors'], 0, 5)));
         }
@@ -588,6 +621,7 @@ final class ProjectService
             $n = whole($b['population'] ?? null);
             $e = numberOf($b['margin'] ?? null, 0, 20);
             sampleSize($n, $e);
+            insist($n >= $db->scalar('SELECT COUNT(*) FROM occ_workers WHERE job=?', [$jid]), 'Tổng số người làm nghề không được ít hơn danh sách đã nhập.');
             insist($e === round($e, 3), 'Tối đa ba số thập phân.');
             $factory = isset($b['factory']) ? field($b, 'factory', 140) : $job['factory'];
             $department = isset($b['department']) ? field($b, 'department', 140) : $job['department'];
@@ -603,6 +637,7 @@ final class ProjectService
             $old = $db->surveys($jid, $id)[0] ?? null;
             insist($old, 'Không tìm thấy người lao động trong nghề.', 404);
             if ($op === 'removeWorker') {
+                insist(! in_array($id, array_column($job['result']['plan'] ?? [], 'worker')), 'Hãy bỏ chọn người đại diện trong phương án trước khi gỡ.');
                 insist(! $old['revision'] && ! $db->scalar('SELECT 1 FROM occ_exposures WHERE worker=?', [$id]) && ! $db->scalar('SELECT 1 FROM occ_photos WHERE worker=?', [$id]), 'Chỉ gỡ người chưa có phiếu khảo sát hoặc dữ liệu liên kết.');
                 $db->sql('DELETE FROM occ_surveys WHERE worker=?', [$id]);
                 $db->sql('DELETE FROM occ_workers WHERE id=?', [$id]);
@@ -652,12 +687,15 @@ final class ProjectService
         if ($op === 'deleteMeasure') {
             $id = whole($b['id'] ?? null);
             $old = $db->one('SELECT * FROM occ_measures WHERE id=? AND job=?', [$id, $jid]);
+            foreach ($job['result']['plan'] ?? [] as $selection) {
+                insist(! in_array($id, $selection['sources'] ?? []), 'Hãy bỏ chọn bộ đo trong phương án trước khi xóa.');
+            }
             $db->sql('DELETE FROM occ_measures WHERE id=?', [$id]);
 
             return $old;
         }
         $rows = $b['rows'] ?? null;
-        insist(is_array($rows) && count($rows) <= 5000 && ($rows || $op === 'exposure'), 'Mỗi lần nhập tối đa 5.000 dòng.');
+        insist(is_array($rows) && array_is_list($rows) && count($rows) <= 5000 && ($rows || $op === 'exposure'), 'Mỗi lần nhập tối đa 5.000 dòng.');
         if ($op === 'workers') {
             $total = $db->scalar('SELECT COUNT(*) FROM occ_workers WHERE job=?', [$jid]);
             insist($total + count($rows) <= $job['population'], 'Danh sách vượt tổng số người làm nghề.');
@@ -669,6 +707,7 @@ final class ProjectService
         $totalMinutes = 0;
         foreach ($rows as $i => $row) {
             try {
+                insist(is_array($row), 'Dữ liệu dòng không hợp lệ.');
                 if ($op === 'workers') {
                     $id = $db->insert('INSERT INTO occ_workers(project,job,code,name,shift,minutes) VALUES(?,?,?,?,?,?)',
                         [$pid, $jid, field($row, 'code', 64), field($row, 'name', 160), field($row, 'shift', 64), whole($row['minutes'] ?? null, 1, 1440)]);
@@ -700,15 +739,21 @@ final class ProjectService
     private function saveProjectMeta(OccRepository $db, int $pid, array $input): array
     {
         $current = $db->projectMeta($pid);
-        $status = $input['scheduleStatus'] ?? $current['scheduleStatus'];
-        if (! in_array($status, ['planned', 'in_progress', 'completed', 'paused'], true)) {
-            $status = 'in_progress';
+        $input += $current;
+        $status = $input['scheduleStatus'];
+        insist(in_array($status, ['planned', 'in_progress', 'completed', 'paused'], true), 'Trạng thái lịch khảo sát không hợp lệ.');
+        $start = field($input, 'startDate', 10, false);
+        $end = field($input, 'endDate', 10, false);
+        foreach ([$start, $end] as $date) {
+            insist($date === '' || (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $date, $parts)
+                && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])), 'Ngày khảo sát không hợp lệ.');
         }
+        insist($start === '' || $end === '' || $start <= $end, 'Ngày kết thúc phải từ ngày bắt đầu trở đi.');
         $meta = [
             'projectCode' => field($input, 'projectCode', 64, false) ?: $current['projectCode'],
             'factory' => field($input, 'factory', 140, false),
-            'startDate' => field($input, 'startDate', 20, false),
-            'endDate' => field($input, 'endDate', 20, false),
+            'startDate' => $start,
+            'endDate' => $end,
             'scheduleStatus' => $status,
             'lead' => field($input, 'lead', 140, false),
             'note' => field($input, 'note', 1000, false),

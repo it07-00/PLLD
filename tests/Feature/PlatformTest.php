@@ -47,6 +47,16 @@ class PlatformTest extends TestCase
         $this->get('/')->assertDontSee('workspace-actions');
     }
 
+    public function test_team_edit_handles_an_account_that_no_longer_exists(): void
+    {
+        $admin = $this->account();
+        $this->signIn($admin);
+        $input = ['userId' => 12345, 'fullName' => 'Nguyễn Văn An', 'role' => 'staff'];
+        $this->withToken($admin->issueToken())->postJson('/api/v1/update_user', $input)->assertNotFound();
+        Livewire::test(Workspace::class)->call('team', 'update_user', $input)
+            ->assertReturned(['status' => 404, 'error' => 'Không tìm thấy tài khoản.']);
+    }
+
     public function test_web_password_rotation_keeps_current_session_and_revokes_prior_tokens(): void
     {
         $user = $this->account();
@@ -227,7 +237,7 @@ class PlatformTest extends TestCase
         $this->assertNotEmpty($home2027['devices']);
 
         // Edit project metadata & company/name
-        $this->withToken($token)->postJson($url, [
+        $edited = $this->withToken($token)->postJson($url, [
             'op' => 'editProject',
             'project' => $clone['id'],
             'revision' => $home2027['project']['revision'],
@@ -336,7 +346,9 @@ class PlatformTest extends TestCase
             'role' => 'staff',
         ])->assertOk()->assertJsonPath('user.fullName', 'Nguyễn Kỹ Thuật');
 
-        $this->withToken($token)->postJson($url, ['op' => 'deleteProject', 'project' => $clone['id']])->assertOk();
+        $this->withToken($token)->postJson($url, [
+            'op' => 'deleteProject', 'project' => $clone['id'], 'revision' => $edited->json('revision'),
+        ])->assertOk();
     }
 
     public function test_field_queue_only_includes_assigned_survey_projects(): void

@@ -59,6 +59,13 @@ export default function App() {
   )
 }
 
+function setSystemUrl(section) {
+  const url = new URL(location.href)
+  url.search = ''
+  if (section !== 'overview') url.searchParams.set('page', section)
+  history.replaceState(null, '', url)
+}
+
 function Workspace({ api, auth, locked, login }) {
   const { data, error, loading, load, mutate, saveSettings } = useRecords(api, auth.user.id)
   const occDirty = useRef(false)
@@ -97,7 +104,7 @@ function Workspace({ api, auth, locked, login }) {
   const records = useMemo(() => data?.records.filter(r => !r.deletedAt) || [], [data?.records])
   const admin = (data?.user || auth.user)?.role === 'admin'
 
-  // Project boot cache & in-flight deduplication for instant 0ms project entry
+  // Reuse a pending request only until the directory is refreshed.
   const projectCacheRef = useRef(new Map())
   const projectInFlightRef = useRef(new Map())
 
@@ -115,13 +122,15 @@ function Workspace({ api, auth, locked, login }) {
         withOpen: true,
       })
         .then(res => {
-          if (!jid) {
+          if (!jid && projectInFlightRef.current.get(flightKey) === promise) {
             projectCacheRef.current.set(numPid, res)
           }
           return res
         })
         .finally(() => {
-          projectInFlightRef.current.delete(flightKey)
+          if (projectInFlightRef.current.get(flightKey) === promise) {
+            projectInFlightRef.current.delete(flightKey)
+          }
         })
 
       projectInFlightRef.current.set(flightKey, promise)
@@ -147,6 +156,7 @@ function Workspace({ api, auth, locked, login }) {
 
   const loadProjects = useCallback(async () => {
     projectCacheRef.current.clear()
+    projectInFlightRef.current.clear()
     setProjectsLoading(true)
     try {
       const res = await api('occupation', { op: 'list' })
@@ -168,7 +178,7 @@ function Workspace({ api, auth, locked, login }) {
     } else {
       loadProjects()
     }
-  }, [data, loadProjects])
+  }, [data?.loaded, data?.projects, data?.assignments, loadProjects])
 
   const lastSession = useRef(auth)
   useEffect(() => {
@@ -249,21 +259,20 @@ function Workspace({ api, auth, locked, login }) {
     window.scrollTo(0, 0)
   }
 
-  function exitProject(nextSection) {
-    if (occDirty.current && !confirm('Phiếu chưa lưu xong. Vẫn bỏ thay đổi và rời không gian dự án?')) return
+  function exitProject(nextSection, accessError = '') {
+    if (!accessError && occDirty.current && !confirm('Phiếu chưa lưu xong. Vẫn bỏ thay đổi và rời không gian dự án?')) return
     const targetSection = nextSection || returnSection || 'projects'
     occDirty.current = false
     setActiveProjectId(null)
     setActiveProjectInfo(null)
     setSystemSection(targetSection)
     setReturnSection('projects')
-    setProblem('')
-    const url = new URL(location.href)
-    url.search = ''
-    if (targetSection !== 'overview') {
-      url.searchParams.set('page', targetSection)
+    setProblem(accessError)
+    if (accessError) {
+      setProjects(list => list.filter(p => p.id !== activeProjectId))
+      setAssignments(list => list.filter(a => a.project !== activeProjectId))
     }
-    history.replaceState(null, '', url)
+    setSystemUrl(targetSection)
     loadProjects()
     if (window.innerWidth <= 900) setOpen(false)
     window.scrollTo(0, 0)
@@ -278,9 +287,7 @@ function Workspace({ api, auth, locked, login }) {
       return
     }
     const safeNext = !admin && ADMIN_ONLY_SECTIONS.includes(next) ? 'overview' : next
-    if (webPortal) {
-      history.replaceState(null, '', safeNext === 'overview' ? '/' : '/?page=' + encodeURIComponent(safeNext))
-    }
+    setSystemUrl(safeNext)
     setActiveProjectId(null)
     setActiveProjectInfo(null)
     setSystemSection(safeNext)
@@ -489,6 +496,7 @@ function Workspace({ api, auth, locked, login }) {
               bSub={bSub}
               onChangeBSub={setBSub}
               onExitProject={() => exitProject()}
+              onAccessLost={message => exitProject('projects', message)}
               onProjectLoaded={({ project, meta }) =>
                 setActiveProjectInfo(prev => ({ ...(prev || {}), ...project, meta }))
               }

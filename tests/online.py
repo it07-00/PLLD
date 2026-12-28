@@ -11,6 +11,7 @@ import tempfile
 import time
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 
 MYSQL = Path(os.environ.get('MYSQL_BIN', r'C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin'))
 PASSWORD = secrets.token_hex(16)
@@ -132,7 +133,7 @@ def exercise():
     print('API OK', flush=True)
 
 
-def desktop_test(browser):
+def desktop_test(browser, fixture):
     # Keep every test request on the isolated server, including desktop login.
     build = Path('dist/index.html').read_text(encoding='utf-8')
     endpoint = 'https://25percent.tech/api/v1'
@@ -150,15 +151,48 @@ def desktop_test(browser):
             with page.expect_response(ORIGIN + '/api/v1/workspace') as workspace:
                 page.get_by_role('button', name='Đăng nhập', exact=True).click()
             assert workspace.value.ok
+            pid = fixture.project
+            page.goto(f'{html.as_uri()}?project={pid}&job={fixture.current_job}&tab=group-b&worker={fixture.first_worker}')
+            picker = page.get_by_label('Người lao động', exact=True)
+            search = page.get_by_label('Lọc nhanh theo tên hoặc mã chỉ tiêu')
+            search.wait_for()
+            selected = picker.select_option(index=1)[0]
+            search.fill('14.1')
+            reading = page.get_by_label('Đầu ca', exact=True)
+            assert reading.input_value() == '201'
+            assert parse_qs(urlsplit(page.url).query)['worker'] == [selected], page.url
+            page.context.set_offline(True)
+            reading.fill('211')
+            page.get_by_text('Chưa lưu', exact=True).first.wait_for()
+            page.context.set_offline(False)
+            page.get_by_text('Đã lưu nháp · v2', exact=True).first.wait_for()
+            page.reload()
+            search.fill('14.1')
+            assert picker.input_value() == selected and reading.input_value() == '211'
+            page.goto(f'{html.as_uri()}?project={pid}&job={fixture.approved_job}&tab=reports')
+            from occupation import verify_reports
+            verify_reports(page, page.locator('.occ'))
+            print('Desktop worker selection, offline retry, reload and reports OK')
             page.get_by_role('button', name='Đăng xuất tài khoản', exact=True).first.click()
             page.locator('#login-username').wait_for()
             assert not page.evaluate("localStorage.getItem('plld_online_auth')")
             print('Desktop HTML login, workspace and logout via isolated v1 OK')
+            page.fill('#login-username', 'surveyor')
+            page.fill('#login-password', PASSWORD)
+            page.get_by_role('button', name='Đăng nhập', exact=True).click()
+            page.locator('.oc-report').first.wait_for()
+            token = api('login', dict(username='admin', password=PASSWORD))['token']
+            version = api('occupation', dict(op='home', project=pid), token)['project']['revision']
+            api('occupation', dict(op='member', project=pid, revision=version, username='surveyor', role='remove'), token)
+            page.get_by_role('button', name='Tải lại dự án').click()
+            page.get_by_text('Bạn không có quyền thực hiện thao tác này trong dự án.', exact=False).first.wait_for()
+            assert not page.locator('.oc-report, .oc-project-context').count()
+            print('Project access revoked and cached content cleared OK')
         finally:
             page.close()
 
 
-def browser_test():
+def browser_test(fixture):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True)
@@ -250,6 +284,7 @@ def browser_test():
 
         try:
             if os.getenv('QA_WORKFLOW'):
+                pid = fixture.project
                 manifest = json.loads((root / 'public/build/manifest.json').read_text(encoding='utf-8'))
                 main = (root / 'public/build' / manifest['src/main.jsx']['file']).read_text(encoding='utf-8')
                 assert '25percent.tech' not in main and '/api/v1' not in main
@@ -263,7 +298,16 @@ def browser_test():
                 page.fill('#login-username','surveyor')
                 page.fill('#login-password',PASSWORD)
                 click('Đăng nhập')
-                page.wait_for_url('**/viec-cua-toi*')
+                page.wait_for_url(ORIGIN + '/?page=tasks')
+                page.get_by_text('Đang làm · v1', exact=True).first.wait_for()
+                screen('tasks-mobile')
+                click('Tiếp tục')
+                page.get_by_label('Lọc nhanh theo tên hoặc mã chỉ tiêu').fill('14.1')
+                query = parse_qs(urlsplit(page.url).query)
+                assert query['job'] == [str(fixture.current_job)] and query['worker'] == [str(fixture.first_worker)]
+                assert page.get_by_label('Đầu ca',exact=True).input_value()=='250'
+                screen('tasks-resume')
+                page.goto(ORIGIN + '/viec-cua-toi')
                 page.get_by_text('Đang làm',exact=True).first.wait_for()
                 screen('worklist-mobile')
                 page.get_by_role('searchbox').fill('NV0')
@@ -293,8 +337,20 @@ def browser_test():
                 page.fill('#login-username', 'admin')
                 page.fill('#login-password', PASSWORD)
                 click('Đăng nhập')
-                page.wait_for_url('**/admin/projects*')
-                page.get_by_role('button', name='Đăng xuất', exact=True).wait_for()
+                page.get_by_role('button', name='Đăng xuất tài khoản', exact=True).first.wait_for()
+                page.goto(ORIGIN + '/?page=schedule')
+                click('Đặt lịch')
+                page.get_by_placeholder('Họ tên cán bộ phụ trách').fill('Nguyễn An QA')
+                click('Lưu lịch khảo sát')
+                notice = page.get_by_role('status').filter(has_text='Đã cập nhật lịch khảo sát dự án.')
+                notice.wait_for()
+                page.get_by_text('Nguyễn An QA', exact=True).wait_for()
+                click('Đóng thông báo')
+                notice.wait_for(state='hidden')
+                print('Schedule edit and dismissible toast OK')
+                from occupation import verify_imports_and_evidence, verify_reports
+                page.goto(f'{ORIGIN}/?project={pid}&job={fixture.approved_job}&tab=reports')
+                verify_reports(page, page.locator('.occ'))
                 page.goto(ORIGIN+'/admin/projects?mode=companies')
                 page.get_by_role('link',name='Xem dự án →').first.click()
                 page.get_by_role('searchbox').fill('Vận hành')
@@ -323,6 +379,12 @@ def browser_test():
                     assert nav.get_by_role('button').nth(index).get_attribute('aria-current') == 'step'
                 screen('workflow-reports')
                 print('Filament directory, mobile roster and six stages OK')
+                token = api('login', dict(username='admin', password=PASSWORD))['token']
+                version = api('occupation', dict(op='home', project=pid), token)['project']['revision']
+                empty_job = api('occupation', dict(op='job', project=pid, revision=version, factory='Nhà máy 1',
+                                department='Tổ 3', name='Kiểm tra', site='Xưởng C', population=2, margin=0,
+                                basis='Toàn bộ'), token)['id']
+                verify_imports_and_evidence(page, click, screen, f'{ORIGIN}/?project={pid}&job={empty_job}')
                 page.goto(ORIGIN+'/?page=data')
                 page.get_by_text('Sao lưu trên máy chủ',exact=True).wait_for()
                 backup_workflow()
@@ -333,7 +395,7 @@ def browser_test():
                 print('Laravel web session and Livewire without REST or stored web tokens OK')
                 print('Server backup, restore, individual, selected and full trash purge OK')
                 if os.getenv('QA_DESKTOP'):
-                    desktop_test(browser)
+                    desktop_test(browser, fixture)
                 return
 
             page.goto(ORIGIN)
@@ -476,9 +538,9 @@ if __name__ == '__main__':
                 wait(php, http)
                 exercise()
                 from occupation import exercise_projects
-                exercise_projects(api, PASSWORD)
+                fixture = exercise_projects(api, PASSWORD)
                 if os.getenv('QA_BROWSER'):
-                    browser_test()
+                    browser_test(fixture)
             finally:
                 php.terminate()
                 php.wait()

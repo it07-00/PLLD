@@ -25,7 +25,7 @@ export default function Reports({job,wid,project,workers,request,run}){
         after=rows.at(-1).worker
       }
     }
-    const report=buildReport(i,{...result,project},id)
+    const report=buildReport(i,{...result,project:result.project ?? project},id)
     await download(report,format,job.id)
     toast.success('Đã tạo báo cáo ' + format.toUpperCase() + '.')
   }, { toastError: true })

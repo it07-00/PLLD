@@ -75,6 +75,7 @@ export default function Occupation({
   bSub = 'all',
   onChangeBSub,
   onExitProject,
+  onAccessLost,
   onProjectLoaded,
 }) {
   const toast = useToast()
@@ -172,6 +173,10 @@ export default function Occupation({
       onProjectLoaded?.({ project: homeClean.project, meta: homeClean.meta, jobsCount: homeClean.jobs.length })
     } catch (e) {
       if (key === seq.current) {
+        if (e.status === 403 || (e.status === 404 && !jobOnly)) {
+          onAccessLost(e.message)
+          return false
+        }
         setError(e.message)
         return false
       }
@@ -210,8 +215,10 @@ export default function Occupation({
     if (activeTab !== 'workers') url.searchParams.delete('pending')
     if (job) url.searchParams.set('job', job.id)
     else url.searchParams.delete('job')
+    if (job && wid) url.searchParams.set('worker', wid)
+    else url.searchParams.delete('worker')
     history.replaceState(history.state, '', url)
-  }, [activeTab, job?.id, project, projectId, loading, syncing])
+  }, [activeTab, job?.id, wid, project, projectId, loading, syncing])
 
   function switchJob(nextJobId, nextTab = activeTab, nextWorker = '') {
     if (!safe()) return
@@ -308,6 +315,8 @@ export default function Occupation({
         const refreshed = await sync(projectId, nextJobId, resolved, wid, { silent: true })
         if (refreshed === false) {
           toast.error('Đã lưu thay đổi nhưng chưa tải được dữ liệu mới. Hãy làm mới dự án.')
+        } else if (op === 'calculate' && r.state === 'draft') {
+          toast.error('Đã lưu nháp. Chưa thể phân loại, hãy xem các lỗi ở bước Kiểm tra.')
         } else {
           toast.success(savedMessages[op])
         }
@@ -389,7 +398,7 @@ export default function Occupation({
     if (activeTab === 'check') return <Check {...ctx} />
     if (activeTab === 'score') return <Calculation {...ctx} />
     if (activeTab === 'review') return <Review {...ctx} />
-    if (activeTab === 'reports') return <Reports {...ctx} />
+    if (activeTab === 'reports') return <Reports key={job.id} {...ctx} />
     return <Dashboard {...ctx} />
   }
 

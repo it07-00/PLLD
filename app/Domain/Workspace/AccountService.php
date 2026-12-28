@@ -133,7 +133,7 @@ final class AccountService
             ])->validate();
 
             return DB::transaction(function () use ($actor, $data, $targetId): array {
-                $target = User::query()->lockForUpdate()->findOrFail($targetId);
+                $target = $this->teamMemberForUpdate($targetId);
                 if ($target->id === $actor->id && isset($data['role']) && $data['role'] !== $target->role) {
                     throw new DomainException('Không thể tự hạ quyền quản trị của chính mình.', 400);
                 }
@@ -152,7 +152,7 @@ final class AccountService
         }
 
         return DB::transaction(function () use ($input, $action, $targetId): array {
-            $target = User::query()->lockForUpdate()->findOrFail($targetId);
+            $target = $this->teamMemberForUpdate($targetId);
             if ($action === 'toggle_user') {
                 $target->update(['is_active' => ! $target->is_active]);
             } else {
@@ -162,5 +162,11 @@ final class AccountService
 
             return [];
         });
+    }
+
+    private function teamMemberForUpdate(int $id): User
+    {
+        return User::query()->lockForUpdate()->find($id)
+            ?? throw new DomainException('Không tìm thấy tài khoản.', 404);
     }
 }
