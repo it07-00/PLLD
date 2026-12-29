@@ -15,7 +15,7 @@ final class ProjectService
     public function execute(User $actor, array $input): array
     {
         $op = is_string($input['op'] ?? null) ? trim($input['op']) : '';
-        $readOnly = in_array($op, ['list', 'myTasks', 'systemAudit', 'systemAuditDetail', 'home', 'open', 'survey', 'photo', 'history', 'audit', 'detail'], true)
+        $readOnly = in_array($op, ['list', 'myTasks', 'systemAudit', 'systemAuditDetail', 'home', 'open', 'previewPlanCopy', 'survey', 'photo', 'history', 'audit', 'detail'], true)
             || ($op === 'sharedCatalog' && field($input, 'sub', 20, false) === '');
         if ($readOnly) {
             return $this->handle(new OccRepository($this->db, $actor->getKey()), $actor->profile(), $input);
@@ -155,7 +155,7 @@ final class ProjectService
             return ['id' => $newId, 'jobsCopied' => count($sourceJobs)];
         }
         $pid = whole($b['project'] ?? null);
-        $read = in_array($op, ['home', 'open', 'task', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage'], true);
+        $read = in_array($op, ['home', 'open', 'previewPlanCopy', 'task', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage'], true);
         $project = $db->one('SELECT * FROM occ_projects WHERE id=?'.($read ? '' : ' FOR UPDATE'), [$pid]);
         $role = $admin ? 'admin' : $db->scalar('SELECT role FROM occ_members WHERE project=? AND user_id=?', [$pid, $uid]);
         $this->occAccess((bool) $role);
@@ -348,12 +348,13 @@ final class ProjectService
             return ['id' => $newJobId];
         }
         insist($job['state'] !== 'approved', 'Hồ sơ đã phê duyệt và khóa.', 409);
+        $planActions = ['savePlan', 'previewPlanCopy', 'copyPlan'];
         $rights = [
             'admin' => ['applyRules'],
-            'manager' => ['workers', 'removeWorker', 'editWorker', 'editJob', 'deleteJob', 'savePlan'],
+            'manager' => ['workers', 'removeWorker', 'editWorker', 'editJob', 'deleteJob', ...$planActions],
             'surveyor' => ['upload', 'save', 'recover'],
             'technician' => ['measures', 'editMeasure', 'deleteMeasure', 'exposure'],
-            'reviewer' => ['calculate', 'confirm', 'return', 'savePlan'],
+            'reviewer' => ['calculate', 'confirm', 'return', ...$planActions],
             'approver' => ['approve', 'return'],
         ];
         $this->occAccess(in_array($op, $admin ? array_merge(...array_values($rights)) : ($rights[$role] ?? []), true));
@@ -409,7 +410,23 @@ final class ProjectService
             $audit = ['revision' => $out['revision'], 'form' => $b['form'], 'done' => $b['done']];
         } else {
             $this->sameRevision($b, $job);
-            if ($op === 'savePlan') {
+            if ($op === 'previewPlanCopy' || $op === 'copyPlan') {
+                insist($job['state'] === 'draft', 'Chỉ nhận phương án vào nghề đang ở trạng thái nháp.', 409);
+                $sourceJob = whole($b['sourceJob'] ?? null);
+                insist($sourceJob !== $jid, 'Hãy chọn một nghề khác trong cùng dự án.');
+                $source = $db->one('SELECT revision,rules,result FROM occ_jobs WHERE project=? AND id=?'.($read ? '' : ' FOR UPDATE'), [$pid, $sourceJob]);
+                $sourceRevision = $source['revision'];
+                if (! $read) {
+                    insist(($b['sourceRevision'] ?? null) === $sourceRevision, 'Nghề nguồn đã thay đổi. Xem lại phương án trước khi sao chép.', 409);
+                }
+                $rows = PlanCopy::preview(unpackOcc($source['result'])['plan'] ?? [], unpackOcc($source['rules']), $job);
+                if ($read) {
+                    return compact('sourceRevision', 'rows');
+                }
+                $added = PlanCopy::selected($rows, $b['codes'] ?? null, $job['rules']);
+                $result = ['plan' => [...($job['result']['plan'] ?? []), ...$added]];
+                $audit = compact('sourceJob', 'sourceRevision', 'added');
+            } elseif ($op === 'savePlan') {
                 insist($job['state'] === 'draft', 'Chỉ lập hoặc sửa phương án khi hồ sơ đang ở trạng thái thu thập.');
                 $plan = $this->validatePlanLinks($jid, $b['plan'] ?? null);
                 $plan = AssessmentPlan::fromRequest($plan, $job, ($b['planVersion'] ?? null) === 2);
@@ -431,13 +448,7 @@ final class ProjectService
                     if (isset($row['reason']) && $row['reason'] !== '') {
                         $entry['reason'] = field($row, 'reason', 1000, false);
                     }
-                    if (isset($row['limit']) && $row['limit'] !== '') {
-                        $entry['limit'] = numberOf($row['limit'], 1, 1440);
-                    }
-                    if (isset($row['reference']) && $row['reference'] !== '') {
-                        $entry['reference'] = field($row, 'reference', 500, false);
-                    }
-                    $cleanPlan[] = $entry;
+                    $cleanPlan[] = $entry + AssessmentPlan::timeSettings($row);
                 }
                 $result = ['plan' => $cleanPlan];
                 $audit = $result;

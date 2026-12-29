@@ -1,6 +1,6 @@
 # Kế hoạch nâng cấp lựa chọn yếu tố và lập phương án đánh giá
 
-**Đã hoàn thành đợt 1 tại local** · PLLĐ-BC · Mốc khảo sát `ddf3251` trên `main`
+**Đã hoàn thành đợt 1 và duyệt đợt 2 tại local** · PLLĐ-BC · Mốc khảo sát `ddf3251` trên `main`
 
 Mục tiêu là lập phương án cho **một nghề tại một nơi đánh giá** trong một lần mở và một lần lưu. Người soát xét phải nhìn ra ngay yếu tố nào được tính điểm, số liệu nào dùng để tham khảo và phần nào còn thiếu.
 
@@ -66,7 +66,7 @@ Theo [Thông tư 03/2025/TT-BLĐTBXH, phương pháp chấm điểm, bước 2 v
 - [reports.js](../../src/occupation/reports.js) dùng chung cho ba định dạng. Tách phần nguồn tham khảo khỏi các dòng tổng hợp điểm. [OccRepository.php](../../app/Domain/Occupation/OccRepository.php) tiếp tục đếm mỗi yếu tố một lần.
 - Desktop cũ có thể gửi lại phương án thiếu trường mới. Máy chủ phải giữ phần tham khảo nếu mã chính không đổi, phân biệt thiếu trường với chủ động xóa và chặn thay đổi có thể làm mất dữ liệu âm thầm.
 
-### Đợt 2 · Sao chép phương án giữa các nghề, đề nghị duyệt riêng
+### Đợt 2 · Sao chép phương án giữa các nghề trong cùng dự án
 
 Hệ thống đã có sao chép dự án và tạo phiên bản nghề. Sau khi đợt 1 vận hành ổn định, bổ sung **Lấy phương án từ nghề khác** trong cùng dự án. Xem trước mã hợp lệ, mã trùng, khác phiên bản và mã thiếu. Chỉ thêm yếu tố được xác nhận. Không tự ghi đè phương án đích, không mang theo người đại diện, phiếu, ảnh, số đo, chữ ký hoặc điểm cũ.
 
@@ -81,8 +81,13 @@ Hệ thống đã có sao chép dự án và tạo phiên bản nghề. Sau khi 
 
 **Phạm vi duyệt đợt 1** gồm sửa mã, tài liệu, kiểm thử và build local. Việc phát hành lên hosting và đóng gói bộ cài Electron là quyết định riêng. Kế hoạch này dựa trên mã nguồn và tài liệu dự án, chưa kiểm tra dữ liệu sản xuất.
 
-## 5. Kết quả nghiệm thu local
+## 5. Kết quả nghiệm thu đợt 1 tại local
 
 - `composer test:domain` kiểm tra đủ 54 mã. `composer quality` đạt Pint, PHPStan và 35 bài kiểm thử Laravel với 374 lượt xác nhận. `npm.cmd test` đạt 58 bài. `npm.cmd run build` hoàn tất cho web và desktop HTML.
 - `tests/online.py` với `QA_BROWSER=1`, `QA_WORKFLOW=1`, `QA_DESKTOP=1` chạy trên Chrome và MySQL tạm. Đã thử cả 3 độ rộng, lưu nháp, hủy, gửi hai lần, mất mạng, xung đột phiên bản, đổi vai trò và mở lại nguồn có thời lượng 0 phút. Đã đọc lại 10 mẫu × 3 định dạng trên từng giao diện.
-- Đợt 2, đưa lên hosting và đóng gói bộ cài Electron chưa thực hiện.
+
+## 6. Phạm vi đợt 2 đã duyệt
+
+- Bắt đầu từ `1983845`. Người có quyền lập phương án chọn nghề nguồn trong cùng dự án. Nghề đích phải là nháp. Nghề đã duyệt có thể làm nguồn.
+- So sánh từng yếu tố theo hai danh mục đã lưu, gồm mã chính và mã tham khảo. Giữ giới hạn và căn cứ thời gian như khi sao chép cấu trúc dự án. Từ chối cả lần ghi nếu một dòng đã chọn không còn hợp lệ.
+- Kiểm tra API và Livewire cho quyền, phạm vi dự án, hai phiên bản nghề và nhật ký. Kiểm tra trình duyệt trên web và desktop HTML cho chọn, hủy, thêm, mở lại và bảo toàn dữ liệu.

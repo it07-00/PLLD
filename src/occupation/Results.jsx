@@ -3,6 +3,8 @@ import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Panel, Table, Field, bind, Badge, Scale, person, when, fmt } from './ui'
 import { Rules, Audit } from './Projects'
 import PlanPicker, { PlanStats } from './PlanPicker'
+import PlanCopy from './PlanCopy'
+import { Copy } from 'lucide-react'
 import { planSummary } from '../utils/assessmentPlan.mjs'
 
 function AdditionalCodes({ item, rules }) {
@@ -25,6 +27,8 @@ export function AssessmentPlan(ctx) {
   const [deletingPlanIdx, setDeletingPlanIdx] = useState(null)
 
   const [selecting, setSelecting] = useState(false)
+  const [copying, setCopying] = useState(false)
+  const sources = ctx.jobs.filter(source => source.id !== job.id && source.planCount > 0)
   const summary = planSummary(plan, job.rules)
 
   const currentN = Number(job.population) || 0
@@ -144,13 +148,25 @@ export function AssessmentPlan(ctx) {
         sub="Chọn ít nhất 6 yếu tố thuộc đủ A, B, C. Mỗi yếu tố có một chỉ tiêu chính để tính điểm và có thể kèm các chỉ tiêu tham khảo."
         action={
           canEditPlan && (
-            <button className="primary" disabled={busy} onClick={() => { clearError(); setSelecting(true) }}>
-              {plan.length ? 'Chỉnh phương án' : 'Chọn chỉ tiêu'}
-            </button>
+            <div className="oc-actions">
+              {sources.length > 0 && (
+                <button type="button" disabled={busy} onClick={() => { clearError(); setCopying(true) }}>
+                  <Copy size={15} aria-hidden="true" /> Lấy phương án từ nghề khác
+                </button>
+              )}
+              <button className="primary" disabled={busy} onClick={() => { clearError(); setSelecting(true) }}>
+                {plan.length ? 'Chỉnh phương án' : 'Chọn chỉ tiêu'}
+              </button>
+            </div>
           )
         }
       >
         <PlanStats summary={summary} />
+        {copying && canEditPlan && <PlanCopy job={job} plan={plan} sources={sources} request={ctx.request}
+          busy={busy} error={error} clearError={clearError} sync={ctx.sync}
+          onClose={() => { clearError(); setCopying(false) }}
+          onSave={(body, onConflict) => mutate('copyPlan', body, 'plan', onConflict)}
+        />}
         {selecting && canEditPlan && <PlanPicker job={job} plan={plan} request={ctx.request}
           busy={busy} error={error} clearError={clearError}
           onClose={refresh => {

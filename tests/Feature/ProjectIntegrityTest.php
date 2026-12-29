@@ -324,4 +324,96 @@ final class ProjectIntegrityTest extends TestCase
         $this->requestProject('applyRules', $sync + ['reviewedCodes' => ['14.2']])->assertOk();
         $this->requestProject('open', compact('job'))->assertJsonPath('check.plan', $plan);
     }
+
+    public function test_plan_copy_preview_shows_structure_without_sources_and_does_not_write(): void
+    {
+        $source = $this->createJob();
+        $target = $this->createJob(2);
+        $this->requestProject('workers', ['job' => $source, 'revision' => 1, 'rows' => $this->roster()])->assertOk();
+        $worker = $this->requestProject('open', ['job' => $source])->json('workers.0.id');
+        $plan = [['code' => '14.1', 'supplementaryCodes' => ['14.2'], 'limit' => 120, 'reference' => 'Quy định',
+            'worker' => $worker, 'minutes' => 90, 'reason' => 'Căn cứ cá nhân'], ['code' => '4']];
+        $this->requestProject('savePlan', ['job' => $source, 'revision' => 2, 'plan' => $plan])->assertOk();
+        $this->requestProject('previewPlanCopy', ['job' => $target, 'revision' => 1, 'sourceJob' => $source])
+            ->assertOk()->assertJsonPath('sourceRevision', 3)->assertJsonCount(2, 'rows')
+            ->assertJsonPath('rows.0.code', '14.1')->assertJsonPath('rows.0.status', 'ready')
+            ->assertJsonPath('rows.0.supplementaryCodes', ['14.2'])
+            ->assertJsonPath('rows.0.limit', 120)->assertJsonPath('rows.0.reference', 'Quy định')
+            ->assertJsonMissingPath('rows.0.worker')->assertJsonMissingPath('rows.0.minutes')
+            ->assertJsonMissingPath('rows.0.reason')->assertJsonMissingPath('workers')
+            ->assertJsonMissingPath('job.result');
+        $this->requestProject('open', ['job' => $target])->assertJsonPath('job.revision', 1)->assertJsonPath('check.plan', []);
+    }
+
+    public function test_plan_copy_skips_occupied_factors_and_compares_supplementary_rules_on_the_two_jobs(): void
+    {
+        $source = $this->createJob();
+        $plan = [['code' => '14.1'], ['code' => '15.1', 'supplementaryCodes' => ['15.2']], ['code' => '5']];
+        $this->requestProject('savePlan', ['job' => $source, 'revision' => 1, 'plan' => $plan])->assertOk();
+        $rule = $this->requestProject('home')->json('project.rules')['15.2'];
+        $before = $rule['version'];
+        $rule['version'] = '2026.2';
+        $this->requestProject('rule', compact('rule') + ['revision' => 2])->assertOk();
+        $target = $this->createJob(3);
+        $this->requestProject('savePlan', ['job' => $target, 'revision' => 1, 'plan' => [['code' => '14.2']]])->assertOk();
+        $this->requestProject('previewPlanCopy', ['job' => $target, 'sourceJob' => $source, 'revision' => 2])
+            ->assertOk()->assertJsonPath('rows.0.status', 'duplicate')->assertJsonPath('rows.0.targetCode', '14.2')
+            ->assertJsonPath('rows.1.status', 'changed')
+            ->assertJsonPath('rows.1.changes', [['code' => '15.2', 'from' => $before, 'to' => '2026.2']])
+            ->assertJsonPath('rows.2.status', 'ready');
+    }
+
+    public function test_plan_copy_appends_only_confirmed_structure_in_source_order_and_logs_once(): void
+    {
+        $source = $this->createJob();
+        $job = $this->createJob(2);
+        $sourcePlan = [
+            ['code' => '4'], ['code' => '14.1', 'supplementaryCodes' => ['14.2'], 'limit' => 120,
+                'reference' => 'QĐ', 'minutes' => 375, 'reason' => 'Nguồn cũ'], ['code' => '15.1'], ['code' => '23.1'],
+        ];
+        $existing = ['code' => '5', 'minutes' => 0, 'reason' => 'Giữ nguyên'];
+        $this->requestProject('savePlan', ['job' => $source, 'revision' => 1, 'plan' => $sourcePlan])->assertOk();
+        $this->requestProject('savePlan', compact('job') + ['revision' => 1, 'plan' => [$existing]])->assertOk();
+        $copy = compact('job') + ['revision' => 2, 'sourceJob' => $source, 'sourceRevision' => 2,
+            'codes' => ['23.1', '14.1'], 'plan' => [['code' => '4', 'minutes' => 77]]];
+        $this->requestProject('copyPlan', $copy)->assertOk()->assertJsonPath('jobRevision', 3);
+        $this->requestProject('copyPlan', $copy)->assertConflict();
+        $this->requestProject('open', compact('job'))->assertJsonPath('check.plan', [
+            $existing, ['code' => '14.1', 'supplementaryCodes' => ['14.2'], 'limit' => 120, 'reference' => 'QĐ'], ['code' => '23.1'],
+        ])->assertJsonPath('job.state', 'draft');
+        $this->requestProject('open', ['job' => $source])->assertJsonPath('job.revision', 2)
+            ->assertJsonPath('check.plan.1.reason', 'Nguồn cũ');
+        $rows = $this->requestProject('audit')->json('rows');
+        $this->assertCount(1, array_filter($rows, fn ($row) => $row['op'] === 'copyPlan'));
+        $this->assertSame($job, $rows[0]['job']);
+        $this->requestProject('detail', ['id' => $rows[0]['id']])->assertJsonPath('data.sourceJob', $source)
+            ->assertJsonPath('data.sourceRevision', 2)->assertJsonPath('data.added.0.code', '14.1')
+            ->assertJsonMissingPath('data.added.0.reason');
+    }
+
+    public function test_plan_copy_rejects_other_projects_stale_sources_and_invalid_batches_without_partial_writes(): void
+    {
+        $source = $this->createJob();
+        $job = $this->createJob(2);
+        $foreign = $this->postJson('/api/v1/occupation', ['op' => 'create', 'company' => 'A', 'agency' => 'B', 'name' => 'Kỳ 2'])->json('id');
+        $outside = $this->postJson('/api/v1/occupation', [
+            'op' => 'job', 'project' => $foreign, 'revision' => 1, 'name' => 'Ngoài dự án', 'factory' => 'A',
+            'department' => 'B', 'site' => 'C', 'population' => 1, 'margin' => 0, 'basis' => 'Toàn bộ',
+        ])->assertOk()->json('id');
+        $plan = [['code' => '4'], ['code' => '14.1', 'supplementaryCodes' => ['14.2']], ['code' => '5']];
+        $this->requestProject('savePlan', ['job' => $source, 'revision' => 1, 'plan' => $plan])->assertOk();
+        $this->requestProject('savePlan', compact('job') + ['revision' => 1, 'plan' => [['code' => '14.2']]])->assertOk();
+        $copy = compact('job') + ['revision' => 2, 'sourceJob' => $source, 'sourceRevision' => 2, 'codes' => ['4']];
+        foreach (['previewPlanCopy', 'copyPlan'] as $op) {
+            $this->requestProject($op, ['sourceJob' => $job] + $copy)->assertUnprocessable();
+            $this->requestProject($op, ['sourceJob' => $outside] + $copy)->assertNotFound();
+            $this->requestProject($op, ['revision' => 1] + $copy)->assertConflict();
+        }
+        foreach ([[], ['4', '4'], ['4', '14.1'], ['4', '14.2'], ['5', 'not-in-plan'], [['4']], '4'] as $codes) {
+            $this->requestProject('copyPlan', compact('codes') + $copy)->assertUnprocessable();
+        }
+        $this->requestProject('savePlan', ['job' => $source, 'revision' => 2, 'planVersion' => 2, 'plan' => [['code' => '5']]])->assertOk();
+        $this->requestProject('copyPlan', $copy)->assertConflict();
+        $this->requestProject('open', compact('job'))->assertJsonPath('job.revision', 2)->assertJsonPath('check.plan', [['code' => '14.2']]);
+    }
 }

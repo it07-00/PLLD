@@ -14,6 +14,20 @@ function expect($b, $m = 'test')
     }
 }
 expect(count($r) === 54);
+$older = $r;
+unset($older['14.2'], $older['15.2']);
+$older['5']['method'] = 'Phương pháp cũ cùng số phiên bản';
+$preview = PlanCopy::preview([
+    ['code' => '14.1', 'supplementaryCodes' => ['14.2']], ['code' => '15.2'], ['code' => '5'], ['code' => '4'],
+], $r, ['rules' => $older]);
+expect(array_column($preview, 'status') === ['missing', 'missing', 'changed', 'ready'], 'Copy with missing or changed rules');
+expect($preview[0]['missingCodes'] === ['14.2'] && $preview[1]['missingCodes'] === ['15.2']);
+$incomplete = PlanCopy::preview([
+    ['code' => '14.1', 'supplementaryCodes' => ['14.2']], ['code' => '4', 'limit' => ['invalid']],
+], $older, ['rules' => $r]);
+expect($incomplete[0]['missingCodes'] === ['14.2'] && $incomplete[1]['status'] === 'ambiguous', 'Incomplete source rows need review');
+$legacy = PlanCopy::preview([['code' => '14.1'], ['code' => '14.2'], ['code' => '4'], ['code' => 'old']], $r, ['rules' => $r]);
+expect(array_column($legacy, 'status') === ['ambiguous', 'ambiguous', 'ready', 'missing'], 'Legacy plan must not silently pick a main code');
 foreach ($r as $rule) {
     ruleInput($rule);
 }

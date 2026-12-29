@@ -102,6 +102,7 @@ const AUDIT_OP_LABELS = {
   clone: 'Sao chép dự án',
   projectMeta: 'Cập nhật lịch',
   savePlan: 'Lập phương án',
+  copyPlan: 'Sao chép phương án từ nghề khác',
   forkJob: 'Phiên bản nghề mới',
   member: 'Phân quyền nhân sự',
   rule: 'Cập nhật quy tắc',

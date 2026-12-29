@@ -47,6 +47,7 @@ final class AuditResource extends Resource
                 'clone' => 'Sao chép dự án',
                 'projectMeta' => 'Lịch dự án',
                 'savePlan' => 'Lập phương án',
+                'copyPlan' => 'Sao chép phương án từ nghề khác',
                 'forkJob' => 'Phiên bản nghề mới',
                 'member' => 'Phân quyền',
                 'rule' => 'Danh mục',

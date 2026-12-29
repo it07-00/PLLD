@@ -441,7 +441,8 @@ export function Measures(ctx) {
           <p>Chỉ tiêu trong phương án chưa có bộ đo nào cho nghề này. Kiểm tra riêng từng vị trí và ca ở bước Kiểm tra.</p>
           <Table heads={['Chỉ tiêu', 'Vai trò', 'Thao tác']} empty="Mỗi chỉ tiêu trong phương án đều đã có bộ đo."
             rows={unmeasured.map(rule => () => [
-              rule.code + ' · ' + rule.name, roles.get(rule.code),
+              rule.code + ' · ' + rule.name,
+              <span className="oc-indicator-role" data-role={roles.get(rule.code)} style={{ marginLeft: 0 }}>{roles.get(rule.code)}</span>,
               edit && <button type="button" aria-label={'Thêm bộ đo cho ' + rule.code}
                 onClick={() => addMeasure(rule.code)}>Thêm bộ đo</button>,
             ])} />
@@ -451,7 +452,7 @@ export function Measures(ctx) {
             const n = linkedCountMap.get(`${m.position_id}|${m.shift}`) || 0
             return [
               '#' + m.id,
-              <span>{m.code} · {job.rules[m.code].name}{roles.has(m.code) && <span className="oc-indicator-role">{roles.get(m.code)}</span>}</span>,
+              <span>{m.code} · {job.rules[m.code].name}{roles.has(m.code) && <span className="oc-indicator-role" data-role={roles.get(m.code)}>{roles.get(m.code)}</span>}</span>,
               m.positionName + ' / ' + m.shift,
               <details>
                 <summary>

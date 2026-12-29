@@ -155,6 +155,8 @@ def desktop_test(browser, fixture):
             from occupation import verify_plan_picker
             page.on('dialog', lambda dialog: dialog.accept())
             verify_plan_picker(page, f'{html.as_uri()}?project={pid}&job={fixture.current_job}')
+            from occupation import verify_plan_copy
+            verify_plan_copy(page, f'{html.as_uri()}?project={pid}&job={fixture.current_job}', fixture.approved_job)
             page.goto(f'{html.as_uri()}?project={pid}&job={fixture.current_job}&tab=group-b&worker={fixture.first_worker}')
             picker = page.get_by_label('Người lao động', exact=True)
             search = page.get_by_label('Lọc nhanh theo tên hoặc mã chỉ tiêu')
@@ -396,6 +398,18 @@ def browser_test(fixture):
                 assert saved['job']['revision'] == 3 and len(saved['check']['plan']) == 6
                 assert saved['check']['plan'][2]['supplementaryCodes'] == ['14.2']
                 verify_imports_and_evidence(page, click, screen, url)
+                from occupation import verify_plan_copy
+                def update_target():
+                    target = api('occupation', dict(op='open', project=pid, job=empty_job), token)
+                    rows = target['check']['plan']
+                    rows[0]['reference'] = 'Căn cứ mới của nghề đích'
+                    api('occupation', dict(op='savePlan', project=pid, job=empty_job, plan=rows,
+                                           revision=target['job']['revision'], planVersion=2), token)
+                verify_plan_copy(page, url, fixture.approved_job, screen, update_target)
+                updated = api('occupation', dict(op='open', project=pid, job=empty_job), token)
+                assert updated['check']['plan'][0]['reference'] == 'Căn cứ mới của nghề đích'
+                assert updated['check']['plan'][-1] == {'code': '21.2'}
+                assert updated['check']['plan'][2]['minutes'] == 0 and len(updated['check']['plan']) == 7
                 page.goto(ORIGIN+'/?page=data')
                 page.get_by_text('Sao lưu trên máy chủ',exact=True).wait_for()
                 backup_workflow()

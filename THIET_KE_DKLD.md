@@ -74,6 +74,7 @@ Bảng dùng tiền tố `occ_`. Mỗi hàng `jobs` là một nghề tại một
 | Minh chứng | upload, photo | worker, code và ảnh JPEG base64 khi ghi. Đọc theo worker và id ảnh |
 | Đo và phân bổ | measures, deleteMeasure, exposure | kỹ thuật viên nhập rows theo nghề. exposure thay danh sách vị trí của worker. Xóa bộ đo theo id |
 | Phương án | savePlan, applyRules | Lưu toàn bộ plan cùng revision của nghề nháp. Đồng bộ danh mục cần thêm projectRevision và reviewedCodes nếu quy tắc đã chọn thay đổi |
+| Sao chép phương án | previewPlanCopy, copyPlan | job và revision của nghề đích, sourceJob trong cùng project. Khi ghi cần thêm sourceRevision và codes từ bản xem trước |
 | Phân loại | calculate, confirm, return, approve | plan chứa mã, người, nguồn, phút, căn cứ. Máy chủ tính lại trước mỗi lần ký. Xác nhận và duyệt cần verified cùng note |
 | Truy xuất | audit, detail, report, reportPage | nhật ký theo project, before hoặc id. Báo cáo theo job và revision, lấy phiếu chi tiết theo after, 50 người mỗi trang |
 
@@ -83,6 +84,12 @@ Bảng dùng tiền tố `occ_`. Mỗi hàng `jobs` là một nghề tại một
 - Dùng danh mục của nghề để kiểm tra mã chính và các mã cùng yếu tố. Trùng, sai yếu tố hay thiếu mã trong danh mục trả 422 cho cả lần ghi. Lưu nháp thành công tăng một phiên bản nghề và ghi một nhật ký. Khi bản lưu đã thay đổi, trả 409 để đối chiếu.
 - Dòng cũ thiếu `supplementaryCodes` được đọc như danh sách rỗng. Khi ghi lại cùng mã chính, bỏ qua trường này sẽ giữ danh sách đã lưu, gửi `[]` sẽ xóa danh sách. Máy khách cũ chưa hỗ trợ phiên bản 2 không được gỡ mã chính đang có tham khảo.
 - `task` chỉ nhận mã chính và danh sách tham khảo từ phương án. `clone` và `forkJob` giữ cấu trúc, giới hạn và căn cứ thời gian, bỏ liên kết nguồn đại diện, phút tiếp xúc và kết quả cũ. Báo cáo 5, 9, 10 tách danh sách tham khảo. Bảng điểm Phụ lục II chỉ dùng các dòng chính.
+
+### Sao chép có chọn lọc
+
+- `previewPlanCopy` trả phiên bản nguồn và các dòng cấu trúc đã đối chiếu với danh mục riêng của mỗi nghề. `ready` là có thể thêm, `duplicate` là trùng yếu tố, `missing` là thiếu mã, `changed` là khác quy tắc hoặc phiên bản và `ambiguous` là dữ liệu nguồn cần rà soát. Xem trước không ghi dữ liệu.
+- `copyPlan` nhận danh sách mã chính dạng chuỗi, ví dụ `["4", "14.1"]`. Máy chủ khóa và đọc lại dữ liệu trong giao dịch, kiểm tra cả hai phiên bản, quyền lập phương án, trạng thái nháp ở đích và tính tương thích của từng mã. Nếu danh sách rỗng, có mã sai, lặp hoặc bị chặn, toàn bộ lần ghi bị từ chối. Khi phiên bản thay đổi, trả 409 để đối chiếu lại.
+- Máy chủ tự dựng các dòng mới theo thứ tự ở nguồn, chỉ giữ `code`, `supplementaryCodes`, `limit` và `reference`. Các dòng cũ của đích giữ nguyên. Chỉ nghề đích tăng phiên bản một lần. Nhật ký `copyPlan` lưu `sourceJob`, `sourceRevision` và `added`. Không cần thay đổi cấu trúc bảng.
 
 ### Đối chiếu quy tắc
 - Bảng gốc từ văn bản Word Công báo 347 + 348. Mục 1.1.1 có ba dòng được gắn hậu tố a, b, c. Mục 1.2 là điều chỉnh của nhiệt độ. 19 mã A, 20 mã B và 15 mã C thuộc 23 yếu tố. Các mã 12.1, 14.3 và 14.4 cần ghi nguồn số liệu nhóm. Chỉ tiêu 18 có lựa chọn ngành. Các điều kiện nghiệp vụ cần chuyên môn đánh giá được trình bày trong danh mục và yêu cầu xác minh khi ký.

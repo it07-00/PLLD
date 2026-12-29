@@ -119,9 +119,78 @@ def exercise_projects(api, password):
     fork = j('forkJob', site='Xưởng A kỳ 2')['id']
     copied = p('open', job=fork)['check']['plan']
     assert copied[1] == {'code': '14.1', 'supplementaryCodes': ['14.2']}
-    p('deleteJob', job=fork, revision=1)
+    p('savePlan', job=fork, revision=1, planVersion=2, plan=[dict(code='14.2')])
+    source_revision = report['job']['revision']
+    copy = dict(job=fork, revision=2, sourceJob=jid, sourceRevision=source_revision, codes=['4', '23.1'])
+    for op in ['previewPlanCopy', 'copyPlan']:
+        for role in ['viewer', 'technician', 'surveyor', 'approver']:
+            p(op, token=tokens[role], expect=403, **copy)
+        change(op, 'reviewer', sourceJob=fork, sourceRevision=2, codes=['14.2'], expect=409)
+    preview = p('previewPlanCopy', token=staff, **copy)
+    assert preview['rows'][1]['status'] == 'duplicate'
+    assert preview['sourceRevision'] == source_revision
+    p('copyPlan', token=tokens['reviewer'], **copy)
+    assert p('open', job=fork)['check']['plan'] == [dict(code=c) for c in ['14.2', '4', '23.1']]
+    p('copyPlan', token=staff, **dict(copy, revision=3, codes=['15.2']))
+    assert j('open')['job']['revision'] == source_revision
+    p('deleteJob', job=fork, revision=4)
     print('Project lifecycle, roles, rules, audit, 1500-worker import OK')
     return ProjectFixture(project=pid, approved_job=jid, current_job=other, first_worker=wid)
+
+
+def verify_plan_copy(page, url, source, screen=None, concurrent_edit=None):
+    page.goto(url + '&tab=plan')
+    launch = page.get_by_role('button', name='Lấy phương án từ nghề khác', exact=True)
+    dialog = page.get_by_role('dialog')
+    def open_copy():
+        launch.click()
+        dialog.get_by_label('Nghề nguồn', exact=True).select_option(str(source))
+        dialog.get_by_text('Trùng yếu tố', exact=True).first.wait_for()
+    def choice(code):
+        return dialog.get_by_role('checkbox', name='Sao chép ' + code, exact=True)
+    open_copy()
+    assert choice('14.1').is_disabled() and not choice('21.2').is_checked()
+    choice('21.2').check()
+    dialog.get_by_role('button', name='Hủy', exact=True).click()
+    assert not page.locator('.occ tbody').get_by_text('21.2', exact=True).count()
+    open_copy()
+    assert not choice('21.2').is_checked()
+    dialog.get_by_label('Chọn tất cả yếu tố hợp lệ', exact=True).check()
+    assert choice('21.2').is_checked()
+    if concurrent_edit:
+        concurrent_edit()
+        dialog.get_by_role('button', name='Thêm 1 yếu tố', exact=True).click()
+        dialog.get_by_role('button', name='Tải lại để đối chiếu', exact=True).click()
+        dialog.get_by_text('Trùng yếu tố', exact=True).first.wait_for()
+        assert not choice('21.2').is_checked()
+        choice('21.2').check()
+    else:
+        # Switching sources cannot carry over a checked row from a different job.
+        picker = dialog.get_by_label('Nghề nguồn', exact=True)
+        other = next(value for value in picker.locator('option').evaluate_all('items => items.map(x => x.value)') if value and value != str(source))
+        picker.select_option(other)
+        dialog.get_by_text('Trùng yếu tố', exact=True).first.wait_for()
+        assert not choice('21.2').is_checked()
+        picker.select_option(str(source))
+        dialog.get_by_text('Trùng yếu tố', exact=True).first.wait_for()
+        assert not choice('21.2').is_checked()
+        choice('21.2').check()
+    if screen:
+        for width, height in [(1440, 960), (390, 844), (820, 1100)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            choice('21.2').locator('..').scroll_into_view_if_needed()
+            screen(f'copy-{width}')
+            assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
+    dialog.get_by_role('button', name='Thêm 1 yếu tố', exact=True).evaluate('b => { b.click(); b.click() }')
+    dialog.wait_for(state='hidden')
+    page.reload()
+    page.locator('.occ tbody').get_by_text('21.2', exact=True).wait_for()
+    page.locator('.oc-plan-extra').filter(has_text='14.2').wait_for()
+    open_copy()
+    assert choice('21.2').is_disabled() and dialog.get_by_label('Chọn tất cả yếu tố hợp lệ', exact=True).is_disabled()
+    dialog.get_by_role('button', name='Hủy', exact=True).click()
+    page.set_viewport_size({'width': 1440, 'height': 960})
+    print('Plan copy preview, cancel, duplicates, double submit and reload OK')
 
 
 def verify_plan_picker(page, url, screen=None, concurrent_edit=None):

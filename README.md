@@ -60,6 +60,15 @@ php artisan db:seed --class=SampleProjectSeeder
 4. Tại **Thu thập**, lọc **Theo phương án** để ưu tiên mã đã chọn. Nhóm A có **Chưa đo** cho các mã chưa có bộ đo nào trong nghề. Nhóm B và C có **Còn thiếu** cho toàn nhóm trên phiếu. Vẫn phải kiểm tra đủ phiếu, vị trí, ca và các mục ngoài phương án. Bộ lọc không tự đánh dấu “Không áp dụng”.
 5. Tại **Phân loại**, dùng **Sửa** để chọn nguồn đại diện của từng mã chính. Chỉ mã chính tham gia bảng điểm. Báo cáo lựa chọn yếu tố, phụ lục kết quả và báo cáo phân loại liệt kê các mã tham khảo riêng.
 
+### Lấy phương án từ nghề khác trong cùng dự án
+
+1. Mở **nghề đích** ở trạng thái nháp, vào **Khởi tạo → Phương án đánh giá → Lấy phương án từ nghề khác**. Nút này dành cho quản trị viên, quản lý dự án và người soát xét khi có ít nhất một nghề khác đã lập phương án.
+2. Chọn **Nghề nguồn**. Đối chiếu nhà máy, bộ phận, nghề và nơi đánh giá. Có thể lấy cấu trúc từ nghề đã phê duyệt. Bản nguồn giữ nguyên trạng thái và nội dung.
+3. Tích từng yếu tố hoặc **Chọn tất cả yếu tố hợp lệ**. Nếu đích đã có 14.2, hệ thống bỏ qua cả dòng 14.1 của cùng yếu tố 14. Các dòng thiếu mã, khác quy tắc hoặc có nhiều mã chính cũng cần rà soát riêng. Quy tắc của cả mã tham khảo được kiểm tra.
+4. Kiểm tra số yếu tố sau khi thêm rồi bấm **Thêm … yếu tố**. Hệ thống giữ nguyên các dòng đích, thêm mã chính, mã tham khảo, giới hạn và căn cứ thời gian của các dòng đã chọn. Hãy rà lại giới hạn theo điều kiện thực tế và chọn nguồn đại diện tại nghề đích. Phiếu, người đại diện, phút tiếp xúc, ảnh, bộ đo, điểm và chữ ký của nghề nguồn không được sao chép.
+
+**Hủy** đóng bảng xem trước mà không ghi dữ liệu. Nếu một trong hai nghề vừa thay đổi, chọn **Tải lại để đối chiếu** và chọn lại các yếu tố. Nhật ký nghề đích ghi nghề nguồn, phiên bản nguồn và các dòng đã thêm.
+
 ## Phiên bản dữ liệu dự án
 
 - Web qua Livewire và desktop qua `/api/v1/occupation` cùng dùng `revision` từ máy chủ. Khi sửa lịch (`projectMeta`), sửa thông tin hoặc xóa dự án, gửi phiên bản của dự án lúc mở biểu mẫu. Lưu lịch thành công tăng phiên bản và giữ các trường không gửi lên. Khi nhận HTTP 409 hoặc trạng thái 409 của Livewire, tải lại để đối chiếu trước khi lưu tiếp.

@@ -957,6 +957,7 @@ const events = {
   forkJob: 'Tạo phiên bản nghề mới',
   projectMeta: 'Cập nhật lịch dự án',
   savePlan: 'Lưu phương án đánh giá',
+  copyPlan: 'Sao chép phương án từ nghề khác',
   applyRules: 'Cập nhật quy tắc nghề',
   create: 'Khởi tạo dự án',
   member: 'Phân quyền',

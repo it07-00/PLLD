@@ -6,6 +6,19 @@ namespace App\Domain\Occupation;
 
 final class AssessmentPlan
 {
+    public static function timeSettings(array $row): array
+    {
+        $settings = [];
+        if (isset($row['limit']) && $row['limit'] !== '') {
+            $settings['limit'] = numberOf($row['limit'], 1, 1440);
+        }
+        if (isset($row['reference']) && $row['reference'] !== '') {
+            $settings['reference'] = field($row, 'reference', 500, false);
+        }
+
+        return $settings;
+    }
+
     public static function structure(array $plan, array $rules): array
     {
         $fields = array_flip(['code', 'supplementaryCodes', 'limit', 'reference']);

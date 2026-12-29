@@ -26,6 +26,7 @@ const savedMessages = {
   deleteMeasure: 'Đã xóa kết quả đo nhóm A.',
   exposure: 'Đã cập nhật thời gian tiếp xúc.',
   savePlan: 'Đã lưu phương án đánh giá.',
+  copyPlan: 'Đã thêm các yếu tố đã chọn vào phương án.',
   calculate: 'Đã tính điểm phân loại.',
   confirm: 'Đã xác nhận kết quả soát xét.',
   approve: 'Đã phê duyệt và khóa hồ sơ.',

@@ -84,7 +84,7 @@ const Answer = React.memo(function Answer({
       <div className="oc-line">
         <h4>
           {r.code} · {r.name}
-          {roleLabel && <span className="oc-indicator-role">{roleLabel}</span>}
+          {roleLabel && <span className="oc-indicator-role" data-role={roleLabel}>{roleLabel}</span>}
         </h4>
         <Badge state={x?.status || 'empty'} />
       </div>
@@ -751,7 +751,7 @@ export default function Survey(ctx) {
             onPhoto={handlePhoto}
           />
           return ctx.field && visible.length>1 ? <details key={r.code} className="oc-field-rule">
-            <summary>{r.code} · {r.name} {roles.has(r.code) && <span className="oc-indicator-role">{roles.get(r.code)}</span>} <Badge state={resolvedCheckAnswers[r.code]?.status || 'empty'}/></summary>
+            <summary>{r.code} · {r.name} {roles.has(r.code) && <span className="oc-indicator-role" data-role={roles.get(r.code)}>{roles.get(r.code)}</span>} <Badge state={resolvedCheckAnswers[r.code]?.status || 'empty'}/></summary>
             {item}
           </details> : item
         })}

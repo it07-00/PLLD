@@ -3,6 +3,7 @@ import { Check, Search } from 'lucide-react'
 import { Button, Modal } from '../components/UI/UI'
 import { Scale, jobTitle } from './ui'
 import { changedPlanCodes, foldText, planSummary, selectionRoles, selectCode, setPrimary } from '../utils/assessmentPlan.mjs'
+import usePlanFocus from './usePlanFocus'
 import './plan.css'
 
 const groups = { A: 'Môi trường', B: 'Tâm sinh lý', C: 'Ecgônômi và tổ chức lao động' }
@@ -45,7 +46,7 @@ function ComparePlans({ remote, draft, rules, onUseRemote, onKeep }) {
     <p>Chọn bản cần giữ. Dùng bản đang soạn sẽ thay thế phương án trên máy chủ khi bạn bấm lưu lần nữa.</p>
     <div className="oc-grid">
       {[[remote.check.plan, 'Máy chủ · v' + remote.job.revision], [draft, 'Đang soạn']].map(([list, label]) =>
-        <div key={label}><b>{label}</b>
+        <div key={label} className="oc-plan-compare-card"><b>{label}</b>
           {list.length ? list.map((row, i) => <p key={i}>{describe(row)}</p>) : <p>Chưa chọn yếu tố</p>}
         </div>)}
     </div>
@@ -83,27 +84,7 @@ export default function PlanPicker({ job, plan, busy, request, onSave, onClose, 
   const touched = JSON.stringify(draft) !== JSON.stringify(base.plan)
   const blocked = busy || comparing
 
-  useEffect(() => {
-    const focus = document.activeElement
-    const dialog = content.current.closest('[role=dialog]')
-    const trap = e => {
-      if (e.key !== 'Tab') return
-      const targets = [...dialog.querySelectorAll('button, input, summary, [href]')].filter(el => !el.disabled && el.getClientRects().length)
-      const first = targets[0], last = targets.at(-1)
-      if ((e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === last)) {
-        e.preventDefault()
-        ;(e.shiftKey ? last : first)?.focus()
-      }
-    }
-    dialog.addEventListener('keydown', trap)
-    if (window.innerWidth > 640) search.current.focus()
-    else dialog.querySelector('button')?.focus()
-    return () => {
-      dialog.removeEventListener('keydown', trap)
-      focus?.focus()
-    }
-  }, [])
-
+  usePlanFocus(content, search)
   useEffect(() => {
     const warn = e => { e.preventDefault(); e.returnValue = '' }
     if (touched) window.addEventListener('beforeunload', warn)
