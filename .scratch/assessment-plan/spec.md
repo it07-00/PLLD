@@ -1,6 +1,6 @@
 # Kế hoạch nâng cấp lựa chọn yếu tố và lập phương án đánh giá
 
-**Đã hoàn thành đợt 1 và duyệt đợt 2 tại local** · PLLĐ-BC · Mốc khảo sát `ddf3251` trên `main`
+**Đã hoàn thành đợt 1 và đợt 2 tại local** · PLLĐ-BC · Mốc khảo sát `ddf3251` trên `main`
 
 Mục tiêu là lập phương án cho **một nghề tại một nơi đánh giá** trong một lần mở và một lần lưu. Người soát xét phải nhìn ra ngay yếu tố nào được tính điểm, số liệu nào dùng để tham khảo và phần nào còn thiếu.
 
@@ -68,7 +68,7 @@ Theo [Thông tư 03/2025/TT-BLĐTBXH, phương pháp chấm điểm, bước 2 v
 
 ### Đợt 2 · Sao chép phương án giữa các nghề trong cùng dự án
 
-Hệ thống đã có sao chép dự án và tạo phiên bản nghề. Sau khi đợt 1 vận hành ổn định, bổ sung **Lấy phương án từ nghề khác** trong cùng dự án. Xem trước mã hợp lệ, mã trùng, khác phiên bản và mã thiếu. Chỉ thêm yếu tố được xác nhận. Không tự ghi đè phương án đích, không mang theo người đại diện, phiếu, ảnh, số đo, chữ ký hoặc điểm cũ.
+**Lấy phương án từ nghề khác** trong cùng dự án cho phép xem trước mã hợp lệ, mã trùng, khác phiên bản và mã thiếu. Chỉ thêm yếu tố được xác nhận. Không ghi đè phương án đích, không mang theo người đại diện, phiếu, ảnh, số đo, chữ ký hoặc điểm cũ.
 
 ## 4. Điều kiện nghiệm thu đợt 1
 
@@ -91,3 +91,9 @@ Hệ thống đã có sao chép dự án và tạo phiên bản nghề. Sau khi 
 - Bắt đầu từ `1983845`. Người có quyền lập phương án chọn nghề nguồn trong cùng dự án. Nghề đích phải là nháp. Nghề đã duyệt có thể làm nguồn.
 - So sánh từng yếu tố theo hai danh mục đã lưu, gồm mã chính và mã tham khảo. Giữ giới hạn và căn cứ thời gian như khi sao chép cấu trúc dự án. Từ chối cả lần ghi nếu một dòng đã chọn không còn hợp lệ.
 - Kiểm tra API và Livewire cho quyền, phạm vi dự án, hai phiên bản nghề và nhật ký. Kiểm tra trình duyệt trên web và desktop HTML cho chọn, hủy, thêm, mở lại và bảo toàn dữ liệu.
+
+## 7. Kết quả nghiệm thu đợt 2 tại local
+
+- `composer test:domain` giữ đủ 54 chỉ tiêu và kiểm tra dữ liệu cũ, mã thiếu, quy tắc khác nội dung. `composer quality` đạt Pint, PHPStan, 39 bài kiểm thử Laravel với 447 lượt xác nhận. `npm.cmd test` đạt 58 bài. `npm.cmd run build` hoàn tất cho cả hai giao diện.
+- Chrome và MySQL tạm đã kiểm tra việc lấy từ nghề đã duyệt, quyền theo vai trò, chọn một phần, hủy, đổi nguồn, cập nhật đồng thời và bấm thêm hai lần. Khi có 5 yếu tố trùng trên 6 yếu tố nguồn, chỉ một yếu tố mới được thêm. Nghề đích tăng từ 6 lên 7 yếu tố và giữ nguyên thời lượng 0 phút, chỉ tiêu tham khảo cùng căn cứ được người khác vừa sửa.
+- Đã kiểm tra lại 10 mẫu báo cáo ở 3 định dạng trên cả web và desktop HTML. Chưa phát hành lên hosting hoặc đóng gói bộ cài Electron.
