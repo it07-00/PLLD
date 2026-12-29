@@ -152,6 +152,9 @@ def desktop_test(browser, fixture):
                 page.get_by_role('button', name='Đăng nhập', exact=True).click()
             assert workspace.value.ok
             pid = fixture.project
+            from occupation import verify_plan_picker
+            page.on('dialog', lambda dialog: dialog.accept())
+            verify_plan_picker(page, f'{html.as_uri()}?project={pid}&job={fixture.current_job}')
             page.goto(f'{html.as_uri()}?project={pid}&job={fixture.current_job}&tab=group-b&worker={fixture.first_worker}')
             picker = page.get_by_label('Người lao động', exact=True)
             search = page.get_by_label('Lọc nhanh theo tên hoặc mã chỉ tiêu')
@@ -384,7 +387,15 @@ def browser_test(fixture):
                 empty_job = api('occupation', dict(op='job', project=pid, revision=version, factory='Nhà máy 1',
                                 department='Tổ 3', name='Kiểm tra', site='Xưởng C', population=2, margin=0,
                                 basis='Toàn bộ'), token)['id']
-                verify_imports_and_evidence(page, click, screen, f'{ORIGIN}/?project={pid}&job={empty_job}')
+                from occupation import verify_plan_picker
+                def concurrent_edit():
+                    api('occupation', dict(op='savePlan', project=pid, job=empty_job, revision=1, plan=[dict(code='4')]), token)
+                url = f'{ORIGIN}/?project={pid}&job={empty_job}'
+                verify_plan_picker(page, url, screen, concurrent_edit)
+                saved = api('occupation', dict(op='open', project=pid, job=empty_job), token)
+                assert saved['job']['revision'] == 3 and len(saved['check']['plan']) == 6
+                assert saved['check']['plan'][2]['supplementaryCodes'] == ['14.2']
+                verify_imports_and_evidence(page, click, screen, url)
                 page.goto(ORIGIN+'/?page=data')
                 page.get_by_text('Sao lưu trên máy chủ',exact=True).wait_for()
                 backup_workflow()

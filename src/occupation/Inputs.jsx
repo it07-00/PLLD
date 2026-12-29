@@ -1,4 +1,5 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
+import { selectionRoles } from '../utils/assessmentPlan.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
 
@@ -366,10 +367,23 @@ export function Measures(ctx) {
   const [deletingMeasure, setDeletingMeasure] = useState(null)
   const [excelOpen, setExcelOpen] = useState(false)
   const f = bind(measureModal || {}, setMeasureModal)
-  const rules = useMemo(() => Object.values(job.rules).filter(r => r.group === 'A'), [job.rules])
+  const roles = useMemo(() => selectionRoles(ctx.check?.plan), [ctx.check?.plan])
+  const [scope, setScope] = useState('all')
+  const rules = useMemo(() => Object.values(job.rules).filter(r => r.group === 'A')
+    .sort((a, b) => Number(roles.has(b.code)) - Number(roles.has(a.code))), [job.rules, roles])
+  const planned = rules.filter(rule => roles.has(rule.code))
+  const measured = new Set(measures.map(m => m.code))
+  const unmeasured = planned.filter(rule => !measured.has(rule.code))
+  const filter = planned.length ? scope : 'all'
+  const visibleMeasures = filter === 'plan' ? measures.filter(m => roles.has(m.code)) : measures
   const r = measureModal ? job.rules[measureModal.code] : null
   const aDevices = useMemo(() => devices.filter(d => d.group === 'A'), [devices])
   const edit = allow('technician') && !locked
+
+  function addMeasure(code) {
+    clearError?.()
+    setMeasureModal({ code, position: '', shift: workers[0]?.shift || 'Ca 1', pick: '1', times: [], values: [], basis: '' })
+  }
 
   // O(exposures + workers) precomputed lookup map for position_id|shift -> linked worker count
   const linkedCountMap = useMemo(() => {
@@ -409,18 +423,7 @@ export function Measures(ctx) {
               <button
                 type="button"
                 className="primary"
-                onClick={() => {
-                  clearError?.()
-                  setMeasureModal({
-                    code: rules[0]?.code || '',
-                    position: '',
-                    shift: workers[0]?.shift || 'Ca 1',
-                    pick: '1',
-                    times: [],
-                    values: [],
-                    basis: '',
-                  })
-                }}
+                onClick={() => addMeasure(unmeasured[0]?.code || rules[0]?.code || '')}
               >
                 + Thêm bộ đo A
               </button>
@@ -428,13 +431,27 @@ export function Measures(ctx) {
           )
         }
       >
-        <Table
+        {!!planned.length && <div className="oc-actions oc-survey-filters" role="group" aria-label="Phạm vi bộ đo">
+          {[['all', 'Tất cả'], ['plan', 'Theo phương án'], ['missing', 'Chưa đo (' + unmeasured.length + ')']].map(([key, label]) =>
+            <button key={key} type="button" className={filter === key ? 'primary' : ''}
+              aria-pressed={filter === key} onClick={() => setScope(key)}>{label}</button>
+          )}
+        </div>}
+        {filter === 'missing' ? <>
+          <p>Chỉ tiêu trong phương án chưa có bộ đo nào cho nghề này. Kiểm tra riêng từng vị trí và ca ở bước Kiểm tra.</p>
+          <Table heads={['Chỉ tiêu', 'Vai trò', 'Thao tác']} empty="Mỗi chỉ tiêu trong phương án đều đã có bộ đo."
+            rows={unmeasured.map(rule => () => [
+              rule.code + ' · ' + rule.name, roles.get(rule.code),
+              edit && <button type="button" aria-label={'Thêm bộ đo cho ' + rule.code}
+                onClick={() => addMeasure(rule.code)}>Thêm bộ đo</button>,
+            ])} />
+        </> : <Table
           heads={['Mã đo', 'Chỉ tiêu', 'Vị trí / ca', 'Thời điểm và kết quả', 'Liên kết', 'Thao tác']}
-          rows={measures.map(m => () => {
+          rows={visibleMeasures.map(m => () => {
             const n = linkedCountMap.get(`${m.position_id}|${m.shift}`) || 0
             return [
               '#' + m.id,
-              m.code + ' · ' + job.rules[m.code].name,
+              <span>{m.code} · {job.rules[m.code].name}{roles.has(m.code) && <span className="oc-indicator-role">{roles.get(m.code)}</span>}</span>,
               m.positionName + ' / ' + m.shift,
               <details>
                 <summary>
@@ -477,7 +494,7 @@ export function Measures(ctx) {
               ),
             ]
           })}
-        />
+        />}
       </Panel>
 
       <Modal
@@ -531,9 +548,14 @@ export function Measures(ctx) {
         {measureModal && (
           <fieldset disabled={busy}>
             <div className="oc-grid">
-              {f('code', 'Chỉ tiêu A *', {
-                options: Object.fromEntries(rules.map(x => [x.code, x.code + ' · ' + x.name])),
-              })}
+              <label className="oc-field"><span>Chỉ tiêu A *</span>
+                <select aria-label="Chỉ tiêu A *" value={measureModal.code}
+                  onChange={e => setMeasureModal({ ...measureModal, code: e.target.value })}>
+                  {rules.map(x => <option key={x.code} value={x.code}>
+                    {roles.has(x.code) ? roles.get(x.code) + ' · ' : ''}{x.code} · {x.name}
+                  </option>)}
+                </select>
+              </label>
               {f('position', 'Vị trí làm việc *')}
               {f('shift', 'Ca làm việc *')}
             </div>

@@ -44,8 +44,16 @@ export function buildReport(i,ctx,wid){
   }))
   if([4,8,9].includes(i))add('Nguồn đại diện',['Yếu tố','Chỉ tiêu','Phiếu','Bộ đo','Căn cứ lựa chọn','Quy tắc'],c.plan.map(a=>{
     const r=rules[a.code],x=lines.find(l=>l.code===a.code)
-    return [r.group+' '+r.factor,r.code+' '+r.name,'#'+a.worker,x?.sources?.join(', '),a.reason,r.legal+' v'+r.version]
+    if(!r)return ['—',a.code,'—','—','Cần đối chiếu mã','—']
+    return [r.group+' '+r.factor,r.code+' '+r.name,a.worker?'#'+a.worker:'—',x?.sources?.join(', '),a.reason,r.legal+' v'+r.version]
   }))
+  if([4,8,9].includes(i)){
+    const extra=c.plan.flatMap(a=>(a.supplementaryCodes||[]).map(code=>{
+      const r=rules[code]
+      return [r ? r.group+' '+r.factor : '—',a.code,code+' · '+(r?.name||'Cần đối chiếu mã'),r?.unit||'—',r?.version||'—']
+    }))
+    if(extra.length)add('Chỉ tiêu tham khảo (không tính điểm)',['Yếu tố','Mã chính','Mã và tên chỉ tiêu','Đơn vị','Phiên bản'],extra)
+  }
   if([5,8,9].includes(i)){
     description.push('Thông tư 03/2025/TT-BLĐTBXH · Điều 4 khoản 1 · N = '+j.population+' · e = '+j.margin+'% · Mẫu '+ws.length+' / tối thiểu '+c.required,j.basis)
     add('Phụ lục II · '+j.name,['STT','Yếu tố / chỉ tiêu','Kết quả đo','Điểm đo','Tiếp xúc (phút)','Điểm trừ','Điểm','Ghi chú'],lines.map((x,k)=>[

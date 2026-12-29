@@ -52,11 +52,19 @@ Mở `http://127.0.0.1:8000`. Với giao diện web dùng `npm.cmd run build:web
 php artisan db:seed --class=SampleProjectSeeder
 ```
 
+## Chọn nhiều chỉ tiêu cho một nghề
+
+1. Mở **Khởi tạo → Phương án đánh giá → Chọn chỉ tiêu**. Kiểm tra tên nghề và nơi đánh giá. Tìm bằng mã hoặc tên không dấu, chuyển nhóm A, B, C hoặc xem **Đã chọn**. Bộ lọc giữ nguyên lựa chọn.
+2. Mã đầu tiên trong mỗi yếu tố là **Chính**. Ví dụ, chọn 14.1 rồi 14.2 tạo một yếu tố với 14.2 làm **Tham khảo**. Muốn tính điểm theo 14.2, chọn **Đặt làm chính** và xem các nguồn, thời gian, căn cứ cần nhập lại. Phiếu, ảnh và bộ đo gốc vẫn còn.
+3. Chọn **Lưu nháp** nếu chưa đủ 6 yếu tố khác nhau hoặc thiếu nhóm. Khi đủ cơ cấu, chọn **Lưu phương án**. Sau thông báo thành công, mở lại bằng **Chỉnh phương án**. Nếu có người vừa sửa, dùng **Đối chiếu phiên bản** trước khi quyết định giữ bản nào. Mất mạng thì giữ bảng chọn mở để thử lại.
+4. Tại **Thu thập**, lọc **Theo phương án** để ưu tiên mã đã chọn. Nhóm A có **Chưa đo** cho các mã chưa có bộ đo nào trong nghề. Nhóm B và C có **Còn thiếu** cho toàn nhóm trên phiếu. Vẫn phải kiểm tra đủ phiếu, vị trí, ca và các mục ngoài phương án. Bộ lọc không tự đánh dấu “Không áp dụng”.
+5. Tại **Phân loại**, dùng **Sửa** để chọn nguồn đại diện của từng mã chính. Chỉ mã chính tham gia bảng điểm. Báo cáo lựa chọn yếu tố, phụ lục kết quả và báo cáo phân loại liệt kê các mã tham khảo riêng.
+
 ## Phiên bản dữ liệu dự án
 
 - Web qua Livewire và desktop qua `/api/v1/occupation` cùng dùng `revision` từ máy chủ. Khi sửa lịch (`projectMeta`), sửa thông tin hoặc xóa dự án, gửi phiên bản của dự án lúc mở biểu mẫu. Lưu lịch thành công tăng phiên bản và giữ các trường không gửi lên. Khi nhận HTTP 409 hoặc trạng thái 409 của Livewire, tải lại để đối chiếu trước khi lưu tiếp.
 - Phương án nháp có thể chưa có nguồn đại diện. Khi đã chọn người hoặc bộ đo, các mã phải thuộc đúng nghề. Kết quả `calculate` có `state=draft` nếu còn lỗi. Chỉ `state=calculated` mới cho biết đã tính điểm thành công.
-- Khi nâng cấp máy chủ, cập nhật cùng lúc bản web và desktop. Bản cũ thiếu `revision` khi sửa lịch hoặc xóa dự án sẽ nhận 409. Không cần thay đổi cấu trúc cơ sở dữ liệu cho các thao tác này.
+- Khi phát hành, cập nhật máy chủ và giao diện web từ cùng mã nguồn, sau đó phân phối bản desktop đã build cùng phiên bản. Máy chủ giữ mã tham khảo khi desktop cũ gửi lại mã chính mà thiếu trường mới. Đổi hoặc bỏ một mã chính có tham khảo bằng desktop cũ sẽ nhận 409 và cần cập nhật ứng dụng. Bản cũ thiếu `revision` khi sửa lịch hoặc xóa dự án cũng nhận 409. Không cần thay đổi cấu trúc cơ sở dữ liệu cho các thao tác này.
 
 ## Kiểm tra chất lượng & Kiểm thử (Quality Gate)
 

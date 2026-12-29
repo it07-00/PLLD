@@ -45,7 +45,7 @@ export default function FieldTask({api,params}) {
         <a href={back.href}>Về danh sách</a>
       </div>
     </Panel> : task&&<fieldset disabled={busy}>
-      <Survey field fixedGroup={group} devices={task.devices} busy={busy}
+      <Survey field fixedGroup={group} plan={task.plan} devices={task.devices} busy={busy}
         go={tab=>{setGroup(tab==='group-c'?'C':'B');window.scrollTo(0,0)}} wid={worker} job={task.job} project={task.project}
         allow={role=>['admin',role].includes(task.project.role)}
         locked={['confirmed','approved'].includes(task.job.state)}

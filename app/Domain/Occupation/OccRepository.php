@@ -317,7 +317,7 @@ final class OccRepository
             $x = unpackOcc($j['result']);
             $j['level'] = $x['level'] ?? null;
             $j['ready'] = isset($x['level']) || ! empty($x['ready']);
-            $j['planCount'] = count($x['plan'] ?? []);
+            $j['planCount'] = count(array_unique(array_map('intval', array_column($x['plan'] ?? [], 'code'))));
             $j['required'] = sampleSize($j['population'], (float) $j['margin']);
             unset($j['result']);
         }

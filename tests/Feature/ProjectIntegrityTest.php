@@ -232,4 +232,96 @@ final class ProjectIntegrityTest extends TestCase
             ->assertJsonPath('check.plan.0.minutes', 0)->assertJsonPath('check.plan.1.minutes', 0)
             ->assertJsonMissingPath('check.plan.2.minutes');
     }
+
+    public function test_one_save_stores_main_and_supplementary_indicators_and_counts_distinct_factors(): void
+    {
+        $job = $this->createJob();
+        $plan = [
+            ['code' => '4'], ['code' => '5'],
+            ['code' => '14.1', 'supplementaryCodes' => ['14.2', '14.3'], 'reference' => 'Ca 1', 'minutes' => 0],
+            ['code' => '15.2'], ['code' => '22.2'], ['code' => '23.1'],
+        ];
+        $this->requestProject('savePlan', compact('job', 'plan') + ['revision' => 1])
+            ->assertOk()->assertJsonPath('jobRevision', 2);
+        $this->requestProject('open', compact('job'))->assertOk()->assertJsonPath('check.plan.2.supplementaryCodes', ['14.2', '14.3'])
+            ->assertJsonPath('check.plan.2.minutes', 0)->assertJsonPath('check.plan.2.reference', 'Ca 1');
+        $this->requestProject('home')->assertJsonPath('jobs.0.planCount', 6);
+        $this->requestProject('savePlan', compact('job', 'plan') + ['revision' => 1])->assertConflict();
+        $audit = $this->requestProject('audit')->assertOk()->json('rows');
+        $this->assertCount(1, array_filter($audit, fn ($log) => $log['op'] === 'savePlan'));
+    }
+
+    public function test_invalid_selection_rejects_the_whole_batch_on_save_and_calculation(): void
+    {
+        $job = $this->createJob();
+        foreach (['savePlan', 'calculate'] as $op) {
+            foreach ([['14.1'], ['15.2'], ['14.2', '14.2'], ['missing'], ['14.2', []], '14.2', null] as $codes) {
+                $plan = [['code' => '4'], ['code' => '14.1', 'supplementaryCodes' => $codes]];
+                $this->requestProject($op, compact('job', 'plan') + ['revision' => 1])->assertUnprocessable();
+            }
+            $plan = [['code' => '14.1'], ['code' => '14.2']];
+            $this->requestProject($op, compact('job', 'plan') + ['revision' => 1])->assertUnprocessable();
+        }
+        $this->requestProject('open', compact('job'))->assertJsonPath('job.revision', 1)->assertJsonCount(0, 'check.plan');
+    }
+
+    public function test_old_clients_keep_supplements_and_must_not_silently_drop_an_entire_factor(): void
+    {
+        $job = $this->createJob();
+        $main = ['code' => '14.1'];
+        $full = $main + ['supplementaryCodes' => ['14.2']];
+        $this->requestProject('savePlan', compact('job') + ['revision' => 1, 'plan' => [$full]])->assertOk();
+        $this->requestProject('savePlan', compact('job') + ['revision' => 2, 'plan' => [$main]])->assertOk();
+        $this->requestProject('calculate', compact('job') + ['revision' => 3, 'plan' => [$main]])->assertOk();
+        $this->requestProject('open', compact('job'))->assertJsonPath('check.plan.0.supplementaryCodes', ['14.2']);
+        foreach (['savePlan', 'calculate'] as $op) {
+            $this->requestProject($op, compact('job') + ['revision' => 4, 'plan' => []])->assertConflict();
+            $this->requestProject($op, compact('job') + ['revision' => 4, 'plan' => [['code' => '14.2']]])->assertConflict();
+        }
+        $this->requestProject('savePlan', compact('job') + ['revision' => 4, 'plan' => [$main + ['supplementaryCodes' => []]]])->assertOk();
+        $this->requestProject('open', compact('job'))->assertJsonPath('check.plan.0.supplementaryCodes', []);
+    }
+
+    public function test_rule_refresh_and_cloning_preserve_selections_but_exclude_source_data(): void
+    {
+        $job = $this->createJob();
+        $selection = ['code' => '14.1', 'supplementaryCodes' => ['14.2'], 'limit' => 120, 'reference' => 'Biên bản'];
+        $plan = [$selection + ['minutes' => 0, 'reason' => 'Ca có tiếp xúc']];
+        $this->requestProject('savePlan', compact('job', 'plan') + ['revision' => 1])->assertOk();
+        $this->requestProject('applyRules', compact('job') + ['revision' => 2, 'projectRevision' => 2])->assertOk();
+        $this->requestProject('open', compact('job'))->assertJsonPath('check.plan.0.supplementaryCodes', ['14.2'])
+            ->assertJsonPath('check.plan.0.minutes', 0);
+        $this->project = $this->requestProject('clone', ['source' => $this->project, 'name' => 'Năm sau'])->assertOk()->json('id');
+        $this->requestProject('home', ['withOpen' => true])->assertOk()
+            ->assertJsonPath('detail.check.plan.0.supplementaryCodes', ['14.2'])
+            ->assertJsonPath('detail.check.plan.0.reference', 'Biên bản')
+            ->assertJsonMissingPath('detail.check.plan.0.minutes')->assertJsonMissingPath('detail.check.plan.0.reason');
+    }
+
+    public function test_field_task_receives_only_the_indicator_roles_from_the_plan(): void
+    {
+        $job = $this->createJob();
+        $this->requestProject('workers', compact('job') + ['revision' => 1, 'rows' => $this->roster()])->assertOk();
+        $worker = $this->requestProject('open', compact('job'))->json('workers.0.id');
+        $plan = [['code' => '14.1', 'worker' => $worker, 'supplementaryCodes' => ['14.2'], 'reason' => 'Ca 1']];
+        $this->requestProject('savePlan', compact('job', 'plan') + ['revision' => 2])->assertOk();
+        $this->requestProject('task', compact('job', 'worker'))->assertOk()
+            ->assertJsonPath('plan', [['code' => '14.1', 'supplementaryCodes' => ['14.2']]])
+            ->assertJsonMissingPath('job.result');
+    }
+
+    public function test_applying_modified_rules_requires_review_of_both_main_and_supplementary_codes(): void
+    {
+        $job = $this->createJob();
+        $plan = [['code' => '14.1', 'supplementaryCodes' => ['14.2']]];
+        $this->requestProject('savePlan', compact('job', 'plan') + ['revision' => 1])->assertOk();
+        $rule = $this->requestProject('home')->json('project.rules')['14.2'];
+        $rule['version'] = '2026.2';
+        $this->requestProject('rule', compact('rule') + ['revision' => 2])->assertOk();
+        $sync = compact('job') + ['revision' => 2, 'projectRevision' => 3];
+        $this->requestProject('applyRules', $sync)->assertConflict();
+        $this->requestProject('applyRules', $sync + ['reviewedCodes' => ['14.1']])->assertConflict();
+        $this->requestProject('applyRules', $sync + ['reviewedCodes' => ['14.2']])->assertOk();
+        $this->requestProject('open', compact('job'))->assertJsonPath('check.plan', $plan);
+    }
 }

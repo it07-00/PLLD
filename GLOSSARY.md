@@ -31,8 +31,12 @@ Hệ thống 23 yếu tố với 54 chỉ tiêu đánh giá điều kiện lao �
 _Avoid_: Bộ câu hỏi, bảng thông số
 
 **Phương án Đánh giá**:
-Tập hợp tối thiểu 6 chỉ tiêu được lựa chọn từ **Danh mục Chỉ tiêu Chuẩn** cho một **Hồ sơ Nghề**, bắt buộc bao phủ cả ba nhóm A, B, C và không chọn trùng hai chỉ tiêu con trong cùng một yếu tố.
+Tập hợp các yếu tố đặc trưng của một **Hồ sơ Nghề** tại một nơi đánh giá. Để tính điểm cần ít nhất 6 yếu tố khác nhau, bao phủ cả ba nhóm A, B, C. Có thể lưu nháp khi chưa đủ cơ cấu.
 _Avoid_: Kế hoạch dự án, danh sách phép thử
+
+**Chỉ tiêu chính** là mã duy nhất được tính điểm cho một yếu tố, có nguồn đại diện và căn cứ riêng.
+
+**Chỉ tiêu tham khảo** là mã bổ sung cùng yếu tố với chỉ tiêu chính. Mã này giúp đối chiếu số liệu, không thêm dòng điểm và không tăng số yếu tố trong mẫu số.
 
 **Chỉ tiêu Nhóm A**:
 Các yếu tố vệ sinh môi trường lao động (vi khí hậu, tiếng ồn, rung, bụi, hơi khí độc, bức xạ, điện từ trường, ánh sáng) được đo tại **Vị trí Tiếp xúc** theo ca và đối chiếu giới hạn cho phép để quy đổi điểm với trọng số hệ số 2.

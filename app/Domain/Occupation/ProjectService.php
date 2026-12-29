@@ -134,23 +134,12 @@ final class ProjectService
             $sourceJobs = $db->rows('SELECT * FROM occ_jobs WHERE project=? ORDER BY id', [$sourceId]);
             foreach ($sourceJobs as $sj) {
                 $oldResult = unpackOcc($sj['result']);
-                $cleanPlan = [];
-                foreach ($oldResult['plan'] ?? [] as $pItem) {
-                    if (! empty($pItem['code'])) {
-                        $row = ['code' => (string) $pItem['code']];
-                        if (! empty($pItem['limit'])) {
-                            $row['limit'] = $pItem['limit'];
-                        }
-                        if (! empty($pItem['reference'])) {
-                            $row['reference'] = $pItem['reference'];
-                        }
-                        $cleanPlan[] = $row;
-                    }
-                }
+                $targetRules = ! empty($b['useSharedRules']) ? $rulesRaw : $sj['rules'];
+                $cleanPlan = AssessmentPlan::structure($oldResult['plan'] ?? [], unpackOcc($targetRules));
                 $clonedResult = $cleanPlan ? packOcc(['plan' => $cleanPlan]) : null;
                 $newJobId = $db->insert(
                     'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                    [$newId, $sj['factory'], $sj['department'], $sj['name'], $sj['site'], $sj['population'], $sj['margin'], $sj['basis'], ! empty($b['useSharedRules']) ? $rulesRaw : $sj['rules'], 'draft', $clonedResult]
+                    [$newId, $sj['factory'], $sj['department'], $sj['name'], $sj['site'], $sj['population'], $sj['margin'], $sj['basis'], $targetRules, 'draft', $clonedResult]
                 );
                 foreach ($db->rows('SELECT name FROM occ_positions WHERE job=? ORDER BY id', [$sj['id']]) as $pos) {
                     $db->position($newJobId, $pos['name']);
@@ -291,10 +280,13 @@ final class ProjectService
             $this->occAccess($admin || $role === 'surveyor');
             $worker = whole($b['worker'] ?? null);
             $db->one('SELECT id FROM occ_workers WHERE job=? AND id=?', [$jid, $worker]);
+            $plan = array_map(fn ($row) => [
+                'code' => $row['code'], 'supplementaryCodes' => $row['supplementaryCodes'] ?? [],
+            ], $job['result']['plan'] ?? []);
             unset($job['result'], $project['rules']);
             $next = $db->scalar('SELECT w.id FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id WHERE w.job=? AND w.shift=(SELECT shift FROM occ_workers WHERE id=?) AND w.id<>? AND s.done=0 ORDER BY CASE WHEN s.revision>0 THEN 0 ELSE 1 END, s.modified DESC, w.id LIMIT 1', [$jid, $worker, $worker]);
 
-            return compact('project', 'job', 'next') + ['devices' => $db->sharedDevices()];
+            return compact('project', 'job', 'next', 'plan') + ['devices' => $db->sharedDevices()];
         }
         if ($op === 'reportPage') {
             $this->sameRevision($b, $job);
@@ -342,19 +334,7 @@ final class ProjectService
             $this->occAccess($manager);
             insist($job['state'] === 'approved', 'Chỉ tạo phiên bản mới từ hồ sơ nghề đã phê duyệt.');
             $newSite = field($b, 'site', 140);
-            $cleanPlan = [];
-            foreach ($job['result']['plan'] ?? [] as $pItem) {
-                if (! empty($pItem['code'])) {
-                    $row = ['code' => (string) $pItem['code']];
-                    if (! empty($pItem['limit'])) {
-                        $row['limit'] = $pItem['limit'];
-                    }
-                    if (! empty($pItem['reference'])) {
-                        $row['reference'] = $pItem['reference'];
-                    }
-                    $cleanPlan[] = $row;
-                }
-            }
+            $cleanPlan = AssessmentPlan::structure($job['result']['plan'] ?? [], $project['rules']);
             $newJobId = $db->insert(
                 'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                 [$pid, $job['factory'], $job['department'], $job['name'], $newSite, $job['population'], $job['margin'], $job['basis'], packOcc($project['rules']), 'draft', $cleanPlan ? packOcc(['plan' => $cleanPlan]) : null]
@@ -388,8 +368,20 @@ final class ProjectService
             $started = $db->scalar('SELECT 1 FROM occ_workers WHERE job=? LIMIT 1', [$jid])
                 || $db->scalar('SELECT 1 FROM occ_measures WHERE job=? LIMIT 1', [$jid]);
             insist(! $started && $job['state'] === 'draft', 'Chỉ cập nhật danh mục trước khi nhập người hoặc bộ đo.', 409);
-            $db->sql('UPDATE occ_jobs SET rules=?,result=NULL,revision=revision+1 WHERE id=?', [packOcc($project['rules']), $jid]);
-            $db->log($pid, $jid, $op, ['old' => $job['rules'], 'rules' => $project['rules']]);
+            $plan = AssessmentPlan::selections($job['result']['plan'] ?? [], $project['rules']);
+            $changed = [];
+            foreach ($plan as $row) {
+                foreach ([$row['code'], ...($row['supplementaryCodes'] ?? [])] as $code) {
+                    if (($job['rules'][$code] ?? null) != $project['rules'][$code]) {
+                        $changed[] = $code;
+                    }
+                }
+            }
+            insist(! $changed || ($b['reviewedCodes'] ?? null) === $changed, 'Cần đối chiếu quy tắc đã đổi cho mã '.implode(', ', $changed).'.', 409);
+            $db->sql('UPDATE occ_jobs SET rules=?,result=?,revision=revision+1 WHERE id=?', [
+                packOcc($project['rules']), $plan ? packOcc(compact('plan')) : null, $jid,
+            ]);
+            $db->log($pid, $jid, $op, ['old' => $job['rules'], 'rules' => $project['rules'], 'reviewedCodes' => $changed]);
 
             return [];
         }
@@ -420,18 +412,13 @@ final class ProjectService
             if ($op === 'savePlan') {
                 insist($job['state'] === 'draft', 'Chỉ lập hoặc sửa phương án khi hồ sơ đang ở trạng thái thu thập.');
                 $plan = $this->validatePlanLinks($jid, $b['plan'] ?? null);
-                $seenFactors = [];
+                $plan = AssessmentPlan::fromRequest($plan, $job, ($b['planVersion'] ?? null) === 2);
                 $cleanPlan = [];
                 foreach ($plan as $row) {
-                    $c = field($row, 'code', 40);
-                    $rule = $job['rules'][$c] ?? null;
-                    insist($rule, "Mã chỉ tiêu $c không tồn tại trong danh mục nghề.");
-                    $factor = $rule['factor'];
-                    if (isset($seenFactors[$factor])) {
-                        throw new DomainException("Yếu tố $factor đã có chỉ tiêu chính ({$seenFactors[$factor]}), không chọn trùng chỉ tiêu cùng yếu tố.", 422);
+                    $entry = ['code' => $row['code']];
+                    if (array_key_exists('supplementaryCodes', $row)) {
+                        $entry['supplementaryCodes'] = $row['supplementaryCodes'];
                     }
-                    $seenFactors[$factor] = $c;
-                    $entry = ['code' => $c];
                     if (isset($row['worker'])) {
                         $entry['worker'] = $row['worker'];
                     }
@@ -462,6 +449,9 @@ final class ProjectService
                 } else {
                     $plan = $op === 'calculate' ? ($b['plan'] ?? []) : ($existing['plan'] ?? []);
                     $plan = $this->validatePlanLinks($jid, $plan);
+                    if ($op === 'calculate') {
+                        $plan = AssessmentPlan::fromRequest($plan, $job, ($b['planVersion'] ?? null) === 2);
+                    }
                     $d = $db->content($jid, $plan);
                     $result = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $plan);
                     if ($op === 'calculate') {

@@ -73,8 +73,16 @@ Bảng dùng tiền tố `occ_`. Mỗi hàng `jobs` là một nghề tại một
 | Khảo sát | survey, save, recover, history | worker trong job. Khảo sát viên ghi form, done và revision riêng của phiếu. Khôi phục theo id nhật ký |
 | Minh chứng | upload, photo | worker, code và ảnh JPEG base64 khi ghi. Đọc theo worker và id ảnh |
 | Đo và phân bổ | measures, deleteMeasure, exposure | kỹ thuật viên nhập rows theo nghề. exposure thay danh sách vị trí của worker. Xóa bộ đo theo id |
+| Phương án | savePlan, applyRules | Lưu toàn bộ plan cùng revision của nghề nháp. Đồng bộ danh mục cần thêm projectRevision và reviewedCodes nếu quy tắc đã chọn thay đổi |
 | Phân loại | calculate, confirm, return, approve | plan chứa mã, người, nguồn, phút, căn cứ. Máy chủ tính lại trước mỗi lần ký. Xác nhận và duyệt cần verified cùng note |
 | Truy xuất | audit, detail, report, reportPage | nhật ký theo project, before hoặc id. Báo cáo theo job và revision, lấy phiếu chi tiết theo after, 50 người mỗi trang |
+
+### Cấu trúc phương án
+
+- `savePlan` và `calculate` nhận `planVersion: 2`. Một dòng trong `plan` tương ứng một yếu tố, ví dụ `{"code":"14.1","supplementaryCodes":["14.2"],"minutes":0}`. `reference` vẫn là căn cứ giới hạn thời gian. Giữ số 0 khác giá trị trống.
+- Dùng danh mục của nghề để kiểm tra mã chính và các mã cùng yếu tố. Trùng, sai yếu tố hay thiếu mã trong danh mục trả 422 cho cả lần ghi. Lưu nháp thành công tăng một phiên bản nghề và ghi một nhật ký. Khi bản lưu đã thay đổi, trả 409 để đối chiếu.
+- Dòng cũ thiếu `supplementaryCodes` được đọc như danh sách rỗng. Khi ghi lại cùng mã chính, bỏ qua trường này sẽ giữ danh sách đã lưu, gửi `[]` sẽ xóa danh sách. Máy khách cũ chưa hỗ trợ phiên bản 2 không được gỡ mã chính đang có tham khảo.
+- `task` chỉ nhận mã chính và danh sách tham khảo từ phương án. `clone` và `forkJob` giữ cấu trúc, giới hạn và căn cứ thời gian, bỏ liên kết nguồn đại diện, phút tiếp xúc và kết quả cũ. Báo cáo 5, 9, 10 tách danh sách tham khảo. Bảng điểm Phụ lục II chỉ dùng các dòng chính.
 
 ### Đối chiếu quy tắc
 - Bảng gốc từ văn bản Word Công báo 347 + 348. Mục 1.1.1 có ba dòng được gắn hậu tố a, b, c. Mục 1.2 là điều chỉnh của nhiệt độ. 19 mã A, 20 mã B và 15 mã C thuộc 23 yếu tố. Các mã 12.1, 14.3 và 14.4 cần ghi nguồn số liệu nhóm. Chỉ tiêu 18 có lựa chọn ngành. Các điều kiện nghiệp vụ cần chuyên môn đánh giá được trình bày trong danh mục và yêu cầu xác minh khi ký.

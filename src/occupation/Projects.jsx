@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { changedPlanCodes } from '../utils/assessmentPlan.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { roles, states, types, Badge, Field, Panel, Table, Scale, bind, jobTitle, when } from './ui'
 
@@ -768,6 +769,7 @@ export function Rules({ project, admin, mutate, job, workers, measures, busy, er
   const [confirmSync, setConfirmSync] = useState(false)
   const [pinned, pin] = useState(false)
   const rules = pinned && job ? job.rules : project.rules
+  const changedCodes = changedPlanCodes(job?.result?.plan || [], job?.rules, project.rules)
   const f = bind(edit || {}, set)
   return (
     <Panel
@@ -842,13 +844,20 @@ export function Rules({ project, admin, mutate, job, workers, measures, busy, er
           setConfirmSync(false)
         }}
         title="Đồng bộ danh mục quy tắc dự án"
-        message={job ? `Áp dụng toàn bộ danh mục quy tắc hiện tại của dự án cho nghề "${job.name}"?` : ''}
-        confirmLabel="Đồng bộ quy tắc"
+        message={job && <>
+          Áp dụng danh mục dự án cho nghề “{job.name}”? Phương án đã chọn sẽ được giữ lại.
+          {changedCodes.length > 0 && <><br />Đối chiếu các mã thay đổi trước khi xác nhận
+            {changedCodes.map(c => <span key={c} style={{ display: 'block', marginTop: 6 }}>
+              <b>{c} · {job.rules[c]?.name}</b> · {job.rules[c]?.version} → {project.rules[c]?.version || 'Thiếu mã'}
+            </span>)}
+          </>}
+        </>}
+        confirmLabel={changedCodes.length ? 'Đã đối chiếu, đồng bộ' : 'Đồng bộ quy tắc'}
         variant="primary"
         busy={busy}
         error={error}
         onConfirm={async () => {
-          if (await mutate('applyRules', { projectRevision: project.revision })) {
+          if (await mutate('applyRules', { projectRevision: project.revision, reviewedCodes: changedCodes })) {
             setConfirmSync(false)
           }
         }}

@@ -234,6 +234,8 @@
 .modal_md { max-width: 600px; }
 .modal_lg { max-width: 780px; }
 .modal_xl { max-width: 980px; }
+.modal_plan { max-width: 1080px; height: min(820px, calc(100dvh - 40px)); }
+.modal_plan .modalBody { display: flex; padding: 0; overflow: hidden; }
 
 .modalHeader {
   display: flex;
@@ -330,6 +332,10 @@
 
 @media (max-width: 640px) {
   .modalOverlay { padding: 12px; }
+  .modalOverlay:has(.modal_plan) { padding: 0; }
+  .modal_plan { height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+  .modal_plan .modalSubtitle { font-size: 12px; }
+  .modal_plan .modalFooter { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .modalHeader { padding: 15px 16px 12px; }
   .modalBody { padding: 15px 16px; }
   .modalFooter { padding: 12px 16px; }

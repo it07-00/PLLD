@@ -288,12 +288,13 @@ export default function Occupation({
     }
   }, [activeTab, home, job])
 
-  async function run(fn, { mutation = false, toastError = false } = {}) {
+  async function run(fn, { mutation = false, toastError = false, onConflict } = {}) {
     if (mutation) setMutating(true)
     setError('')
     try {
       return await fn()
     } catch (e) {
+      if (e.status === 409) onConflict?.()
       if (toastError) toast.error(e.message)
       else setError(e.message)
       return false
@@ -302,10 +303,11 @@ export default function Occupation({
     }
   }
 
-  const mutate = (op, body = {}, target = activeTab) =>
+  const mutate = (op, body = {}, target = activeTab, onConflict) =>
     run(
       async () => {
         const r = await request(op, {
+          ...(['savePlan', 'calculate'].includes(op) ? { planVersion: 2 } : {}),
           ...(['member', 'rule', 'job', 'editProject'].includes(op) ? { revision: project.revision } : {}),
           ...body,
         })
@@ -322,7 +324,7 @@ export default function Occupation({
         }
         return true
       },
-      { mutation: true, toastError: op === 'calculate' }
+      { mutation: true, toastError: op === 'calculate', onConflict }
     )
 
   const markSurveySaved = useCallback(() => {
@@ -390,13 +392,13 @@ export default function Occupation({
     }
     if (activeTab === 'workers') return <Workers {...ctx} />
     if (activeTab === 'time') return <Exposure {...ctx} />
-    if (activeTab === 'plan') return <AssessmentPlan {...ctx} />
-    if (activeTab === 'group-a') return <Measures {...ctx} />
+    if (activeTab === 'plan') return <AssessmentPlan key={job.id} {...ctx} />
+    if (activeTab === 'group-a') return <Measures key={job.id} {...ctx} />
     if (activeTab === 'group-b' || activeTab === 'group-c') {
       return <Survey key={`survey-${job.id}-${wid}`} {...ctx} fixedGroup={activeTab === 'group-b' ? 'B' : 'C'} />
     }
     if (activeTab === 'check') return <Check {...ctx} />
-    if (activeTab === 'score') return <Calculation {...ctx} />
+    if (activeTab === 'score') return <Calculation key={job.id} {...ctx} />
     if (activeTab === 'review') return <Review {...ctx} />
     if (activeTab === 'reports') return <Reports key={job.id} {...ctx} />
     return <Dashboard {...ctx} />

@@ -2,6 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Panel, Table, Field, bind, Badge, Scale, person, when, fmt } from './ui'
 import { Rules, Audit } from './Projects'
+import PlanPicker, { PlanStats } from './PlanPicker'
+import { planSummary } from '../utils/assessmentPlan.mjs'
+
+function AdditionalCodes({ item, rules }) {
+  if (!item.supplementaryCodes?.length) return null
+  return <small className="oc-plan-extra">Tham khảo · {item.supplementaryCodes.map(code =>
+    <span key={code} title={rules[code]?.name}>{code}</span>)}</small>
+}
 
 export function AssessmentPlan(ctx) {
   const { job, check, allow, locked, mutate, go, busy, error, clearError } = ctx
@@ -16,14 +24,8 @@ export function AssessmentPlan(ctx) {
   const pm = bind(planModal || {}, setPlanModal)
   const [deletingPlanIdx, setDeletingPlanIdx] = useState(null)
 
-  const rules = Object.values(job.rules)
-
-  const groupCounts = { A: 0, B: 0, C: 0 }
-  for (const item of plan) {
-    const g = job.rules[item.code]?.group
-    if (g) groupCounts[g]++
-  }
-  const planValid = plan.length >= 6 && groupCounts.A > 0 && groupCounts.B > 0 && groupCounts.C > 0
+  const [selecting, setSelecting] = useState(false)
+  const summary = planSummary(plan, job.rules)
 
   const currentN = Number(job.population) || 0
   const currentE = Number(String(job.margin).replace(',', '.')) || 0
@@ -34,19 +36,6 @@ export function AssessmentPlan(ctx) {
   const modalE = Number(String(sampleModal?.margin ?? 0).replace(',', '.')) || 0
   const previewSample =
     modalN > 0 ? (modalE === 0 ? modalN : Math.min(modalN, Math.ceil(modalN / (1 + modalN * (modalE / 100) ** 2)))) : 0
-
-  // Available indicators for Plan Modal (excludes factors used by other plan rows)
-  const usedFactorsOtherRows = new Set(
-    plan
-      .filter((_, k) => k !== planModal?.idx)
-      .map(x => job.rules[x.code]?.factor)
-      .filter(Boolean)
-  )
-  const modalRuleOptions = Object.fromEntries(
-    rules
-      .filter(r => !usedFactorsOtherRows.has(r.factor))
-      .map(r => [r.code, `Nhóm ${r.group} · Yếu tố ${r.factor} · ${r.code} — ${r.name}`])
-  )
 
   return (
     <>
@@ -152,54 +141,38 @@ export function AssessmentPlan(ctx) {
 
       <Panel
         title="2. Lựa chọn yếu tố đặc trưng & lập phương án đánh giá"
-        sub="Chọn tối thiểu 6 yếu tố đặc trưng thuộc đủ cả ba nhóm A, B, C; mỗi yếu tố chỉ chọn một chỉ tiêu chính để tính điểm. Sau khi lưu phương án, các nhóm A, B, C triển khai đo song song."
+        sub="Chọn ít nhất 6 yếu tố thuộc đủ A, B, C. Mỗi yếu tố có một chỉ tiêu chính để tính điểm và có thể kèm các chỉ tiêu tham khảo."
         action={
           canEditPlan && (
-            <button
-              className="primary"
-              onClick={() => {
-                clearError?.()
-                const used = new Set(plan.map(x => job.rules[x.code]?.factor).filter(Boolean))
-                const firstAvail = rules.find(r => !used.has(r.factor))
-                setPlanModal({
-                  idx: null,
-                  code: firstAvail?.code || '',
-                  limit: '',
-                  reference: '',
-                })
-              }}
-            >
-              + Thêm yếu tố phương án
+            <button className="primary" disabled={busy} onClick={() => { clearError(); setSelecting(true) }}>
+              {plan.length ? 'Chỉnh phương án' : 'Chọn chỉ tiêu'}
             </button>
           )
         }
       >
-        <div className="oc-stats">
-          <div className={plan.length >= 6 ? 'ok' : 'pending'}>
-            <strong>{plan.length} / ≥6</strong>Tổng yếu tố đặc trưng
-          </div>
-          <div className={groupCounts.A > 0 ? 'ok' : 'invalid'}>
-            <strong>{groupCounts.A}</strong>Nhóm A (Môi trường)
-          </div>
-          <div className={groupCounts.B > 0 ? 'ok' : 'invalid'}>
-            <strong>{groupCounts.B}</strong>Nhóm B (Tâm sinh lý)
-          </div>
-          <div className={groupCounts.C > 0 ? 'ok' : 'invalid'}>
-            <strong>{groupCounts.C}</strong>Nhóm C (Ecgônômi)
-          </div>
-        </div>
+        <PlanStats summary={summary} />
+        {selecting && canEditPlan && <PlanPicker job={job} plan={plan} request={ctx.request}
+          busy={busy} error={error} clearError={clearError}
+          onClose={refresh => {
+            clearError()
+            setSelecting(false)
+            if (refresh) ctx.sync()
+          }}
+          onSave={(rows, revision, onConflict) => mutate('savePlan', { plan: rows, revision }, 'plan', onConflict)}
+        />}
 
         <Table
           heads={['Nhóm', 'Yếu tố', 'Chỉ tiêu chính đánh giá', 'Đơn vị', 'Giới hạn TG cho phép', 'Căn cứ TG', 'Thao tác']}
-          empty="Chưa chọn yếu tố nào cho phương án đánh giá nghề này. Bấm “+ Thêm yếu tố phương án” để bắt đầu."
+          empty="Chưa có phương án. Dùng Chọn chỉ tiêu để thêm nhiều yếu tố cùng lúc."
           rows={plan.map((item, idx) => {
             const r = job.rules[item.code]
-            if (!r) return []
+            if (!r) return ['—', '—', item.code, '—', '—', '—', 'Cần đối chiếu danh mục']
             return [
               <span className="oc-tag">Nhóm {r.group}</span>,
               'Yếu tố ' + r.factor,
               <span>
                 <b>{r.code}</b> — {r.name}
+                <AdditionalCodes item={item} rules={job.rules} />
               </span>,
               r.unit,
               item.limit ? `${item.limit} phút` : 'Theo ca',
@@ -218,7 +191,7 @@ export function AssessmentPlan(ctx) {
                       })
                     }}
                   >
-                    Sửa
+                    Thời gian
                   </button>
                   <button
                     type="button"
@@ -246,7 +219,7 @@ export function AssessmentPlan(ctx) {
           <button type="button" onClick={() => go('group-c')}>
             Khảo sát Nhóm C →
           </button>
-          {planValid && (
+          {summary.ready && (
             <button type="button" className="primary" onClick={() => go('score')}>
               Sang Tính điểm →
             </button>
@@ -260,8 +233,8 @@ export function AssessmentPlan(ctx) {
           clearError?.()
           setPlanModal(null)
         }}
-        title={planModal?.idx !== null ? 'Chỉnh sửa yếu tố trong phương án' : 'Thêm yếu tố đặc trưng vào phương án'}
-        subtitle="Mỗi yếu tố (1 – 23) chỉ chọn một chỉ tiêu chính đại diện để chấm điểm nghề."
+        title="Giới hạn thời gian tiếp xúc"
+        subtitle={planModal && planModal.code + ' · ' + job.rules[planModal.code]?.name}
         size="lg"
         className="occ"
         busy={busy}
@@ -287,16 +260,8 @@ export function AssessmentPlan(ctx) {
               disabled={busy || !planModal?.code}
               onClick={async () => {
                 if (!planModal?.code) return
-                const existing = planModal.idx !== null ? plan[planModal.idx] || {} : {}
-                const entry = {
-                  ...existing,
-                  code: planModal.code,
-                  ...(existing.code !== planModal.code ? { sources: [] } : {}),
-                  limit: planModal.limit,
-                  reference: planModal.reference,
-                }
-                const nextPlan =
-                  planModal.idx !== null ? plan.map((x, k) => (k === planModal.idx ? entry : x)) : [...plan, entry]
+                const nextPlan = plan.map((row, index) => index === planModal.idx
+                  ? { ...row, limit: planModal.limit, reference: planModal.reference } : row)
                 if (await mutate('savePlan', { plan: nextPlan })) {
                   setPlanModal(null)
                 }
@@ -309,7 +274,6 @@ export function AssessmentPlan(ctx) {
       >
         {planModal && (
           <fieldset disabled={busy}>
-            {pm('code', 'Chỉ tiêu chính đánh giá *', { options: modalRuleOptions, empty: null })}
             {job.rules[planModal.code] && <Scale r={job.rules[planModal.code]} />}
             <div className="oc-grid">
               {pm('limit', 'Thời gian tiếp xúc tối đa cho phép (phút · nếu có quy định riêng)', {
@@ -332,7 +296,7 @@ export function AssessmentPlan(ctx) {
         title="Gỡ yếu tố khỏi phương án đánh giá"
         message={
           deletingPlanIdx !== null && plan[deletingPlanIdx]
-            ? `Gỡ chỉ tiêu "${plan[deletingPlanIdx].code} — ${job.rules[plan[deletingPlanIdx].code]?.name || ''}" khỏi phương án đánh giá nghề này?`
+            ? `Gỡ yếu tố ${plan[deletingPlanIdx].code} cùng các mã tham khảo và liên kết nguồn khỏi phương án? Phiếu và bộ đo gốc vẫn được giữ.`
             : ''
         }
         confirmLabel="Xóa khỏi phương án"
@@ -471,24 +435,11 @@ export function Calculation(ctx) {
   const { job, check, allow, locked, workers, measures, exposures, mutate, go, busy, error, clearError } = ctx
   const [plan, set] = useState(check.plan || [])
   const [factorModal, setFactorModal] = useState(null)
-  const [deletingIdx, setDeletingIdx] = useState(null)
+  const summary = planSummary(plan, job.rules)
 
   useEffect(() => {
     set(check.plan || [])
   }, [job.id, job.revision])
-
-  const rules = Object.values(job.rules)
-  const usedOtherFactors = new Set(
-    plan
-      .filter((_, k) => k !== factorModal?.idx)
-      .map(x => job.rules[x.code]?.factor)
-      .filter(Boolean)
-  )
-  const modalOptions = Object.fromEntries(
-    rules
-      .filter(x => !usedOtherFactors.has(x.factor))
-      .map(r => [r.code, `Nhóm ${r.group} · Yếu tố ${r.factor} · ${r.code} — ${r.name}`])
-  )
 
   const modalRule = factorModal ? job.rules[factorModal.code] : null
   const modalWorker = factorModal ? workers.find(x => x.id === +factorModal.worker) : null
@@ -526,40 +477,22 @@ export function Calculation(ctx) {
           sub="Đối với mỗi chỉ tiêu chính trong phương án (≥ 6 yếu tố, đủ A/B/C), bấm “Sửa” để chỉ định phiếu NLĐ đại diện, thời gian tiếp xúc và căn cứ tính điểm nghề."
           action={
             <div className="oc-actions">
-              <button
-                type="button"
-                onClick={() => {
-                  clearError?.()
-                  const used = new Set(plan.map(x => job.rules[x.code]?.factor).filter(Boolean))
-                  const firstAvail = rules.find(r => !used.has(r.factor))
-                  setFactorModal({
-                    idx: null,
-                    code: firstAvail?.code || '',
-                    worker: String(workers[0]?.id || ''),
-                    sources: [],
-                    minutes: '',
-                    reason: '',
-                    limit: '',
-                    reference: '',
-                  })
-                }}
-              >
-                + Thêm yếu tố
-              </button>
+              <button type="button" onClick={() => go('plan')}>Mở phương án</button>
               <button
                 type="button"
                 className="primary"
-                disabled={!plan.length}
+                disabled={!summary.ready || busy}
                 onClick={() => mutate('calculate', { plan })}
               >
-                Tính điểm phân loại ({plan.length} yếu tố)
+                Tính điểm phân loại ({summary.total} yếu tố)
               </button>
             </div>
           }
         >
+          {!summary.ready && <PlanStats summary={summary} />}
           <Table
             heads={['Nhóm', 'Chỉ tiêu chính', 'Phiếu đại diện', 'Nguồn đo / Phút tiếp xúc', 'Căn cứ đại diện', 'Thao tác']}
-            empty="Chưa có yếu tố nào trong bảng tính. Hãy lập Phương án đánh giá hoặc bấm “+ Thêm yếu tố”."
+            empty="Mở phương án để chọn các yếu tố đặc trưng trước khi cấu hình nguồn."
             rows={plan.map((a, i) => {
               const r = job.rules[a.code]
               if (!r) return []
@@ -576,6 +509,7 @@ export function Calculation(ctx) {
                 <span className="oc-tag">Nhóm {r.group}</span>,
                 <span>
                   <b>{r.code}</b> · {r.name}
+                  <AdditionalCodes item={a} rules={job.rules} />
                 </span>,
                 w ? person(w) : <span className="oc-error">Chưa chọn phiếu</span>,
                 srcSummary,
@@ -599,16 +533,6 @@ export function Calculation(ctx) {
                   >
                     Sửa
                   </button>
-                  <button
-                    type="button"
-                    className="danger"
-                    onClick={() => {
-                      clearError?.()
-                      setDeletingIdx(i)
-                    }}
-                  >
-                    Xóa
-                  </button>
                 </div>,
               ]
             })}
@@ -627,11 +551,7 @@ export function Calculation(ctx) {
           clearError?.()
           setFactorModal(null)
         }}
-        title={
-          factorModal?.idx !== null
-            ? 'Cấu hình nguồn đại diện & thời gian tiếp xúc'
-            : 'Thêm yếu tố & nguồn đại diện tính điểm'
-        }
+        title="Cấu hình nguồn đại diện và thời gian tiếp xúc"
         size="lg"
         className="occ"
         busy={busy}
@@ -658,7 +578,7 @@ export function Calculation(ctx) {
               onClick={async () => {
                 if (!factorModal?.code) return
                 const entry = {
-                  code: factorModal.code,
+                  ...plan[factorModal.idx],
                   worker: factorModal.worker,
                   sources: factorModal.sources || [],
                   minutes: factorModal.minutes,
@@ -666,10 +586,7 @@ export function Calculation(ctx) {
                   limit: factorModal.limit,
                   reference: factorModal.reference,
                 }
-                const nextPlan =
-                  factorModal.idx !== null
-                    ? plan.map((x, k) => (k === factorModal.idx ? entry : x))
-                    : [...plan, entry]
+                const nextPlan = plan.map((x, k) => k === factorModal.idx ? entry : x)
                 if (await persistOrSetPlan(nextPlan)) {
                   setFactorModal(null)
                 }
@@ -682,13 +599,7 @@ export function Calculation(ctx) {
       >
         {factorModal && (
           <fieldset disabled={busy}>
-            <Field
-              label="Chỉ tiêu chính *"
-              value={factorModal.code}
-              empty={null}
-              options={modalOptions}
-              onChange={v => setFactorModal({ ...factorModal, code: v, sources: [] })}
-            />
+            <h4>{factorModal.code} · {modalRule?.name}</h4>
             {modalRule && <Scale r={modalRule} />}
             <div className="oc-grid">
               <Field
@@ -753,30 +664,6 @@ export function Calculation(ctx) {
           </fieldset>
         )}
       </Modal>
-
-      <ConfirmModal
-        open={deletingIdx !== null && allow('reviewer') && !locked}
-        onClose={() => {
-          clearError?.()
-          setDeletingIdx(null)
-        }}
-        title="Xóa yếu tố khỏi bảng tính"
-        message={
-          deletingIdx !== null && plan[deletingIdx]
-            ? `Xóa chỉ tiêu "${plan[deletingIdx].code} — ${job.rules[plan[deletingIdx].code]?.name || ''}" khỏi phương án & bảng tính nghề này?`
-            : ''
-        }
-        confirmLabel="Xóa yếu tố"
-        busy={busy}
-        error={error}
-        onConfirm={async () => {
-          if (deletingIdx === null) return
-          const nextPlan = plan.filter((_, k) => k !== deletingIdx)
-          if (await persistOrSetPlan(nextPlan)) {
-            setDeletingIdx(null)
-          }
-        }}
-      />
 
       <Trace {...ctx} />
       {job.state === 'calculated' && (

@@ -3,6 +3,7 @@ import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { useToast } from '../components/UI/Toast'
 import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind } from './ui'
 import { Picker } from './Inputs'
+import { foldText, selectionRoles, missingAnswer } from '../utils/assessmentPlan.mjs'
 import TestRunner from '../components/NewTest/TestRunner'
 
 const EMPTY_ANSWER = {}
@@ -62,6 +63,7 @@ function TrialTrace({ label, data }) {
 
 const Answer = React.memo(function Answer({
   r,
+  roleLabel,
   a,
   onAnswerChange,
   x,
@@ -82,6 +84,7 @@ const Answer = React.memo(function Answer({
       <div className="oc-line">
         <h4>
           {r.code} · {r.name}
+          {roleLabel && <span className="oc-indicator-role">{roleLabel}</span>}
         </h4>
         <Badge state={x?.status || 'empty'} />
       </div>
@@ -364,6 +367,11 @@ export default function Survey(ctx) {
 
   const deferredQuery = useDeferredValue(query)
   const activeGroup = fixedGroup || group
+  const plan = ctx.plan || ctx.check?.plan
+  const roles = useMemo(() => selectionRoles(plan), [plan])
+  const [scope, setScope] = useState('all')
+  useEffect(() => setScope('all'), [activeGroup])
+  useEffect(() => { if (bSub !== 'all') setScope('all') }, [bSub])
 
   const allGroupRules = useMemo(
     () => Object.values(job.rules).filter(r => r.group === activeGroup),
@@ -380,11 +388,16 @@ export default function Survey(ctx) {
     [allGroupRules, activeGroup, bSub]
   )
 
+  const missing = useMemo(() => new Set(allGroupRules
+    .filter(r => missingAnswer(check?.answers[r.code], data?.payload.answers?.[r.code]))
+    .map(r => r.code)), [allGroupRules, check])
   const visible = useMemo(() => {
-    const qLower = deferredQuery.trim().toLowerCase()
-    if (!qLower) return subFiltered
-    return subFiltered.filter(r => (r.code + ' ' + r.name).toLowerCase().includes(qLower))
-  }, [subFiltered, deferredQuery])
+    const keyword = foldText(deferredQuery)
+    return (scope === 'all' ? subFiltered : allGroupRules)
+      .filter(r => scope === 'all' || (scope === 'plan' ? roles.has(r.code) : missing.has(r.code)))
+      .filter(r => !keyword || foldText(r.code + ' ' + r.name).includes(keyword))
+      .sort((a, b) => Number(roles.has(b.code)) - Number(roles.has(a.code)))
+  }, [subFiltered, allGroupRules, scope, roles, missing, deferredQuery])
 
   const bDevices = useMemo(() => (ctx.devices || []).filter(d => d.group === 'B'), [ctx.devices])
   const bDeviceOptions = useMemo(
@@ -648,7 +661,7 @@ export default function Survey(ctx) {
               key={key}
               type="button"
               aria-current={bSub === key ? 'page' : undefined}
-              onClick={() => onChangeBSub(key)}
+              onClick={() => { setScope('all'); onChangeBSub(key) }}
             >
               {label}
             </button>
@@ -677,6 +690,16 @@ export default function Survey(ctx) {
           )
         }
       >
+        <div className="oc-actions oc-survey-filters" role="group" aria-label="Phạm vi chỉ tiêu">
+          {[['all', 'Tất cả'], ['plan', 'Theo phương án'], ['missing', 'Còn thiếu (' + missing.size + ')']].map(([key, label]) =>
+            <button key={key} type="button" className={scope === key ? 'primary' : ''}
+              aria-pressed={scope === key} onClick={() => {
+                search('')
+                if (activeGroup === 'B' && bSub !== 'all') onChangeBSub?.('all')
+                setScope(key)
+              }}>{label}</button>
+          )}
+        </div>
         <Field label="Lọc nhanh theo tên hoặc mã chỉ tiêu" type="search" value={query} onChange={search} />
         <Modal
           open={bulkNaOpen && edit && empty.length > 0}
@@ -717,6 +740,7 @@ export default function Survey(ctx) {
           const item = <Answer
             key={r.code}
             r={r}
+            roleLabel={roles.get(r.code)}
             disabled={!edit}
             bDevices={bDevices}
             bDeviceOptions={bDeviceOptions}
@@ -727,7 +751,7 @@ export default function Survey(ctx) {
             onPhoto={handlePhoto}
           />
           return ctx.field && visible.length>1 ? <details key={r.code} className="oc-field-rule">
-            <summary>{r.code} · {r.name} <Badge state={resolvedCheckAnswers[r.code]?.status || 'empty'}/></summary>
+            <summary>{r.code} · {r.name} {roles.has(r.code) && <span className="oc-indicator-role">{roles.get(r.code)}</span>} <Badge state={resolvedCheckAnswers[r.code]?.status || 'empty'}/></summary>
             {item}
           </details> : item
         })}

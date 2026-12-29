@@ -68,7 +68,7 @@ def exercise_projects(api, password):
         change('exposure','technician',worker=worker,rows=[dict(position='Máy 1',minutes=481,basis='QA')],expect=422)
         change('exposure','technician',worker=worker,rows=[dict(position='Máy 1',minutes=240,basis='QA'),dict(position='Máy 2',minutes=240,basis='QA')])
     plan=[dict(code=k,worker=a,reason='Kiểm thử',minutes=480) for k in ['4','14.1','15.2','21.2','22.2','23.1']]
-    change('calculate','reviewer',plan=plan+[dict(plan[1],code='14.2')])
+    change('calculate','reviewer',plan=plan+[dict(plan[1],code='14.2')],expect=422)
     assert j('open')['job']['state']=='draft'
     change('confirm','reviewer',note='Duyệt',expect=409)
     change('calculate','reviewer',plan=plan[:5])
@@ -82,6 +82,12 @@ def exercise_projects(api, password):
     x=j('open')
     assert x['job']['state']=='calculated',x['check']['errors']
     assert x['check']['lines'][0]['value']==2 and x['check']['level']=='II'
+    plan[1]['supplementaryCodes'] = ['14.2']
+    change('calculate', 'reviewer', plan=plan)
+    enriched = j('open')['check']
+    assert len(enriched['lines']) == 6 and enriched['plan'][1]['supplementaryCodes'] == ['14.2']
+    for key in ['sum', 'mean', 'level']:
+        assert enriched[key] == x['check'][key]
     change('approve','approver',note='Duyệt',expect=409)
     change('confirm','reviewer',note='Chưa kiểm tra',expect=422)
     change('confirm','reviewer',note='Đã kiểm tra',verified=True)
@@ -89,12 +95,15 @@ def exercise_projects(api, password):
     change('return','approver',note='Rà soát')
     returned=j('open')
     assert len(returned['check']['plan'])==6 and returned['job']['state']=='draft'
+    assert returned['check']['plan'][1]['supplementaryCodes'] == ['14.2']
     change('approve','approver',note='Phê duyệt',verified=True,expect=409)
     change('calculate','reviewer',plan=plan)
     change('confirm','reviewer',note='Đã rà soát',verified=True)
     change('approve','approver',note='Phê duyệt',verified=True)
     change('return',note='Gỡ khóa',expect=409)
-    assert change('report','viewer')['job']['state']=='approved'
+    report = change('report', 'viewer')
+    assert report['job']['state']=='approved' and report['check']['plan'][1]['supplementaryCodes']==['14.2']
+    change('savePlan', 'reviewer', plan=[], expect=409)
     assert p('audit')['rows']
     other=p('job',revision=9,name='Bảo trì',factory='Nhà máy 1',department='Tổ 2',site='Xưởng B',population=1500,margin=10,basis='Mẫu đại diện')['id']
     p('workers',job=other,revision=1,rows=[dict(person,code=f'NV{i}') for i in range(1500)])
@@ -105,8 +114,77 @@ def exercise_projects(api, password):
     p('task',job=other,worker=a,token=tokens['surveyor'],expect=404)
     assert p('task',job=other,worker=wid,token=tokens['surveyor'])['next']==roster[1]['id']
     p('save',job=other,worker=wid,form=form,revision=0,done=False,token=tokens['surveyor'])
+    change('savePlan', 'viewer', plan=[], expect=409)
+    p('savePlan', job=other, token=tokens['surveyor'], revision=3, plan=[], expect=403)
+    fork = j('forkJob', site='Xưởng A kỳ 2')['id']
+    copied = p('open', job=fork)['check']['plan']
+    assert copied[1] == {'code': '14.1', 'supplementaryCodes': ['14.2']}
+    p('deleteJob', job=fork, revision=1)
     print('Project lifecycle, roles, rules, audit, 1500-worker import OK')
     return ProjectFixture(project=pid, approved_job=jid, current_job=other, first_worker=wid)
+
+
+def verify_plan_picker(page, url, screen=None, concurrent_edit=None):
+    page.goto(url + '&tab=plan')
+    def button(name):
+        return page.get_by_role('button', name=name, exact=True)
+    button('Chọn chỉ tiêu').click()
+    dialog = page.get_by_role('dialog')
+    def pick(code):
+        return dialog.get_by_role('checkbox', name=f'Chọn {code}', exact=True)
+    if screen:
+        for width, height in [(1440, 960), (390, 844), (820, 1100)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            screen(f'plan-{width}')
+            assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
+    search = dialog.get_by_label('Tìm mã hoặc tên chỉ tiêu')
+    dialog.get_by_role('button', name='A 19', exact=True).click()
+    assert dialog.get_by_role('checkbox').count() == 19
+    dialog.get_by_role('button', name='Tất cả 54', exact=True).click()
+    search.fill('tieng on')
+    pick('5').check()
+    assert button('Lưu nháp').is_enabled()
+    if not concurrent_edit:
+        button('Lưu nháp').click()
+        dialog.wait_for(state='hidden')
+        page.reload()
+        button('Chỉnh phương án').click()
+        assert pick('5').is_checked()
+    search.fill('')
+    for code in ['4', '14.1', '14.2', '15.2', '22.2', '23.1']:
+        pick(code).check()
+    dialog.get_by_text('7 chỉ tiêu · 6 yếu tố · 1 tham khảo', exact=True).wait_for()
+    pick('14.1').click()
+    dialog.get_by_role('button', name='Quay lại', exact=True).click()
+    assert pick('14.1').is_checked()
+    button('Đặt 14.2 làm chính').click()
+    button('Đặt 14.1 làm chính').click()
+    if screen:
+        screen('plan-selected')
+    if concurrent_edit:
+        concurrent_edit()
+        button('Lưu phương án').click()
+        button('Đối chiếu phiên bản').click()
+        button('Giữ bản đang soạn').click()
+    else:
+        page.context.set_offline(True)
+        try:
+            button('Lưu phương án').click()
+            dialog.get_by_role('alert').wait_for()
+        finally:
+            page.context.set_offline(False)
+    assert pick('14.2').is_checked()
+    button('Lưu phương án').evaluate('b => { b.click(); b.click() }')
+    dialog.wait_for(state='hidden')
+    page.reload()
+    button('Chỉnh phương án').click()
+    assert pick('14.2').is_checked()
+    pick('14.2').uncheck()
+    button('Hủy').click()
+    button('Chỉnh phương án').click()
+    assert pick('14.2').is_checked()
+    button('Hủy').click()
+    print('Plan selection, role swap, double submit, reload and cancel OK', 'with concurrent edit' if concurrent_edit else 'with draft and offline retry')
 
 
 def verify_imports_and_evidence(page, click, screen, url):
@@ -146,7 +224,19 @@ def verify_imports_and_evidence(page, click, screen, url):
     page.locator('.oc-sections').get_by_role('button', name='Nhóm A').click()
     upload([['4', 'Máy A', 'A', '2026-01-01T08:00', '2026-01-01T10:00', '2026-01-01T16:00', 1, 2, 3, 2, 'Biên bản']])
     page.get_by_text('Kết quả đo môi trường Nhóm A · 1 bộ đo').wait_for()
+    a_filters = page.get_by_role('group', name='Phạm vi bộ đo')
+    a_filters.get_by_text('Chưa đo (1)', exact=True).click()
+    page.get_by_role('button', name='Thêm bộ đo cho 5', exact=True).click()
+    assert page.get_by_label('Chỉ tiêu A *').input_value() == '5'
+    page.get_by_role('dialog').get_by_role('button', name='Hủy', exact=True).click()
     page.locator('.oc-sections').get_by_role('button', name='Nhóm B').click()
+    filters = page.get_by_role('group', name='Phạm vi chỉ tiêu')
+    filters.get_by_text('Theo phương án', exact=True).click()
+    assert page.locator('.oc-item').count() == 3
+    assert page.locator('.oc-item .oc-indicator-role').all_text_contents().count('Tham khảo') == 1
+    filters.get_by_text('Còn thiếu (20)', exact=True).click()
+    assert page.locator('.oc-item').count() == 20
+    filters.get_by_text('Tất cả', exact=True).click()
     search = page.get_by_label('Lọc nhanh theo tên hoặc mã chỉ tiêu')
     search.fill('14.1')
     page.get_by_label('Ảnh minh chứng 14.1', exact=True).set_input_files('public/logo.png')
@@ -160,6 +250,35 @@ def verify_imports_and_evidence(page, click, screen, url):
     screen('tablet-evidence')
     page.set_viewport_size({'width': 1440, 'height': 960})
     print('Tablet, duplicate codes, Excel roster and measurements, saved evidence OK')
+
+    page.goto(url + '&tab=score')
+    edit = page.locator('.occ tbody tr').filter(has_text='14.1').get_by_role('button', name='Sửa', exact=True)
+    edit.click()
+    dialog = page.get_by_role('dialog')
+    worker = dialog.get_by_label('Phiếu người lao động đại diện *', exact=True)
+    selected = worker.select_option(index=1)[0]
+    minutes = dialog.get_by_label('Thời gian tiếp xúc trong ca (phút) *', exact=True)
+    reason = dialog.get_by_label('Căn cứ đại diện và điều kiện áp dụng *', exact=True)
+    minutes.fill('0')
+    reason.fill('Biên bản kiểm tra')
+    dialog.get_by_role('button', name='Lưu cấu hình yếu tố').click()
+    dialog.wait_for(state='hidden')
+    page.goto(url + '&tab=plan')
+    page.get_by_role('button', name='Chỉnh phương án', exact=True).click()
+    assert dialog.get_by_label('Chọn 14.2', exact=True).is_checked()
+    dialog.get_by_role('button', name='Đặt 14.2 làm chính').click()
+    dialog.get_by_role('alert').filter(has_text='0 phút').wait_for()
+    dialog.get_by_role('button', name='Đặt 14.1 làm chính').click()
+    dialog.get_by_label('Chọn 15.1', exact=True).check()
+    dialog.get_by_role('button', name='Lưu phương án', exact=True).click()
+    dialog.wait_for(state='hidden')
+    page.goto(url + '&tab=score')
+    edit.click()
+    assert worker.input_value() == selected and minutes.input_value() == '0'
+    assert reason.input_value() == 'Biên bản kiểm tra'
+    dialog.get_by_role('button', name='Hủy', exact=True).click()
+    assert page.locator('.oc-plan-extra').all_text_contents() == ['Tham khảo · 14.2', 'Tham khảo · 15.1']
+    print('Representative worker, zero minutes, justification and supplements preserved OK')
 
 def browser_projects(page,click,screen):
     from pathlib import Path
@@ -267,12 +386,19 @@ def verify_reports(page, ui):
                 if k==0:
                     doc=docx.Document(file)
                     assert doc.tables and 'Đơn vị kiểm thử' in ' '.join(p.text for p in doc.paragraphs)
+                    content = ' '.join(p.text for p in doc.paragraphs) + ' ' + ' '.join(cell.text for t in doc.tables for row in t.rows for cell in row.cells)
                 elif k==1:
                     wb=openpyxl.load_workbook(file)
                     assert wb.active['A1'].value and wb.active.max_row>4
+                    content = ' '.join(str(v) for sh in wb for row in sh.values for v in row if v is not None)
+                    wb.close()
                 else:
                     with fitz.open(file) as pdf:
                         content=' '.join(p.get_text() for p in pdf)
                         assert 'Đơn vị kiểm thử' in content,content[:250]
                         if i==5: assert '14.1' in content and 'II' in content
+                if i in (4, 8, 9):
+                    assert 'Chỉ tiêu tham khảo' in ' '.join(content.split()) and '14.2' in content, (i, ext)
+                if i == 5:
+                    assert '14.2' not in content and '14.1' in content
     print('10 reports × 3 file types verified')
