@@ -2919,7 +2919,7 @@ export default function SystemPortal({
                 ) : (
                   <>
                     <div className={styles.tableWrap}>
-                      <table className={styles.table}>
+                      <table className={`${styles.table} ${styles.taskTable}`}>
                         <thead>
                           <tr>
                             <th>Mã NLĐ</th>

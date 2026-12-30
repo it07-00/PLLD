@@ -309,7 +309,7 @@ def verify_imports_and_evidence(page, click, screen, url):
     page.locator('.oc-roster').get_by_text('001 · Nguyễn An', exact=True).wait_for()
     screen('tablet-import')
     page.locator('.oc-sections').get_by_role('button', name='Nhóm A').click()
-    upload([['4', 'Máy A', 'A', '2026-01-01T08:00', '2026-01-01T10:00', '2026-01-01T16:00', 1, 2, 3, 2, 'Biên bản']])
+    upload([['4', 'Máy A', 'A', '2026-01-01T08:00', '2026-01-01T10:00', '2026-01-01T16:00', 1, 2, 3, 2, 'Biên bản', '', '', '', 'converted']])
     page.get_by_text('Kết quả đo môi trường Nhóm A · 1 bộ đo').wait_for()
     a_filters = page.get_by_role('group', name='Phạm vi bộ đo')
     a_filters.get_by_text('Chưa đo (1)', exact=True).click()

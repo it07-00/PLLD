@@ -82,7 +82,8 @@
   opacity: 0.78;
   font-variant-numeric: tabular-nums;
 }
-.occ .oc-plan-tools button[aria-pressed=true] {
+.occ .oc-plan-tools button[aria-pressed=true],
+.occ .oc-plan-tools button[aria-pressed=true]:not(:disabled):hover {
   background: #1b1e29;
   color: #ffffff;
   border-color: #1b1e29;

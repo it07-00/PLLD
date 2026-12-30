@@ -6,6 +6,42 @@
         font-variant-numeric: tabular-nums;
     }
 
+    /* Brand Lockup (adapts cleanly to White Topbar & Dark Mobile Drawer) */
+    .plld-fi-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+    }
+    .plld-fi-brand-logo {
+        width: 35px;
+        height: 35px;
+        border-radius: 8px;
+        object-fit: contain;
+        background: #ffffff;
+        padding: 2px;
+        border: 1px solid #eceef3;
+        flex-shrink: 0;
+    }
+    .plld-fi-brand-meta {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.22;
+    }
+    .plld-fi-brand-title {
+        font-size: 14.5px;
+        font-weight: 700;
+        color: #181c29;
+        letter-spacing: -0.015em;
+        white-space: nowrap;
+    }
+    .plld-fi-brand-sub {
+        font-size: 11.5px;
+        color: #6c7486;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+
     /* Dark Charcoal Sidebar matching React Workspace */
     .fi-sidebar {
         background-color: #1b1e29 !important;
@@ -15,15 +51,14 @@
         background-color: #1b1e29 !important;
         border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
     }
-    .fi-sidebar-header img.fi-logo {
-        background: #ffffff;
-        padding: 3px;
-        border-radius: 8px;
+    .fi-sidebar-header .plld-fi-brand-logo {
+        border-color: transparent;
     }
-    .fi-sidebar-header .fi-logo,
-    .fi-sidebar-header span,
-    .fi-sidebar-header a {
+    .fi-sidebar-header .plld-fi-brand-title {
         color: #ffffff !important;
+    }
+    .fi-sidebar-header .plld-fi-brand-sub {
+        color: #9ba3b8 !important;
     }
     .fi-sidebar-group-label {
         color: #788096 !important;
