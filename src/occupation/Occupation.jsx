@@ -89,6 +89,7 @@ export default function Occupation({
   const [wid, setWid] = useState(() => String(cachedBoot?.detail?.workers?.[0]?.id || ''))
   const [loading, setLoading] = useState(() => !cachedBoot)
   const [syncing, setSyncing] = useState(false)
+  const [focus, setFocus] = useState(null)
   const [mutating, setMutating] = useState(false)
   const [error, setError] = useState('')
 
@@ -344,6 +345,11 @@ export default function Occupation({
     [home?.jobs]
   )
 
+  useEffect(() => {
+    if (focus && (focus.tab !== activeTab || focus.job !== job?.id ||
+        (focus.worker && String(focus.worker) !== wid))) setFocus(null)
+  }, [activeTab, job?.id, wid, focus])
+
   const ctx = {
     ...home,
     allWorkers: home?.workers || [],
@@ -358,6 +364,12 @@ export default function Occupation({
     error,
     clearError,
     markSurveySaved,
+    focus: focus?.tab === activeTab && focus.job === job?.id ? focus : null,
+    openIssue: target => {
+      if (target.tab === 'group-b') onChangeBSub?.('all')
+      setFocus({ ...target, job: job.id })
+      go(target.tab, target.worker ?? wid)
+    },
     go,
     mutate,
     run,

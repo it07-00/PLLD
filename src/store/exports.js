@@ -1,3 +1,4 @@
+import { LOGO_BASE64 } from './logo'
 import { excelIdentity, compareExcelRecords } from '../utils/records.mjs'
 import { vietnamDateTime } from '../utils/datetime.mjs'
 
@@ -13,7 +14,7 @@ export async function exportExcel(records) {
   try {
     const ExcelJS = (await import('exceljs')).default
     const { saveAs } = await import('file-saver')
-    const { LOGO_BASE64 } = await import('./logo')
+
 
     const data = [...records].sort(compareExcelRecords)
     const workbook = new ExcelJS.Workbook()

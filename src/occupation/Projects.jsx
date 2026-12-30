@@ -1,3 +1,4 @@
+import { copyPlanLabel } from '../utils/assessmentPlan.mjs'
 import React, { useEffect, useMemo, useState } from 'react'
 import { changedPlanCodes } from '../utils/assessmentPlan.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
@@ -579,9 +580,12 @@ export function Dashboard({ jobs, allWorkers, go }) {
       if (filters.username && filters.username !== w.username) continue
       workers.push(w)
       matching.add(w.job)
-      const entry = byJob.get(w.job) || { total: 0, done: 0 }
+      const entry = byJob.get(w.job) || { total: 0, done: 0, a: 0, b: 0, c: 0 }
       entry.total++
       if (w.done) entry.done++
+      if (w.linked) entry.a++
+      if (w.b_count > 0) entry.b++
+      if (w.c_count > 0) entry.c++
       byJob.set(w.job, entry)
     }
 
@@ -742,13 +746,14 @@ export function Dashboard({ jobs, allWorkers, go }) {
           ))}
         </div>
         <Table
-          heads={['Nhà máy / Bộ phận / Nghề / Nơi đánh giá', 'Mẫu cần', 'Phiếu xong', 'Xếp loại', 'Hồ sơ', 'Thao tác']}
+          heads={['Nhà máy / Bộ phận / Nghề / Nơi đánh giá', 'Mẫu cần', 'Phiếu xong', 'Số người đã liên kết A / có dữ liệu B / C', 'Xếp loại', 'Hồ sơ', 'Thao tác']}
           rows={list.map(j => () => {
-            const ws = workersByJob.get(j.id) || { total: 0, done: 0 }
+            const ws = workersByJob.get(j.id) || { total: 0, done: 0, a: 0, b: 0, c: 0 }
             return [
               jobTitle(j),
               j.required,
               ws.done + ' / ' + ws.total,
+              <span>A {ws.a} · B {ws.b} · C {ws.c}</span>,
               j.level ? <b>Loại {j.level}</b> : '—',
               <Badge state={j.state} />,
               <div className="oc-actions">
@@ -957,7 +962,7 @@ const events = {
   forkJob: 'Tạo phiên bản nghề mới',
   projectMeta: 'Cập nhật lịch dự án',
   savePlan: 'Lưu phương án đánh giá',
-  copyPlan: 'Sao chép phương án từ nghề khác',
+  copyPlan: copyPlanLabel,
   applyRules: 'Cập nhật quy tắc nghề',
   create: 'Khởi tạo dự án',
   member: 'Phân quyền',

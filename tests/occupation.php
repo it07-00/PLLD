@@ -14,6 +14,11 @@ function expect($b, $m = 'test')
     }
 }
 expect(count($r) === 54);
+$source = $target = $r;
+$source['14.2']['version'] = '2026.1';
+$target['14.2']['version'] = '2026.10';
+$versionCheck = PlanCopy::preview([['code' => '14.1', 'supplementaryCodes' => ['14.2']]], $source, ['rules' => $target]);
+expect($versionCheck[0]['status'] === 'changed', 'Distinct version strings must not match');
 $older = $r;
 unset($older['14.2'], $older['15.2']);
 $older['5']['method'] = 'Phương pháp cũ cùng số phiên bản';

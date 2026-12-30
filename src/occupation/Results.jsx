@@ -13,6 +13,11 @@ function AdditionalCodes({ item, rules }) {
     <span key={code} title={rules[code]?.name}>{code}</span>)}</small>
 }
 
+const staleMessage = 'Hồ sơ đã thay đổi. Giữ lại nội dung cần dùng và mở lại đúng chỉ tiêu để đối chiếu.'
+const staleRow = (draft, job, plan) => !!draft && (
+  draft.revision !== job.revision || plan[draft.idx]?.code !== draft.code
+)
+
 export function AssessmentPlan(ctx) {
   const { job, check, allow, locked, mutate, go, busy, error, clearError } = ctx
   const canEditSample = allow('manager') && job.state === 'draft'
@@ -24,8 +29,10 @@ export function AssessmentPlan(ctx) {
   const plan = check.plan || []
   const [planModal, setPlanModal] = useState(null)
   const pm = bind(planModal || {}, setPlanModal)
-  const [deletingPlanIdx, setDeletingPlanIdx] = useState(null)
+  const [deletingPlan, setDeletingPlan] = useState(null)
 
+  const timeChanged = staleRow(planModal, job, plan)
+  const deleteChanged = staleRow(deletingPlan, job, plan)
   const [selecting, setSelecting] = useState(false)
   const [copying, setCopying] = useState(false)
   const sources = ctx.jobs.filter(source => source.id !== job.id && source.planCount > 0)
@@ -52,6 +59,7 @@ export function AssessmentPlan(ctx) {
               onClick={() => {
                 clearError?.()
                 setSampleModal({
+                  revision: job.revision,
                   population: job.population,
                   margin: job.margin,
                   basis: job.basis,
@@ -115,6 +123,7 @@ export function AssessmentPlan(ctx) {
                 if (!sampleModal) return
                 if (
                   await mutate('editJob', {
+                    revision: sampleModal.revision,
                     population: sampleModal.population,
                     margin: sampleModal.margin,
                     basis: sampleModal.basis,
@@ -200,7 +209,7 @@ export function AssessmentPlan(ctx) {
                     onClick={() => {
                       clearError?.()
                       setPlanModal({
-                        idx,
+                        revision: job.revision, idx,
                         code: item.code,
                         limit: item.limit || '',
                         reference: item.reference || '',
@@ -214,7 +223,7 @@ export function AssessmentPlan(ctx) {
                     className="danger"
                     onClick={() => {
                       clearError?.()
-                      setDeletingPlanIdx(idx)
+                      setDeletingPlan({ idx, code: item.code, revision: job.revision })
                     }}
                   >
                     Xóa
@@ -273,12 +282,12 @@ export function AssessmentPlan(ctx) {
               type="button"
               variant="primary"
               size="sm"
-              disabled={busy || !planModal?.code}
+              disabled={busy || timeChanged || !planModal?.code}
               onClick={async () => {
-                if (!planModal?.code) return
+                if (timeChanged || !planModal?.code) return
                 const nextPlan = plan.map((row, index) => index === planModal.idx
                   ? { ...row, limit: planModal.limit, reference: planModal.reference } : row)
-                if (await mutate('savePlan', { plan: nextPlan })) {
+                if (await mutate('savePlan', { plan: nextPlan, revision: planModal.revision })) {
                   setPlanModal(null)
                 }
               }}
@@ -290,6 +299,7 @@ export function AssessmentPlan(ctx) {
       >
         {planModal && (
           <fieldset disabled={busy}>
+            {timeChanged && <p role="alert" className="oc-error">{staleMessage}</p>}
             {job.rules[planModal.code] && <Scale r={job.rules[planModal.code]} />}
             <div className="oc-grid">
               {pm('limit', 'Thời gian tiếp xúc tối đa cho phép (phút · nếu có quy định riêng)', {
@@ -304,25 +314,26 @@ export function AssessmentPlan(ctx) {
       </Modal>
 
       <ConfirmModal
-        open={deletingPlanIdx !== null && canEditPlan}
+        open={deletingPlan !== null && canEditPlan}
         onClose={() => {
           clearError?.()
-          setDeletingPlanIdx(null)
+          setDeletingPlan(null)
         }}
         title="Gỡ yếu tố khỏi phương án đánh giá"
         message={
-          deletingPlanIdx !== null && plan[deletingPlanIdx]
-            ? `Gỡ yếu tố ${plan[deletingPlanIdx].code} cùng các mã tham khảo và liên kết nguồn khỏi phương án? Phiếu và bộ đo gốc vẫn được giữ.`
+          deleteChanged ? staleMessage : deletingPlan
+            ? `Gỡ yếu tố ${deletingPlan.code} cùng các mã tham khảo và liên kết nguồn khỏi phương án? Phiếu và bộ đo gốc vẫn được giữ.`
             : ''
         }
-        confirmLabel="Xóa khỏi phương án"
+        confirmLabel={deleteChanged ? 'Đóng để đối chiếu' : 'Xóa khỏi phương án'}
         busy={busy}
         error={error}
         onConfirm={async () => {
-          if (deletingPlanIdx === null) return
-          const nextPlan = plan.filter((_, k) => k !== deletingPlanIdx)
-          if (await mutate('savePlan', { plan: nextPlan })) {
-            setDeletingPlanIdx(null)
+          if (deletingPlan === null) return
+          if (deleteChanged) return setDeletingPlan(null)
+          const nextPlan = plan.filter((_, k) => k !== deletingPlan.idx)
+          if (await mutate('savePlan', { plan: nextPlan, revision: deletingPlan.revision })) {
+            setDeletingPlan(null)
           }
         }}
       />
@@ -330,7 +341,7 @@ export function AssessmentPlan(ctx) {
   )
 }
 
-export function Check({ workers, measures, exposures, check, go, job }) {
+export function Check({ workers, measures, exposures, check, go, job, openIssue }) {
   const done = useMemo(() => workers.filter(w => w.done).length, [workers])
   const exposureMinutesByWorker = useMemo(() => {
     const map = new Map()
@@ -365,8 +376,12 @@ export function Check({ workers, measures, exposures, check, go, job }) {
         </p>
         {check.errors.length ? (
           <Table
-            heads={['Các mục chưa đủ điều kiện phê duyệt']}
-            rows={check.errors.map(e => [<span className="oc-error">{e}</span>])}
+            heads={['Các mục chưa đủ điều kiện phê duyệt', 'Thao tác']}
+            rows={check.errors.map((e, i) => {
+              const target = check.targets?.[i]
+              return [<span className="oc-error">{e}</span>, target &&
+                <button type="button" onClick={() => openIssue(target)}>Mở {target.code || 'mục này'}</button>]
+            })}
           />
         ) : (
           <Badge state="ok">Hồ sơ đã đủ điều kiện chấm điểm &amp; soát xét</Badge>
@@ -386,7 +401,12 @@ export function Check({ workers, measures, exposures, check, go, job }) {
               w.missing.length ? (
                 <details>
                   <summary>{w.missing.length} mục</summary>
-                  {w.missing.join(' · ')}
+                  {w.missing.map((issue, i) => {
+                    const code = issue.split(' · ')[0]
+                    const group = job.rules[code]?.group
+                    return <div key={i}>{group && <button type="button" onClick={() =>
+                      openIssue({ tab: group === 'C' ? 'group-c' : 'group-b', worker: w.id, code })}>Mở {code}</button>} {issue}</div>
+                  })}
                 </details>
               ) : (
                 'Đã đủ'
@@ -452,11 +472,13 @@ export function Calculation(ctx) {
   const [plan, set] = useState(check.plan || [])
   const [factorModal, setFactorModal] = useState(null)
   const summary = planSummary(plan, job.rules)
+  const [focusCode, focusOn] = useState(ctx.focus?.code)
 
   useEffect(() => {
     set(check.plan || [])
   }, [job.id, job.revision])
 
+  const sourceChanged = staleRow(factorModal, job, plan)
   const modalRule = factorModal ? job.rules[factorModal.code] : null
   const modalWorker = factorModal ? workers.find(x => x.id === +factorModal.worker) : null
   const modalRelated = exposures.filter(x => x.worker === modalWorker?.id)
@@ -472,7 +494,7 @@ export function Calculation(ctx) {
 
   const persistOrSetPlan = async nextPlan => {
     if (job.state === 'draft') {
-      const ok = await mutate('savePlan', { plan: nextPlan })
+      const ok = await mutate('savePlan', { plan: nextPlan, revision: factorModal.revision })
       if (ok) set(nextPlan)
       return ok
     }
@@ -505,11 +527,13 @@ export function Calculation(ctx) {
             </div>
           }
         >
+          {focusCode && <p>Đang xem chỉ tiêu {focusCode} <button type="button" onClick={() => focusOn(null)}>Xem tất cả</button></p>}
           {!summary.ready && <PlanStats summary={summary} />}
           <Table
             heads={['Nhóm', 'Chỉ tiêu chính', 'Phiếu đại diện', 'Nguồn đo / Phút tiếp xúc', 'Căn cứ đại diện', 'Thao tác']}
             empty="Mở phương án để chọn các yếu tố đặc trưng trước khi cấu hình nguồn."
-            rows={plan.map((a, i) => {
+            rows={plan.filter(row => !focusCode || row.code === focusCode).map(a => {
+              const i = plan.indexOf(a)
               const r = job.rules[a.code]
               if (!r) return []
               const w = workers.find(x => x.id === +a.worker)
@@ -536,7 +560,7 @@ export function Calculation(ctx) {
                     onClick={() => {
                       clearError?.()
                       setFactorModal({
-                        idx: i,
+                        revision: job.revision, idx: i,
                         code: a.code,
                         worker: a.worker ? String(a.worker) : '',
                         sources: a.sources || [],
@@ -590,9 +614,9 @@ export function Calculation(ctx) {
               type="button"
               variant="primary"
               size="sm"
-              disabled={busy || !factorModal?.code}
+              disabled={busy || sourceChanged || !factorModal?.code}
               onClick={async () => {
-                if (!factorModal?.code) return
+                if (sourceChanged || !factorModal?.code) return
                 const entry = {
                   ...plan[factorModal.idx],
                   worker: factorModal.worker,
@@ -615,6 +639,7 @@ export function Calculation(ctx) {
       >
         {factorModal && (
           <fieldset disabled={busy}>
+            {sourceChanged && <p role="alert" className="oc-error">{staleMessage}</p>}
             <h4>{factorModal.code} · {modalRule?.name}</h4>
             {modalRule && <Scale r={modalRule} />}
             <div className="oc-grid">
@@ -740,7 +765,7 @@ export function Review(ctx) {
                     type="button"
                     onClick={() => {
                       clearError?.()
-                      setReviewModal({ mode: 'return', note: '', verified: false })
+                      setReviewModal({ revision: job.revision, mode: 'return', note: '', verified: false })
                     }}
                   >
                     Trả về sửa
@@ -751,7 +776,7 @@ export function Review(ctx) {
                       className="primary"
                       onClick={() => {
                         clearError?.()
-                        setReviewModal({ mode: next, note: '', verified: false })
+                        setReviewModal({ revision: job.revision, mode: next, note: '', verified: false })
                       }}
                     >
                       {next === 'approve' ? 'Phê duyệt và khóa hồ sơ' : 'Xác nhận kết quả soát xét'}
@@ -829,7 +854,7 @@ export function Review(ctx) {
                       reviewModal.mode === 'return'
                         ? { note: reviewModal.note }
                         : { note: reviewModal.note, verified: reviewModal.verified }
-                    if (await mutate(reviewModal.mode, payload)) {
+                    if (await mutate(reviewModal.mode, { ...payload, revision: reviewModal.revision })) {
                       setReviewModal(null)
                     }
                   }}

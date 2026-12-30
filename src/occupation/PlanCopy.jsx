@@ -134,7 +134,7 @@ export default function PlanCopy({ job, plan, sources, request, busy, onSave, on
         </label>
         {source && <div id="copy-source-info" className="oc-copy-context">
           <span>{jobTitle(source)}</span>
-          <b>{states[source.state]}</b> · {current ? rows.length : source.planCount} yếu tố
+          <b>{states[source.state]}</b> · {current ? new Set(rows.map(row => row.factor || row.code)).size : source.planCount} yếu tố
         </div>}
         <p>Giữ nguyên các yếu tố đã có. Chỉ thêm mã chính, mã tham khảo, giới hạn và căn cứ thời gian. Chọn lại nguồn đại diện ở bước Phân loại.</p>
       </div>
@@ -149,7 +149,7 @@ export default function PlanCopy({ job, plan, sources, request, busy, onSave, on
                 onChange={() => setCodes(allChecked ? [] : ready.map(row => row.code))} />
               Chọn tất cả yếu tố hợp lệ ({ready.length})
             </label>
-            <span>Bỏ qua {rows.length - ready.length} yếu tố</span>
+            <span>Bỏ qua {rows.length - ready.length} dòng</span>
           </div>
           {!ready.length && <div className="oc-plan-warning">Không có yếu tố mới phù hợp. Hãy chọn nghề nguồn khác.</div>}
           <fieldset key={sourceJob} className="oc-copy-list" disabled={blocked || conflict}>

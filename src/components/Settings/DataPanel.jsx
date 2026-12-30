@@ -139,7 +139,7 @@ function Backups({ api, admin, busy, run, ask, hasSession }) {
     <div className={admin ? styles.grid : ''}>
       {admin && <Card className={styles.primary}>
         <div className={styles.title}><HardDrive size={20} /><h2>Sao lưu trên máy chủ</h2></div>
-        <p>Lưu hồ sơ đo lẻ đang hoạt động và cài đặt cá nhân. Dự án, phiếu khảo sát theo nghề, thùng rác và phiên nháp nằm ngoài bản sao này.</p>
+        <p>Lưu hồ sơ đo lẻ đang hoạt động và cài đặt cá nhân. Bản JSON không gồm dự án, phiếu nghề, ảnh, thùng rác và phiên nháp. Để lưu toàn bộ, quản trị máy chủ chạy php artisan plld:backup.</p>
         <div className={styles.actions}>
           <Button disabled={busy || loading} onClick={() => run('Đang tạo bản sao…', create)}><DatabaseBackup size={17} />Tạo bản sao</Button>
           <Button variant="ghost" disabled={busy} onClick={() => run('Đang tạo tệp…', async () => {

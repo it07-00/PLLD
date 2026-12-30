@@ -84,21 +84,7 @@ final class OccRepository
 
     public function sharedDevices(): array
     {
-        $saved = $this->setting('occ_devices:shared');
-        if ($saved !== null) {
-            return $saved;
-        }
-
-        return [
-            ['code' => 'TB-A01', 'name' => 'Máy đo vi khí hậu đa chỉ tiêu', 'group' => 'A', 'model' => 'Testo 400 / Extech', 'calibrationDate' => '2027-06-30', 'status' => 'Đạt hiệu chuẩn'],
-            ['code' => 'TB-A02', 'name' => 'Máy đo độ ồn tích phân loại 1', 'group' => 'A', 'model' => 'Rion NL-52', 'calibrationDate' => '2027-06-30', 'status' => 'Đạt hiệu chuẩn'],
-            ['code' => 'TB-A03', 'name' => 'Máy đo rung toàn thân & cục bộ', 'group' => 'A', 'model' => 'Rion VM-55', 'calibrationDate' => '2027-05-15', 'status' => 'Đạt hiệu chuẩn'],
-            ['code' => 'TB-A04', 'name' => 'Thiết bị lấy mẫu bụi & hơi khí độc', 'group' => 'A', 'model' => 'SKC AirChek / Sibata', 'calibrationDate' => '2027-08-20', 'status' => 'Đạt hiệu chuẩn'],
-            ['code' => 'TB-A05', 'name' => 'Máy đo cường độ ánh sáng (Lux kế)', 'group' => 'B', 'model' => 'Hioki FT3424', 'calibrationDate' => '2027-09-01', 'status' => 'Đạt hiệu chuẩn'],
-            ['code' => 'TB-B01', 'name' => 'Máy đo huyết áp & nhịp tim điện tử', 'group' => 'B', 'model' => 'Omron HEM-7156', 'calibrationDate' => '2027-12-31', 'status' => 'Đang sử dụng'],
-            ['code' => 'TB-B02', 'name' => 'Lực kế bóp tay / kéo lưng cơ bắp', 'group' => 'B', 'model' => 'Takei T.K.K.5401', 'calibrationDate' => '2027-10-15', 'status' => 'Đạt hiệu chuẩn'],
-            ['code' => 'TB-B03', 'name' => 'Bộ công cụ đo Tâm sinh lý Bảo Châu PLLĐ', 'group' => 'B', 'model' => 'PLLĐ Web/Desktop v2', 'calibrationDate' => '2027-12-31', 'status' => 'Tích hợp sẵn'],
-        ];
+        return $this->setting('occ_devices:shared') ?? [];
     }
 
     public function projectMeta(int $project): array

@@ -104,6 +104,29 @@ $env:PYTHONIOENCODING='utf-8'
 python -Bu tests/online.py
 ```
 
+## Vận hành hồ sơ đánh giá
+
+- Lập phương án và đổi mã chính hoặc tham khảo khi nghề còn nháp. Ở trạng thái đã tính, có thể điều chỉnh nguồn rồi tính lại. Để thay đổi cơ cấu, chọn Phê duyệt → Trả về sửa. Nếu có người sửa trong lúc mở hộp thời gian, nguồn hoặc xóa dòng, giữ lại nội dung cần dùng và mở lại sau khi đối chiếu.
+- Tại bước Kiểm tra, chọn Mở trên dòng lỗi hoặc mở danh sách chỉ tiêu thiếu của từng người để đi tới phiếu và nhóm tương ứng. Trên điện thoại, mở Tóm tắt phương án để xem các yếu tố đã chọn.
+- Phép đo phản xạ và chú ý mới giữ nguyên trung bình và giây lẻ từ công cụ. Khi phiếu cũ hiện cảnh báo sai lệch, so lại các lượt đo và biên bản trước khi sửa. Không tự thay điểm của phiếu cũ. Với vi khí hậu lạnh từ −10 °C đến dưới 0 °C, cần đối chiếu chuyên môn vì cách ghi khoảng tại Phụ lục I chưa rõ.
+- Khai báo thiết bị thật trong danh mục chung. Khi chọn Đạt hiệu chuẩn, nhập số máy, số giấy chứng nhận, ngày hiệu chuẩn và hạn. Khi sử dụng thiết bị trong danh mục, hệ thống kiểm tra từng ngày đo lúc lưu A hoặc hoàn tất B. Với số liệu nhập tay hoặc Excel, người phụ trách vẫn phải kiểm tra thiết bị và ghi căn cứ theo biên bản. Kiểm tra lại thiết bị đã lưu trước khi nâng cấp, nhất là những mã có nguồn gốc từ dữ liệu mẫu.
+- Hồ sơ duyệt mới lưu thông tin đơn vị, tên và mã dự án khi duyệt. Báo cáo nghề dùng thông tin đã chốt và ngày ký duyệt. Báo cáo tổng hợp dự án phản ánh hiện trạng. Với hồ sơ duyệt trước bản nâng cấp, hệ thống giữ thông tin gần nhất trước lần sửa dự án tiếp theo và cảnh báo đối chiếu với bản gốc. Không thể tự khôi phục các thông tin đã bị thay đổi trước đó.
+
+## Sao lưu đầy đủ và phục hồi MySQL
+
+Dùng tài khoản quản trị máy chủ ở thư mục ứng dụng. Cần MySQL 8 và chương trình mysqldump. Nếu chưa có trong PATH, dùng tùy chọn đường dẫn như ví dụ Laragon.
+
+```powershell
+php artisan plld:backup --mysqldump="C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin\mysqldump.exe"
+```
+
+Lệnh tạo tệp SQL trong `storage/app/private/mysql`. Có thể đặt `--directory` tới thư mục riêng bên ngoài vùng web. Tệp chứa dữ liệu cá nhân, ảnh, thông tin tài khoản và toàn bộ các bảng trong CSDL được cấu hình. Giới hạn quyền đọc, mã hóa bản lưu ở nơi khác và quản lý thời hạn lưu. Sao lưu riêng mã nguồn, APP_KEY và cấu hình máy chủ. Lệnh chạy theo yêu cầu, chưa tự cài lịch sao lưu. Gói triển khai không chứa tệp SQL này.
+
+1. Tạo CSDL MySQL trống dành riêng cho phục hồi, chẳng hạn `plld_restore`, với utf8mb4. Chỉ dùng bản sao SQL đáng tin cậy và tài khoản chỉ có quyền trên CSDL trống đó. Dùng máy thử cô lập khi đối chiếu.
+2. Mở `mysql -u restore_user -p plld_restore`. Trong trình khách MySQL, chạy `SOURCE C:/backup/plld-example.sql` với đường dẫn tệp thực. Kiểm tra lỗi trong quá trình nhập. Không nạp đè lên CSDL đang sử dụng.
+3. Trỏ bản ứng dụng thử cùng phiên bản đến CSDL phục hồi, dùng APP_KEY tương ứng. Chạy `php artisan config:clear`, `php artisan migrate:status`, `php artisan plld:doctor`, đối chiếu số dự án, phiếu, ảnh, điểm đã duyệt và nhật ký. Thử tải ảnh và xuất báo cáo. Cô lập phiên đăng nhập cũ trước khi mở cho người dùng.
+4. Nếu cần chuyển sang bản khôi phục, dừng ghi và sao lưu bản hiện tại trước khi đổi cấu hình kết nối. Giữ bản cũ để có thể quay lại.
+
 ## Triển khai gói ZIP trên hosting iNET
 
 Chuẩn bị PHP 8.3 trở lên tương thích với `composer.lock` cho cả web và dòng lệnh, có `pdo_mysql`, `mbstring`, `intl`, `openssl`, `fileinfo`, `DOM/XML`, `ctype`, `curl` và `tokenizer`. Dùng MySQL 8 với InnoDB, `utf8mb4`, HTTPS và máy chủ chuyển tiếp header `Authorization`.

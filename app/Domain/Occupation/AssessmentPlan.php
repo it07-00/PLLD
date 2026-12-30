@@ -6,6 +6,25 @@ namespace App\Domain\Occupation;
 
 final class AssessmentPlan
 {
+    public static function sameRule(?array $before, array $after): bool
+    {
+        if ($before === null) {
+            return false;
+        }
+        // Fields are unordered, but bands and options are ordered lists. Preserve string versions.
+        ksort($before);
+        ksort($after);
+
+        return packOcc($before) === packOcc($after);
+    }
+
+    public static function codes(array $plan): array
+    {
+        return array_map(fn ($row) => [
+            'code' => $row['code'], 'supplementaryCodes' => $row['supplementaryCodes'] ?? [],
+        ], $plan);
+    }
+
     public static function timeSettings(array $row): array
     {
         $settings = [];

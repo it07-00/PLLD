@@ -410,6 +410,32 @@ def browser_test(fixture):
                 assert updated['check']['plan'][0]['reference'] == 'Căn cứ mới của nghề đích'
                 assert updated['check']['plan'][-1] == {'code': '21.2'}
                 assert updated['check']['plan'][2]['minutes'] == 0 and len(updated['check']['plan']) == 7
+                # Keep the old row dialog open across a background refresh.
+                page.goto(url + '&tab=plan')
+                row = page.locator('.occ tr').filter(has_text='14.1').first
+                row.wait_for()
+                stripped = [x for x in updated['check']['plan'] if x['code'] != '14.1']
+                api('occupation', dict(op='savePlan',project=pid,job=empty_job,planVersion=2,
+                    revision=updated['job']['revision'], plan=stripped),token)
+                pending_home = []
+                def pause_home(route):
+                    if '"home"' in (route.request.post_data or '') and not pending_home:
+                        pending_home.append(route)
+                    else:
+                        route.fallback()
+                page.route('**/*',pause_home)
+                click('Tải lại dự án')
+                row.get_by_role('button',name='Thời gian',exact=True).click()
+                modal = page.get_by_role('dialog')
+                field = modal.get_by_label('Căn cứ pháp lý về giới hạn thời gian')
+                field.fill('ONLY-14.1')
+                pending_home[0].continue_()
+                modal.get_by_text('Hồ sơ đã thay đổi.',exact=False).wait_for()
+                assert field.input_value() == 'ONLY-14.1'
+                assert modal.get_by_role('button',name='Lưu vào phương án').is_disabled()
+                page.unroute('**/*',pause_home)
+                assert api('occupation', dict(op='open',project=pid,job=empty_job),token)['check']['plan'] == stripped
+                print('Concurrent refresh preserved the draft and prevented a wrong-row write')
                 page.goto(ORIGIN+'/?page=data')
                 page.get_by_text('Sao lưu trên máy chủ',exact=True).wait_for()
                 backup_workflow()
@@ -566,6 +592,15 @@ if __name__ == '__main__':
                 fixture = exercise_projects(api, PASSWORD)
                 if os.getenv('QA_BROWSER'):
                     browser_test(fixture)
+                # Exercise a physical restore into another schema on this temporary server.
+                artisan('plld:backup', '--directory='+str(base/'snapshots'), '--mysqldump='+str(MYSQL/'mysqldump.exe'))
+                dump = next((base/'snapshots').glob('*.sql'))
+                sql(b'CREATE DATABASE restore_test; USE restore_test;'+bytes([10])+dump.read_bytes())
+                for table in ('occ_projects','occ_jobs','occ_workers','occ_surveys','occ_photos','occ_audit','plld_settings','occ_measures','occ_exposures','occ_members','plld_users'):
+                    assert sql(f'SELECT COUNT(*) FROM plldqa.{table}'.encode()) == sql(f'SELECT COUNT(*) FROM restore_test.{table}'.encode()), table
+                for table, key, column in [('occ_jobs','id','result'), ('occ_surveys','worker','payload'), ('occ_photos','id','image'), ('occ_audit','id','payload')]:
+                    assert sql(f'SELECT COUNT(*) FROM plldqa.{table} a LEFT JOIN restore_test.{table} b USING ({key}) WHERE b.{key} IS NULL OR NOT (BINARY a.{column} <=> BINARY b.{column})'.encode()).strip() == b'0',table
+                print('MySQL backup and restore verified including results, survey payloads, images and audit')
             finally:
                 php.terminate()
                 php.wait()

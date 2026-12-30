@@ -157,6 +157,8 @@ function scoreAnswer(array $r, array $a): array
     } else {
         foreach ($r['bands'] as $i => $band) {
             if ($r['code'] === '1.1.1b' && $i === 4 && trim($band) === '< 0 - 10') {
+                insist($v < -10 || $v >= 0, 'Vi khí hậu lạnh từ −10 °C đến dưới 0 °C cần đối chiếu khoảng điểm tại Phụ lục I trước khi chấm.');
+
                 continue;
             } // ký hiệu dưới 0 chưa rõ, không sửa dấu
             if (inBand($band, (float) sprintf('%.15g', $v))) {

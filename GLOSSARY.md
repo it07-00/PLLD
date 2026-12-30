@@ -39,15 +39,15 @@ _Avoid_: Kế hoạch dự án, danh sách phép thử
 **Chỉ tiêu tham khảo** là mã bổ sung cùng yếu tố với chỉ tiêu chính. Mã này giúp đối chiếu số liệu, không thêm dòng điểm và không tăng số yếu tố trong mẫu số.
 
 **Chỉ tiêu Nhóm A**:
-Các yếu tố vệ sinh môi trường lao động (vi khí hậu, tiếng ồn, rung, bụi, hơi khí độc, bức xạ, điện từ trường, ánh sáng) được đo tại **Vị trí Tiếp xúc** theo ca và đối chiếu giới hạn cho phép để quy đổi điểm với trọng số hệ số 2.
+Các yếu tố vệ sinh môi trường lao động được đo tại **Vị trí Tiếp xúc** theo ca và đối chiếu thang điểm tương ứng của từng chỉ tiêu.
 _Avoid_: Phép thử môi trường, bài đo cá nhân
 
 **Chỉ tiêu Nhóm B**:
-Các chỉ tiêu tác động tâm sinh lý lao động (phản xạ thị giác – vận động, phản xạ thính giác – vận động, trí nhớ ngắn hạn, khả năng chú ý, tim mạch và biến đổi sinh lý đầu ca – cuối ca) được đo trực tiếp trên từng **Người lao động Mẫu** với trọng số hệ số 1.
+Các chỉ tiêu tác động tâm sinh lý lao động (phản xạ thị giác – vận động, phản xạ thính giác – vận động, trí nhớ ngắn hạn, khả năng chú ý, tim mạch và biến đổi sinh lý đầu ca – cuối ca) được đo trực tiếp trên từng **Người lao động Mẫu**.
 _Avoid_: Khảo sát tâm lý tự điền
 
 **Chỉ tiêu Nhóm C**:
-Các chỉ tiêu công thái học và tổ chức lao động (tư thế lao động, gánh nặng cơ bắp, nhịp độ, tính đơn điệu, chế độ ca kíp) được khảo sát và đánh giá trên từng **Người lao động Mẫu** với trọng số hệ số 1.
+Các chỉ tiêu công thái học và tổ chức lao động (tư thế lao động, gánh nặng cơ bắp, nhịp độ, tính đơn điệu, chế độ ca kíp) được khảo sát và đánh giá trên từng **Người lao động Mẫu**.
 _Avoid_: Phiếu phỏng vấn chung
 
 **Bộ Đo Nhóm A**:
@@ -65,8 +65,7 @@ _Avoid_: Phiếu khảo sát cá nhân, hồ sơ nghề
 ## Tính điểm, Xếp loại & Phê duyệt
 
 **Điểm Tổng hợp Điều kiện Lao động**:
-Điểm trung bình cộng có trọng số của các chỉ tiêu trong **Phương án Đánh giá** (trong đó **Chỉ tiêu Nhóm A** nhân hệ số 2, **Chỉ tiêu Nhóm B** và **Chỉ tiêu Nhóm C** nhân hệ số 1), kèm cơ chế điều chỉnh tăng cấp khi có chỉ tiêu đặc biệt khắc nghiệt và thời gian tiếp xúc vượt nửa ca.
-_Avoid_: Tổng điểm thô, điểm trung bình cộng đơn thuần
+Trung bình cộng điểm các yếu tố sau điều chỉnh thời gian theo khoản 1 Điều 4. Mỗi yếu tố đóng góp một điểm từ mã chính. Chỉ tiêu tham khảo không tham gia tổng hoặc mẫu số.
 
 **Loại Điều kiện Lao động**:
 Một trong sáu mức xếp loại pháp lý từ Loại I đến Loại VI của **Hồ sơ Nghề** suy ra từ **Điểm Tổng hợp Điều kiện Lao động**: Loại I, II, III là nghề không nặng nhọc, độc hại, nguy hiểm; Loại IV là nghề nặng nhọc, độc hại, nguy hiểm; Loại V, VI là nghề đặc biệt nặng nhọc, độc hại, nguy hiểm.

@@ -1,7 +1,7 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
-import { selectionRoles } from '../utils/assessmentPlan.mjs'
+import { plannedFirst, selectionRoles } from '../utils/assessmentPlan.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
-import { Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
+import { DeviceField, Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
 
 const headers = {
   workers: ['Mã', 'Họ tên', 'Ca', 'Phút'],
@@ -370,12 +370,13 @@ export function Measures(ctx) {
   const roles = useMemo(() => selectionRoles(ctx.check?.plan), [ctx.check?.plan])
   const [scope, setScope] = useState('all')
   const rules = useMemo(() => Object.values(job.rules).filter(r => r.group === 'A')
-    .sort((a, b) => Number(roles.has(b.code)) - Number(roles.has(a.code))), [job.rules, roles])
+    .sort(plannedFirst(roles)), [job.rules, roles])
   const planned = rules.filter(rule => roles.has(rule.code))
   const measured = new Set(measures.map(m => m.code))
   const unmeasured = planned.filter(rule => !measured.has(rule.code))
   const filter = planned.length ? scope : 'all'
-  const visibleMeasures = filter === 'plan' ? measures.filter(m => roles.has(m.code)) : measures
+  const [focusMeasure, focusOn] = useState(ctx.focus?.measure)
+  const visibleMeasures = focusMeasure ? measures.filter(m => m.id === focusMeasure) : filter === 'plan' ? measures.filter(m => roles.has(m.code)) : measures
   const r = measureModal ? job.rules[measureModal.code] : null
   const aDevices = useMemo(() => devices.filter(d => d.group === 'A'), [devices])
   const edit = allow('technician') && !locked
@@ -431,6 +432,7 @@ export function Measures(ctx) {
           )
         }
       >
+        {focusMeasure && <p>Bộ đo #{focusMeasure} <button type="button" onClick={() => focusOn(null)}>Xem tất cả</button></p>}
         {!!planned.length && <div className="oc-actions oc-survey-filters" role="group" aria-label="Phạm vi bộ đo">
           {[['all', 'Tất cả'], ['plan', 'Theo phương án'], ['missing', 'Chưa đo (' + unmeasured.length + ')']].map(([key, label]) =>
             <button key={key} type="button" className={filter === key ? 'primary' : ''}
@@ -567,25 +569,8 @@ export function Measures(ctx) {
                 <Values r={r} data={measureModal} set={setMeasureModal} measure />
                 <div className="oc-grid">
                   {f('pick', 'Lần đo đại diện *', { options: { 1: 'Lần 1', 2: 'Lần 2', 3: 'Lần 3' } })}
-                  {aDevices.length > 0 && (
-                    <Field
-                      label="Chèn thiết bị đo chuẩn"
-                      value=""
-                      empty="— Chọn thiết bị gắn vào căn cứ —"
-                      options={Object.fromEntries(
-                        aDevices.map(d => [d.code, `${d.code} · ${d.name} (${d.model || d.status})`])
-                      )}
-                      onChange={code => {
-                        const dev = aDevices.find(x => x.code === code)
-                        if (!dev) return
-                        const tag = `[${dev.code} · ${dev.name}${dev.model ? ' · ' + dev.model : ''}${dev.calibrationDate ? ' · HC ' + dev.calibrationDate : ''}]`
-                        setMeasureModal({
-                          ...measureModal,
-                          basis: measureModal.basis ? `${measureModal.basis} ${tag}` : tag,
-                        })
-                      }}
-                    />
-                  )}
+                  <DeviceField devices={aDevices} times={measureModal.times} label="Thiết bị đo Nhóm A"
+                    data={measureModal} set={setMeasureModal} />
                 </div>
                 {f('basis', 'Căn cứ chọn kết quả / thiết bị / số biên bản *', { area: true })}
               </>

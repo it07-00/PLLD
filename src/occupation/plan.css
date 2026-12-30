@@ -431,7 +431,14 @@
   .oc-copy-modal .oc-plan-layout { overflow: auto; }
   .occ .oc-copy-list { flex: none; overflow: visible; }
 }
+.oc-factor-title, .oc-mobile-summary { display: none; }
 @media (max-width: 880px) {
+  .oc-plan-columns { grid-template-rows: auto minmax(0,1fr); }
+  .oc-mobile-summary { display: block; padding: 8px 15px; font-size: 13px; overflow: auto; max-height: 22dvh; }
+  .oc-mobile-summary summary { cursor: pointer; font-weight: 600; }
+  .oc-factor { margin: 10px; border: 1px solid #dbe2ea; border-radius: 10px; overflow: hidden; }
+  .oc-factor-title { display: block; padding: 8px 14px; color: #334155; background: #f1f5f9; font-size: 13px; }
+  .oc-factor .oc-plan-row:last-child { border-bottom: 0; }
   .oc-plan-columns { grid-template-columns: minmax(0, 1fr); }
   .oc-plan-selected { display: none; }
 }

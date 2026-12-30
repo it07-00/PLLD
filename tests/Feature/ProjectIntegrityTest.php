@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Livewire\Workspace;
 use App\Models\User;
+use App\Support\PortalSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class ProjectIntegrityTest extends TestCase
@@ -203,6 +207,23 @@ final class ProjectIntegrityTest extends TestCase
         $this->requestProject('removeWorker', compact('job', 'worker') + ['revision' => 4])->assertOk();
     }
 
+    public function test_calibration_is_verified_for_measurement_dates_and_archived_with_the_measurement(): void
+    {
+        $job = $this->createJob();
+        $device = ['name' => 'Đo bụi', 'code' => 'TB1', 'group' => 'A', 'status' => 'Đạt hiệu chuẩn'];
+        $save = fn ($items) => $this->requestProject('sharedCatalog', ['sub' => 'devices', 'devices' => $items]);
+        $save([$device])->assertUnprocessable();
+        $device += ['serial' => 'SN1', 'certificate' => 'HC1', 'calibratedOn' => '2026-01-01', 'calibrationDate' => '2026-02-01'];
+        $save([$device, $device])->assertUnprocessable();
+        $save([$device])->assertOk();
+        $measure = ['code' => '4', 'position' => 'Khu 1', 'shift' => 'A', 'values' => [1, 2, 3], 'pick' => 1, 'basis' => 'Đại diện', 'deviceCode' => 'TB1', 'device' => ['serial' => 'wrong']];
+        $send = fn ($day) => $this->requestProject('measures', ['job' => $job, 'revision' => 1, 'rows' => [$measure + ['times' => [$day.'T08:00', $day.'T10:00', $day.'T12:00']]]]);
+        $send('2026-02-02')->assertUnprocessable();
+        $send('2026-02-01')->assertOk();
+        $save([])->assertOk();
+        $this->requestProject('open', compact('job'))->assertJsonPath('measures.0.payload.device.serial', 'SN1');
+    }
+
     public function test_measure_cannot_be_deleted_until_unlinked_from_the_plan(): void
     {
         $job = $this->createJob();
@@ -323,6 +344,39 @@ final class ProjectIntegrityTest extends TestCase
         $this->requestProject('applyRules', $sync + ['reviewedCodes' => ['14.1']])->assertConflict();
         $this->requestProject('applyRules', $sync + ['reviewedCodes' => ['14.2']])->assertOk();
         $this->requestProject('open', compact('job'))->assertJsonPath('check.plan', $plan);
+    }
+
+    public static function planRoles(): array
+    {
+        return [['manager', true], ['reviewer', true], ['viewer', false], ['surveyor', false], ['technician', false], ['approver', false]];
+    }
+
+    #[DataProvider('planRoles')]
+    public function test_livewire_enforces_copy_permissions_and_revisions(string $role, bool $allowed): void
+    {
+        $source = $this->createJob();
+        $job = $this->createJob(2);
+        $this->requestProject('savePlan', ['job' => $source, 'revision' => 1, 'plan' => [['code' => '4']]])->assertOk();
+        $user = User::create(['username' => 'test_'.$role, 'full_name' => 'Test', 'role' => 'staff', 'is_active' => true, 'password_hash' => 'local-test-111']);
+        $this->requestProject('member', ['username' => $user->username, 'role' => $role, 'revision' => 3])->assertOk();
+        PortalSession::start($user);
+        $component = Livewire::test(Workspace::class);
+        $body = ['project' => $this->project, 'job' => $job, 'sourceJob' => $source, 'revision' => 1, 'sourceRevision' => 2, 'codes' => ['4']];
+        if (! $allowed) {
+            foreach (['previewPlanCopy', 'copyPlan'] as $op) {
+                $component->call('project', compact('op') + $body)->assertReturned(['status' => 403, 'error' => 'Bạn không có quyền thực hiện thao tác này trong dự án.']);
+            }
+
+            return;
+        }
+        $component->call('project', ['op' => 'copyPlan', 'sourceRevision' => 1] + $body)
+            ->assertReturned(['status' => 409, 'error' => 'Nghề nguồn đã thay đổi. Xem lại phương án trước khi sao chép.']);
+        $component->call('project', ['op' => 'copyPlan', 'sourceJob' => 99999] + $body)
+            ->assertReturned(['status' => 404, 'error' => 'Không tìm thấy dữ liệu trong phạm vi được cấp.']);
+        $component->call('project', ['op' => 'copyPlan'] + $body)->assertReturned(['data' => ['jobRevision' => 2]]);
+        $component->call('project', ['op' => 'copyPlan'] + $body)
+            ->assertReturned(['status' => 409, 'error' => 'Dữ liệu đã thay đổi. Xem bản mới trước khi lưu lại.']);
+        $this->requestProject('audit')->assertJsonPath('rows.0.op', 'copyPlan');
     }
 
     public function test_plan_copy_preview_shows_structure_without_sources_and_does_not_write(): void

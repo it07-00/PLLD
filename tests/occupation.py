@@ -78,11 +78,17 @@ def exercise_projects(api, password):
     assert not j('open')['check']['level']
     change('calculate','reviewer',plan=plan+[extra])
     assert len(j('open')['check']['lines'])==7 and j('open')['check']['level']
+    change('calculate','reviewer',plan=plan,expect=409)
+    assert len(j('open')['check']['lines'])==7
+    change('return','reviewer',note='Điều chỉnh số yếu tố')
     change('calculate','reviewer',plan=plan)
     x=j('open')
     assert x['job']['state']=='calculated',x['check']['errors']
     assert x['check']['lines'][0]['value']==2 and x['check']['level']=='II'
     plan[1]['supplementaryCodes'] = ['14.2']
+    change('calculate', 'reviewer', plan=plan, expect=409)
+    change('return','reviewer',note='Bổ sung mã tham khảo')
+    change('calculate', 'reviewer', plan=plan)
     change('calculate', 'reviewer', plan=plan)
     enriched = j('open')['check']
     assert len(enriched['lines']) == 6 and enriched['plan'][1]['supplementaryCodes'] == ['14.2']
@@ -134,6 +140,14 @@ def exercise_projects(api, password):
     p('copyPlan', token=staff, **dict(copy, revision=3, codes=['15.2']))
     assert j('open')['job']['revision'] == source_revision
     p('deleteJob', job=fork, revision=4)
+    rev = p('home')['project']['revision']
+    p('editProject',revision=rev,company='Tên mới',agency='Cơ quan mới',name='Kỳ mới',meta=dict(projectCode='NEW'))
+    reprint = change('report', 'viewer')
+    assert reprint['project']['company'] == 'Đơn vị kiểm thử'
+    assert reprint['project']['agency'] == 'Phòng khảo sát'
+    assert reprint['meta']['projectCode'] == report['meta']['projectCode']
+    assert reprint['job']['revision'] == report['job']['revision']
+    p('editProject',revision=rev+1,company='Đơn vị kiểm thử',agency='Phòng khảo sát',name='Đánh giá xưởng',meta=report['meta'])
     print('Project lifecycle, roles, rules, audit, 1500-worker import OK')
     return ProjectFixture(project=pid, approved_job=jid, current_job=other, first_worker=wid)
 
@@ -206,6 +220,10 @@ def verify_plan_picker(page, url, screen=None, concurrent_edit=None):
             page.set_viewport_size({'width': width, 'height': height})
             screen(f'plan-{width}')
             assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
+            if width == 390:
+                block = dialog.locator('.oc-factor').filter(has=page.get_by_role('checkbox', name='Chọn 14.1', exact=True))
+                assert block.get_by_role('checkbox', name='Chọn 14.2').count() == 1
+                assert dialog.locator('.oc-mobile-summary').is_visible()
     search = dialog.get_by_label('Tìm mã hoặc tên chỉ tiêu')
     dialog.get_by_role('button', name='A 19', exact=True).click()
     assert dialog.get_by_role('checkbox').count() == 19

@@ -1,3 +1,4 @@
+import { deviceWarning, deviceText } from '../utils/measurement.mjs'
 import React, { useId, useState } from 'react'
 
 export const roles={admin:'Quản trị viên',manager:'Quản lý dự án',surveyor:'Khảo sát viên',technician:'Kỹ thuật viên',reviewer:'Người soát xét',approver:'Người phê duyệt',viewer:'Người xem'}
@@ -22,6 +23,20 @@ export function Field({label,id,name,value,onChange,options,children,empty='Ch�
     {Object.entries(options).map(([v,t])=><option key={v} value={v}>{t}</option>)}
   </select>:area?<textarea {...attrs}/>:<input {...attrs}/>} {children}</label>
 }
+export function DeviceField({ devices, data, set, times, label, disabled }) {
+  const code = data.deviceCode
+  if (!devices.length && !code) return label.includes('Nhóm B') ? null : <small>Chưa có thiết bị trong danh mục. Ghi rõ thiết bị và biên bản gốc khi nhập tay.</small>
+  const device = devices.find(d => d.code === code)
+  const warning = code && deviceWarning(device, times)
+  return <div>
+    <Field label={label} disabled={disabled} value={code || ''} empty="Nhập theo biên bản"
+      options={Object.fromEntries(devices.map(d => [d.code, d.code + ' · ' + d.name]))}
+      onChange={deviceCode => set({ ...data, deviceCode, device: null })} />
+    {code && <small>{deviceText(data.device || device) || code}</small>}
+    {warning && <p className="oc-error" role="alert">{warning}</p>}
+  </div>
+}
+
 export function bind(data,set){
   return (key,label,props={})=><Field key={key} label={label} value={data[key]} onChange={v=>set({...data,[key]:v})} {...props}/>
 }

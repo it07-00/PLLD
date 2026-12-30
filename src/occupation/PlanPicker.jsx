@@ -81,6 +81,12 @@ export default function PlanPicker({ job, plan, busy, request, onSave, onClose, 
   const visible = sorted.filter(r =>
     (group === 'all' || group === r.group || (group === 'selected' && roles.has(r.code))) &&
     foldText(r.code + ' ' + r.name + ' ' + r.unit).includes(keyword))
+  const factors = new Map()
+  for (const rule of visible) {
+    if (!factors.has(rule.factor)) factors.set(rule.factor, [])
+    factors.get(rule.factor).push(rule)
+  }
+  const blocks = [...factors.values()]
   const touched = JSON.stringify(draft) !== JSON.stringify(base.plan)
   const blocked = busy || comparing
 
@@ -216,13 +222,20 @@ export default function PlanPicker({ job, plan, busy, request, onSave, onClose, 
           {lostSources.map(row => <div key={row.code}>{describe(row)}</div>)}
         </div>}
         <div className="oc-plan-columns">
+          <details className="oc-mobile-summary">
+            <summary>Tóm tắt phương án · {summary.total} yếu tố</summary>
+            {draft.map((row, i) => <p key={i}>{row.code} · {rules[row.code]?.name}
+              {!!row.supplementaryCodes?.length && <small> · Tham khảo {row.supplementaryCodes.join(', ')}</small>}</p>)}
+          </details>
           <fieldset disabled={blocked || !!removing || conflict} className="oc-plan-list" key={group}>
             {!visible.length && <p>Không có chỉ tiêu phù hợp.</p>}
-            {visible.map((r, i) => {
-              const role = roles.get(r.code)
-              return <React.Fragment key={r.code}>
-                {r.group !== visible[i - 1]?.group && <h4>{r.group} · {groups[r.group]}</h4>}
-                <div className="oc-plan-row" data-selected={!!role}>
+            {blocks.map((block, i) => <React.Fragment key={block[0].factor}>
+              {block[0].group !== blocks[i - 1]?.[0].group && <h4>{block[0].group} · {groups[block[0].group]}</h4>}
+              <section className="oc-factor">
+                <b className="oc-factor-title">Yếu tố {block[0].factor}</b>
+                {block.map(r => {
+                  const role = roles.get(r.code)
+                  return <div key={r.code} className="oc-plan-row" data-selected={!!role}>
                   <label>
                     <input type="checkbox" aria-label={'Chọn ' + r.code} checked={!!role} onChange={() => toggle(r.code)} />
                     <strong>{r.code}</strong><span>{r.name}</span>
@@ -234,11 +247,12 @@ export default function PlanPicker({ job, plan, busy, request, onSave, onClose, 
                       onClick={() => promote(r.code)}>Tham khảo · Đặt làm chính</button>}
                   </div>
                 </div>
-              </React.Fragment>
-            })}
+                })}
+              </section>
+            </React.Fragment>)}
           </fieldset>
           <aside className="oc-plan-selected" aria-label="Tóm tắt phương án">
-            <h4>Đã chọn</h4>
+            <h4>Tóm tắt phương án</h4>
             <p>Mỗi yếu tố có một mã chính. Mã tham khảo không tính điểm.</p>
             {Object.entries(groups).map(([key, label]) => <section key={key}>
               <b>{key} · {label} ({summary.counts[key]})</b>

@@ -3,7 +3,9 @@ import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { useToast } from '../components/UI/Toast'
 import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind } from './ui'
 import { Picker } from './Inputs'
-import { foldText, selectionRoles, missingAnswer } from '../utils/assessmentPlan.mjs'
+import { foldText, plannedFirst, selectionRoles, missingAnswer } from '../utils/assessmentPlan.mjs'
+import { DeviceField } from './ui'
+import { measuredValue } from '../utils/measurement.mjs'
 import TestRunner from '../components/NewTest/TestRunner'
 
 const EMPTY_ANSWER = {}
@@ -43,7 +45,7 @@ function TrialTrace({ label, data }) {
       <b>{label}:</b>{' '}
       {Array.isArray(data.rounds) && (
         <span>
-          TB <b>{Math.round(data.avg)} ms</b> (Min {data.min} – Max {data.max} ms · 10 lượt: [{data.rounds.join(', ')}])
+          TB <b>{fmt(data.avg)} ms</b> (Min {data.min} – Max {data.max} ms · 10 lượt: [{data.rounds.join(', ')}])
         </span>
       )}
       {data.score != null && !data.rounds && (
@@ -71,7 +73,7 @@ const Answer = React.memo(function Answer({
   onUpload,
   disabled,
   bDevices,
-  bDeviceOptions,
+  surveyTimes,
 }) {
   const [test, start] = useState('')
   const [image, show] = useState('')
@@ -95,20 +97,8 @@ const Answer = React.memo(function Answer({
             empty: 'Nhập kết quả',
             options: { pending: 'Chưa đánh giá', na: 'Không áp dụng' },
           })}
-          {r.group === 'B' && !a.status && bDevices.length > 0 && (
-            <Field
-              label="Chèn thiết bị đo Nhóm B"
-              value=""
-              empty="— Chọn thiết bị gắn vào nguồn số liệu —"
-              options={bDeviceOptions}
-              onChange={code => {
-                const dev = bDevices.find(d => d.code === code)
-                if (!dev) return
-                const tag = `[${dev.code} · ${dev.name}${dev.model ? ' · ' + dev.model : ''}]`
-                set({ ...a, note: a.note ? `${a.note} ${tag}` : tag })
-              }}
-            />
-          )}
+          {r.group === 'B' && !a.status && <DeviceField devices={bDevices} times={surveyTimes}
+            label="Thiết bị đo Nhóm B" data={a} set={set} disabled={disabled} />}
         </div>
         {f(
           'note',
@@ -126,6 +116,12 @@ const Answer = React.memo(function Answer({
                 set(v)
               }}
             />
+            {['value', 'end'].some(k => {
+              const trial = a[k + 'Test']
+              if (!trial) return false
+              const raw = trial.rounds?.length ? trial.rounds.reduce((sum, n) => sum + n, 0) / trial.rounds.length : measuredValue(trial)
+              return Math.abs(Number(a[k]) - raw) > 1e-9
+            }) && <p role="alert" className="oc-error">Số liệu khác kết quả đo gốc. Hãy đối chiếu trước khi tính điểm.</p>}
             {(a.valueTest || a.endTest) && (
               <div className="oc-trials">
                 <TrialTrace label="Phiên đo Đầu ca" data={a.valueTest} />
@@ -157,13 +153,12 @@ const Answer = React.memo(function Answer({
                   selectedTests={{ [testName]: true }}
                   onComplete={v => {
                     const result = v[testName]
-                    const measured = result.avg != null ? Math.round(result.avg) : result.score
+                    const measured = measuredValue(result)
                     set({
                       ...a,
                       [test]: measured,
                       [test + 'Test']: {
                         ...result,
-                        avg: result.avg != null ? Math.round(result.avg) : result.avg,
                         at: new Date().toISOString(),
                       },
                     })
@@ -251,9 +246,9 @@ export default function Survey(ctx) {
   useEffect(() => {
     if (fixedGroup) {
       select(fixedGroup)
-      search('')
+      search(ctx.focus?.code || '')
     }
-  }, [fixedGroup])
+  }, [fixedGroup, ctx.focus])
 
   function accept(w, inspection) {
     q.form = { ...w.payload, answers: w.payload.answers || {} }
@@ -396,15 +391,10 @@ export default function Survey(ctx) {
     return (scope === 'all' ? subFiltered : allGroupRules)
       .filter(r => scope === 'all' || (scope === 'plan' ? roles.has(r.code) : missing.has(r.code)))
       .filter(r => !keyword || foldText(r.code + ' ' + r.name).includes(keyword))
-      .sort((a, b) => Number(roles.has(b.code)) - Number(roles.has(a.code)))
+      .sort(plannedFirst(roles))
   }, [subFiltered, allGroupRules, scope, roles, missing, deferredQuery])
 
   const bDevices = useMemo(() => (ctx.devices || []).filter(d => d.group === 'B'), [ctx.devices])
-  const bDeviceOptions = useMemo(
-    () => Object.fromEntries(bDevices.map(d => [d.code, `${d.code} · ${d.name} (${d.model || d.status})`])),
-    [bDevices]
-  )
-
   const resolvedCheckAnswers = useMemo(() => {
     const src = check?.answers
     if (!src) return {}
@@ -743,7 +733,7 @@ export default function Survey(ctx) {
             roleLabel={roles.get(r.code)}
             disabled={!edit}
             bDevices={bDevices}
-            bDeviceOptions={bDeviceOptions}
+            surveyTimes={form.times}
             a={form.answers[r.code] || EMPTY_ANSWER}
             x={resolvedCheckAnswers[r.code]}
             onAnswerChange={handleAnswerChange}

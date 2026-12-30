@@ -90,6 +90,7 @@ function linkedResult(array $rule, array $links, array $row): array
 function inspectJob(array $job, array $workers, array $measures, array $exposures, array $plan): array
 {
     $rules = $job['rules'];
+    $targets = [];
     $required = sampleSize($job['population'], (float) $job['margin']);
     $errors = [];
     $lines = [];
@@ -100,6 +101,7 @@ function inspectJob(array $job, array $workers, array $measures, array $exposure
     $links = [];
     $checked = [];
     if (count($workers) < $required || count($workers) > $job['population']) {
+        $targets[] = ['tab' => 'workers'];
         $errors[] = "Cần từ $required đến ".$job['population'].' người trong mẫu.';
     }
     foreach ($exposures as $e) {
@@ -114,9 +116,13 @@ function inspectJob(array $job, array $workers, array $measures, array $exposure
         }
         $missing = $checked[$id]['errors'] ?? $w['missing'];
         if (! $w['done'] || $missing) {
+            $code = explode(' · ', (string) ($missing[0] ?? ''), 2)[0];
+            $targets[] = ['tab' => ($rules[$code]['group'] ?? 'B') === 'C' ? 'group-c' : 'group-b',
+                'worker' => $id, 'code' => isset($rules[$code]) ? $code : null];
             $errors[] = $w['code'].' · Chưa hoàn tất phiếu B, C. '.implode(', ', array_slice($missing, 0, 4));
         }
         if (array_sum(array_column($allocations, 'minutes')) !== $w['minutes']) {
+            $targets[] = ['tab' => 'time', 'worker' => $id];
             $errors[] = $w['code'].' · Tổng phút tại vị trí khác thời lượng ca.';
         }
         foreach ($allocations as $pos => $e) {
@@ -126,6 +132,7 @@ function inspectJob(array $job, array $workers, array $measures, array $exposure
     foreach ($measures as $m) {
         $related = $byPosition[$m['position_id']][$m['shift']] ?? [];
         if (! $related) {
+            $targets[] = ['tab' => 'group-a', 'measure' => $m['id']];
             $errors[] = 'Đo A #'.$m['id'].' chưa liên kết đúng vị trí và ca.';
         }
         foreach ($related as $e) {
@@ -134,6 +141,7 @@ function inspectJob(array $job, array $workers, array $measures, array $exposure
     }
     foreach ($workers as $w) {
         if (empty($links[$w['id']])) {
+            $targets[] = ['tab' => 'group-a', 'worker' => $w['id']];
             $errors[] = $w['code'].' · Thiếu liên kết đo A.';
         }
     }
@@ -164,17 +172,19 @@ function inspectJob(array $job, array $workers, array $measures, array $exposure
             $lines[] = $x + $adj + ['code' => $code, 'factor' => $f, 'group' => $r['group'], 'worker' => $wid, 'workerCode' => $w['code'],
                 'revision' => $w['revision'], 'version' => $r['version'], 'selection' => $row, 'score' => $x['base'] - $adj['minus']];
         } catch (DomainException $e) {
+            $targets[] = ['tab' => 'score', 'code' => $code];
             $errors[] = $code.' · '.$e->getMessage();
         }
     }
     if (count($factors) < 6 || count($groups) !== 3) {
+        $targets[] = ['tab' => 'plan'];
         $errors[] = 'Chọn ít nhất 6 yếu tố khác nhau, có đủ A, B và C.';
     }
     $sum = array_sum(array_column($lines, 'score'));
     $mean = $errors ? null : $sum / count($lines);
     $level = $mean === null ? null : grade($mean);
 
-    return compact('required', 'errors', 'lines', 'sum', 'mean', 'level', 'plan');
+    return compact('required', 'errors', 'targets', 'lines', 'sum', 'mean', 'level', 'plan');
 }
 
 function packOcc($data): string

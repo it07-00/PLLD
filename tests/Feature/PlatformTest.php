@@ -168,7 +168,7 @@ class PlatformTest extends TestCase
         $this->withToken($token)->postJson($url, ['op' => 'sharedCatalog'])
             ->assertOk()
             ->assertJsonCount(54, 'rules')
-            ->assertJsonPath('devices.0.code', 'TB-A01');
+            ->assertJsonCount(0, 'devices');
 
         // Create project 2026 with job, assessment plan, worker, and A measurement
         $pid2026 = $this->withToken($token)->postJson($url, [
@@ -234,7 +234,7 @@ class PlatformTest extends TestCase
         $this->assertCount(0, $home2027['workers']);
         $this->assertSame(6, $home2027['jobs'][0]['planCount']);
         $this->assertSame('draft', $home2027['jobs'][0]['state']);
-        $this->assertNotEmpty($home2027['devices']);
+        $this->assertSame([], $home2027['devices']);
 
         // Edit project metadata & company/name
         $edited = $this->withToken($token)->postJson($url, [

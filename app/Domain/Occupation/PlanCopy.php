@@ -61,7 +61,7 @@ final class PlanCopy
             foreach ([$code, ...$extras] as $key) {
                 if (! isset($rules[$key], $targetRules[$key])) {
                     $missingCodes[] = $key;
-                } elseif ($rules[$key] != $targetRules[$key]) {
+                } elseif (! AssessmentPlan::sameRule($rules[$key], $targetRules[$key])) {
                     $changes[] = ['code' => $key, 'from' => $rules[$key]['version'], 'to' => $targetRules[$key]['version']];
                 }
             }

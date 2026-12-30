@@ -2,6 +2,9 @@ export function foldText(text) {
   return text.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')
 }
 
+export const plannedFirst = roles => (a, b) => Number(roles.has(b.code)) - Number(roles.has(a.code))
+export const copyPlanLabel = 'Sao chép phương án từ nghề khác'
+
 export function selectionRoles(plan = []) {
   const roles = new Map()
   for (const row of plan) {

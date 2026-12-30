@@ -1,3 +1,5 @@
+import { deviceWarning, deviceText } from '../utils/measurement.mjs'
+import { copyPlanLabel } from '../utils/assessmentPlan.mjs'
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Card, Button, Input, Select, Modal, ConfirmModal } from '../components/UI/UI'
 import { useToast } from '../components/UI/Toast'
@@ -102,7 +104,7 @@ const AUDIT_OP_LABELS = {
   clone: 'Sao chép dự án',
   projectMeta: 'Cập nhật lịch',
   savePlan: 'Lập phương án',
-  copyPlan: 'Sao chép phương án từ nghề khác',
+  copyPlan: copyPlanLabel,
   forkJob: 'Phiên bản nghề mới',
   member: 'Phân quyền nhân sự',
   rule: 'Cập nhật quy tắc',
@@ -247,7 +249,7 @@ export default function SystemPortal({
     group: 'A',
     model: '',
     calibrationDate: '',
-    status: 'Đạt hiệu chuẩn',
+    status: 'Chưa xác minh',
   })
 
   // Staff management state
@@ -1635,7 +1637,7 @@ export default function SystemPortal({
             : [...devices, newDevice]
         const res = await api('occupation', { op: 'sharedCatalog', sub: 'devices', devices: next })
         setSharedData(s => ({ ...s, devices: res.devices }))
-        setNewDevice({ code: '', name: '', group: 'A', model: '', calibrationDate: '', status: 'Đạt hiệu chuẩn' })
+        setNewDevice({ code: '', name: '', group: 'A', model: '', calibrationDate: '', status: 'Chưa xác minh' })
         toast.success(editDeviceIdx !== null ? 'Đã cập nhật thông tin thiết bị.' : 'Đã lưu thiết bị vào danh mục chuẩn dùng chung.')
         setEditDeviceIdx(null)
         setDeviceModalOpen(false)
@@ -1897,7 +1899,7 @@ export default function SystemPortal({
                       group: 'A',
                       model: '',
                       calibrationDate: '',
-                      status: 'Đạt hiệu chuẩn',
+                      status: 'Chưa xác minh',
                     })
                     setDeviceModalOpen(true)
                   }}
@@ -1913,7 +1915,7 @@ export default function SystemPortal({
                     <th>Mã</th>
                     <th>Tên thiết bị</th>
                     <th>Nhóm</th>
-                    <th>Model / Hãng</th>
+                    <th>Thông tin hiệu chuẩn</th>
                     <th>Hạn hiệu chuẩn</th>
                     <th>Trạng thái</th>
                     {admin && <th />}
@@ -1927,12 +1929,11 @@ export default function SystemPortal({
                       <td>
                         <GroupPill group={d.group} />
                       </td>
-                      <td>{d.model || '—'}</td>
+                      <td style={{whiteSpace:'normal'}}>{deviceText(d)}</td>
                       <td>{d.calibrationDate || '—'}</td>
                       <td>
-                        <span className={`${styles.tag} ${styles.tagGreen}`} title={d.status}>
-                          <CheckCircle2 size={13} /> {d.status}
-                        </span>
+                        {deviceWarning(d, [new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })]) ||
+                          <span className={`${styles.tag} ${styles.tagGreen}`}><CheckCircle2 size={13} /> {d.status}</span>}
                       </td>
                       {admin && (
                         <td>
@@ -2036,18 +2037,23 @@ export default function SystemPortal({
               value={newDevice.model}
               onChange={e => setNewDevice(d => ({ ...d, model: e.target.value }))}
             />
+            <Input label="Số máy / Serial" value={newDevice.serial || ''}
+              onChange={e => setNewDevice(d => ({ ...d, serial: e.target.value }))} />
+            <Input label="Số giấy chứng nhận" value={newDevice.certificate || ''}
+              onChange={e => setNewDevice(d => ({ ...d, certificate: e.target.value }))} />
+            <Input label="Ngày hiệu chuẩn" type="date" value={newDevice.calibratedOn || ''}
+              onChange={e => setNewDevice(d => ({ ...d, calibratedOn: e.target.value }))} />
             <Input
               label="Hạn hiệu chuẩn"
               type="date"
               value={newDevice.calibrationDate}
               onChange={e => setNewDevice(d => ({ ...d, calibrationDate: e.target.value }))}
             />
-            <Input
-              label="Trạng thái hiệu chuẩn"
-              value={newDevice.status}
-              onChange={e => setNewDevice(d => ({ ...d, status: e.target.value }))}
-              placeholder="Đạt hiệu chuẩn"
-            />
+            <Select label="Trạng thái hiệu chuẩn" value={newDevice.status}
+              onChange={e => setNewDevice(d => ({ ...d, status: e.target.value }))}>
+              {[...new Set(['Chưa xác minh', 'Đạt hiệu chuẩn', 'Ngừng sử dụng', newDevice.status].filter(Boolean))].map(status =>
+                <option key={status} value={status}>{status}</option>)}
+            </Select>
           </form>
         </Modal>
 

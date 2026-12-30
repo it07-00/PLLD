@@ -1,3 +1,4 @@
+import { deviceText } from '../utils/measurement.mjs'
 import {fmt,states,when,jobTitle} from './ui'
 
 export const titles=['Phiếu khảo sát cá nhân','Kết quả đo nhóm A','Kết quả khảo sát B và C','Phân bổ thời gian tiếp xúc','Lựa chọn yếu tố đặc trưng','Phiếu ghi tổng hợp kết quả đo, đánh giá điều kiện lao động','Tổng hợp nghề và nơi đánh giá','Danh sách người lao động','Phụ lục kết quả đánh giá','Báo cáo phân loại điều kiện lao động']
@@ -19,6 +20,7 @@ export function buildReport(i,ctx,wid){
   const projCode=meta?.projectCode||('PLLD-'+p.id)
   const description=[p.agency,p.company+' · '+p.name+' · Mã dự án: '+projCode]
   if(i!==6)description.push(jobTitle(j)+' · Hồ sơ #'+j.id+' · v'+j.revision,states[j.state]+(j.state==='approved'?'':' · CHƯA PHÊ DUYỆT'))
+  if(meta?.legacyApproval)description.push('Hồ sơ cũ chưa lưu thông tin đơn vị khi duyệt. Đối chiếu với bản đã phát hành trước khi sử dụng.')
   const add=(...a)=>sections.push(section(...a))
   if(i===0){
     if(!subject)throw Error('Chọn một người lao động.')
@@ -26,7 +28,7 @@ export function buildReport(i,ctx,wid){
   }
   if([7,9].includes(i))add('Danh sách mẫu',['Phiếu','Mã','Họ tên','Ca','Phút','Trạng thái','Người ghi','Thời gian'],ws.map(w=>[w.id+' v'+w.revision,w.code,w.name,w.shift,w.minutes,w.done?'Hoàn tất':w.revision?'Nháp':'Chưa nhập',w.username,when(w.modified)]))
   if([1,8].includes(i))add('Số liệu môi trường',['Mã đo','Chỉ tiêu','Vị trí / ca','Ba thời điểm và kết quả','Đại diện','Căn cứ'],ms.map(m=>[
-    '#'+m.id,m.code+' '+rules[m.code].name,m.positionName+' / '+m.shift,m.payload.times.map((t,k)=>t+' · '+m.payload.values[k]).join('\n'),m.payload.values[m.payload.pick-1]+' '+rules[m.code].unit,[m.payload.scope,m.payload.basis].filter(Boolean).join(' · ')]))
+    '#'+m.id,m.code+' '+rules[m.code].name,m.positionName+' / '+m.shift,m.payload.times.map((t,k)=>t+' · '+m.payload.values[k]).join('\n'),m.payload.values[m.payload.pick-1]+' '+rules[m.code].unit,[m.payload.scope,m.payload.basis,deviceText(m.payload.device)].filter(Boolean).join(' · ')]))
   if([0,2,8].includes(i)){
     const rows=[]
     for(const w of i===0?[subject]:ws)for(const r of Object.values(rules)){
@@ -34,7 +36,7 @@ export function buildReport(i,ctx,wid){
       const a=w.payload.answers?.[r.code],x=w.inspection?.answers?.[r.code]
       if(!a&&i!==0)continue
       const data=a?.status?states[a.status]:r.type==='choice'?r.bands[Number(a?.value)-1]:[a?.value,a?.end].filter(x=>x!=null&&x!=='').join(' → ')
-      rows.push([w.code+' #'+w.id+' v'+w.revision,r.group+' '+r.code+' · '+r.name,(w.payload.times||[]).join('\n'),data, x?.base?fmt(x.value)+' '+r.unit+' · '+x.base+' điểm':states[x?.status||'empty'],[a?.scope,a?.observations,a?.note,a?.photo?'Ảnh #'+a.photo:null,trialNote('Đầu ca',a?.valueTest),trialNote('Cuối ca',a?.endTest)].filter(Boolean).join('\n')])
+      rows.push([w.code+' #'+w.id+' v'+w.revision,r.group+' '+r.code+' · '+r.name,(w.payload.times||[]).join('\n'),data, x?.base?fmt(x.value)+' '+r.unit+' · '+x.base+' điểm':states[x?.status||'empty'],[a?.scope,a?.observations,a?.note,deviceText(a?.device),a?.photo?'Ảnh #'+a.photo:null,trialNote('Đầu ca',a?.valueTest),trialNote('Cuối ca',a?.endTest)].filter(Boolean).join('\n')])
     }
     add('Khảo sát cá nhân',['Mã / phiếu','Chỉ tiêu','Thời điểm','Đầu vào','Kết quả đo','Ghi chú / minh chứng'],rows)
   }
@@ -42,12 +44,12 @@ export function buildReport(i,ctx,wid){
     const w=workers.get(e.worker)
     return [w.code+' #'+w.id,w.shift,e.positionName,e.minutes,ms.filter(m=>m.position_id===e.position_id&&m.shift===w.shift).map(m=>'#'+m.id).join(', '),e.basis]
   }))
-  if([4,8,9].includes(i))add('Nguồn đại diện',['Yếu tố','Chỉ tiêu','Phiếu','Bộ đo','Căn cứ lựa chọn','Quy tắc'],c.plan.map(a=>{
+  if([4,8,9].includes(i)){
+    add('Nguồn đại diện',['Yếu tố','Chỉ tiêu','Phiếu','Bộ đo','Căn cứ lựa chọn','Quy tắc'],c.plan.map(a=>{
     const r=rules[a.code],x=lines.find(l=>l.code===a.code)
     if(!r)return ['—',a.code,'—','—','Cần đối chiếu mã','—']
     return [r.group+' '+r.factor,r.code+' '+r.name,a.worker?'#'+a.worker:'—',x?.sources?.join(', '),a.reason,r.legal+' v'+r.version]
   }))
-  if([4,8,9].includes(i)){
     const extra=c.plan.flatMap(a=>(a.supplementaryCodes||[]).map(code=>{
       const r=rules[code]
       return [r ? r.group+' '+r.factor : '—',a.code,code+' · '+(r?.name||'Cần đối chiếu mã'),r?.unit||'—',r?.version||'—']
@@ -62,9 +64,10 @@ export function buildReport(i,ctx,wid){
     if(i!==5)add('Diễn giải từng yếu tố',['Mã','Công thức','Khoảng điểm','Trừ 1 khi dưới','Căn cứ thời gian'],lines.map(x=>[x.code,x.formula,x.band,fmt(x.threshold)+' phút',x.selection.reference||'Theo ca '+x.shift+' phút']))
     if(c.errors.length)add('Chưa đủ dữ liệu',['Vấn đề'],c.errors.map(e=>[e]))
     add('Xác nhận',['Bước','Người thực hiện','Ngày giờ','Nhận xét'],Object.entries(j.result.signatures||{}).map(([k,v])=>[states[k],v.by,when(v.at),v.note]))
-    add('Ký tên, đóng dấu',['Ngày, tháng, năm','Tên cơ quan'],[[new Date().toLocaleDateString('vi-VN'),p.agency]])
+    add('Ký tên, đóng dấu',['Ngày, tháng, năm','Tên cơ quan'],[[(j.result.signatures?.approved?.at ? new Date(j.result.signatures.approved.at) : new Date()).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),p.agency]])
   }
   if(i===6||i===9){
+    if(i===9)description.push('Tổng hợp dự án phản ánh các nghề tại thời điểm xuất tệp.')
     add('Tổng hợp dự án',['Mã','Nhà máy','Bộ phận','Nghề','Nơi','Loại','Trạng thái'],jobs.map(x=>[x.id+' v'+x.revision,x.factory,x.department,x.name,x.site,x.level,states[x.state]]))
     for(const [key,label] of [['factory','Nhà máy'],['department','Bộ phận'],['name','Nghề']]){
       const by=new Map()

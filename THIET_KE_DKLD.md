@@ -100,4 +100,4 @@ Bảng dùng tiền tố `occ_`. Mỗi hàng `jobs` là một nghề tại một
 ### Kiểm chứng
 - `tests/occupation.php` bao phủ từng mã định lượng và đáp án, mức giao nhau, biên phân loại, cỡ mẫu, điều chỉnh theo ca, thời gian quy định, độ ẩm, trường hợp trống và 0.
 - `tests/occupation.py` dùng trong `tests/online.py` với MySQL riêng. Bao phủ vai trò, truy cập ngoài dự án, nhập nguyên lô, khóa phiên bản, trả hồ sơ, tính với 5, 6, 7 yếu tố, thiếu nhóm, duyệt và khóa, 1.500 người trong một nghề. Chrome kiểm tra biểu mẫu ở ba kích thước, Excel, kết nối gián đoạn, ảnh, tải và đọc lại 30 tệp.
-- Mã nguồn thử chỉ nằm trong tests. Laravel quản lý cấu trúc bằng migration, chỉ public được phục vụ qua web. Không dùng cơ sở dữ liệu vận hành trong kiểm thử.
+- Kiểm thử PHP và Python nằm trong tests. Kiểm thử JavaScript nằm trong src/utils và src/store với đuôi .test.mjs. Laravel quản lý cấu trúc bằng migration, chỉ public được phục vụ qua web. Không dùng cơ sở dữ liệu vận hành trong kiểm thử.
