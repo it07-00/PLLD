@@ -104,9 +104,9 @@ export default function ReactionTest({ kind, onComplete, onProgress, initialStat
   const chart = rounds.map((value, index) => ({ label: `L${index + 1}`, value }))
   return <Card className={styles.testCard}>
     <div className={styles.testHeader}><h2 className={styles.testTitle}><Icon size={22} /> {title}</h2><span className={styles.counter}>Lượt {Math.min(rounds.length + 1, 10)}/10</span></div>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className={styles.testError}>{error}</p>}
     {phase === 'ready' && <div className={styles.readyBox}><h3>Hướng dẫn</h3><p>{sound ? 'Khi nghe tiếng bíp' : 'Khi hình vuông xuất hiện'}, nhấn PHÍM DẤU CÁCH hoặc click vào ô nhanh nhất có thể. Không giữ phím; giữ cửa sổ kiểm tra ở phía trước.</p><div className={styles.readyActions}>{sound && <Button variant="ghost" size="lg" onClick={async () => { try { beep(await ensureAudio()); setError('') } catch (e) { setError(e.message) } }}>Kiểm tra loa</Button>}<Button size="lg" onClick={startRound}>Bắt đầu ngay →</Button></div></div>}
-    {phase === 'preparing' && <p>Đang chuẩn bị tín hiệu…</p>}
+    {phase === 'preparing' && <p className={styles.preparingBox}>Đang chuẩn bị tín hiệu…</p>}
     {phase === 'paused' && <div className={styles.readyBox}><p>Đã tạm dừng do cửa sổ mất tập trung. Các lượt đã hoàn thành được giữ nguyên.</p><Button onClick={startRound}>Tiếp tục lượt này</Button></div>}
     {['waiting', 'active'].includes(phase) && <div className={styles.stimulusBox} style={{ backgroundColor: phase === 'waiting' ? '#fffaf0' : '#ecfdf5', borderColor: phase === 'waiting' ? '#f0ad4e' : '#16a34a' }} onClick={press}>{phase === 'waiting' ? <div className={styles.waitText}>Chờ tín hiệu...</div> : sound ? <div className={styles.goText}>NHẤN NGAY!</div> : <svg className={styles.visualStimulusSvg} viewBox="0 0 380 380"><rect x="4" y="4" width="372" height="372" rx="8" fill="#1b1e29" /></svg>}</div>}
     {phase === 'too_early' && <div className={styles.roundResult}><p className={styles.earlyText}>⚠️ Nhấn quá sớm! Chuẩn bị thử lại lượt này…</p></div>}

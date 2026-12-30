@@ -149,23 +149,13 @@ export default function AttentionTest({ onComplete, onProgress, initialState, co
       )}
 
       {phase === 'running' && (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-          <div style={{ display: 'flex', gap: 18, fontSize: 13.5, fontWeight: 600, color: '#374151' }}>
-            <span>Số cần bấm tiếp theo: <strong style={{ fontSize: 16, color: '#181c29' }}>{target}</strong></span>
+        <div className={styles.schulteWrap}>
+          <div className={styles.schulteMeta}>
+            <span>Số cần bấm tiếp theo: <strong className={styles.schulteTarget}>{target}</strong></span>
             <span>·</span>
-            <span>Bấm nhầm: <strong style={{ color: errors ? '#dc2626' : '#15803d' }}>{errors}</strong></span>
+            <span>Bấm nhầm: <strong className={errors ? styles.schulteErrBad : styles.schulteErrOk}>{errors}</strong></span>
           </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(5, minmax(52px, 76px))',
-              gap: 8,
-              justifyContent: 'center',
-              width: '100%',
-              maxWidth: 420,
-              margin: '4px auto 12px',
-            }}
-          >
+          <div className={styles.schulteGrid}>
             {grid.map(num => {
               const done = num < target
               const isWrong = wrongCell === num
@@ -174,18 +164,7 @@ export default function AttentionTest({ onComplete, onProgress, initialState, co
                   key={num}
                   type="button"
                   onClick={() => handleCellClick(num)}
-                  style={{
-                    aspectRatio: '1 / 1',
-                    borderRadius: 9,
-                    border: isWrong ? '2px solid #dc2626' : done ? '1px solid #e5e7eb' : '1.5px solid #cfd5e2',
-                    background: isWrong ? '#fef2f2' : done ? '#f3f4f6' : '#ffffff',
-                    color: done ? '#9ca3af' : '#181c29',
-                    fontSize: 17,
-                    fontWeight: 700,
-                    cursor: done ? 'default' : 'pointer',
-                    transition: 'background-color 0.08s ease, border-color 0.08s ease, color 0.08s ease',
-                    boxShadow: done ? 'none' : '0 2px 5px rgba(15,23,42,0.04)',
-                  }}
+                  className={`${styles.schulteCell} ${done ? styles.schulteCellDone : ''} ${isWrong ? styles.schulteCellWrong : ''}`}
                 >
                   {num}
                 </button>

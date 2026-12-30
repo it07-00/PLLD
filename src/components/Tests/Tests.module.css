@@ -30,6 +30,102 @@
   border-radius: 999px;
 }
 
+.testError {
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--btn-radius, 8px);
+  background: var(--status-err-bg, #fef2f2);
+  border: 1px solid var(--status-err-border, #fecaca);
+  color: var(--status-err-text, #b91c1c);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.preparingBox {
+  text-align: center;
+  padding: 36px 16px;
+  color: var(--text-black-soft, #5b6475);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* ── Schulte 5×5 Attention Grid ── */
+.schulteWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.schulteMeta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #374151;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--surface-subtle, #f8f9fb);
+  border: 1px solid var(--ceramic, #eceef3);
+}
+
+.schulteTarget {
+  font-size: 16px;
+  color: var(--text-black, #181c29);
+}
+
+.schulteErrOk { color: var(--status-ok-text, #15803d); }
+.schulteErrBad { color: var(--status-err-solid, #dc2626); }
+
+.schulteGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(52px, 76px));
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+  max-width: 420px;
+  margin: 4px auto 12px;
+}
+
+.schulteCell {
+  aspect-ratio: 1 / 1;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-control, #dfe3ec);
+  background: var(--surface, #ffffff);
+  color: var(--text-black, #181c29);
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease, transform 0.08s ease;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
+}
+
+.schulteCell:hover:not(:disabled):not(.schulteCellDone) {
+  border-color: var(--brand-dark, #1b1e29);
+  background: var(--brand-amber-surface, #fffaf2);
+}
+
+.schulteCell:active:not(:disabled):not(.schulteCellDone) {
+  transform: scale(0.96);
+}
+
+.schulteCellDone {
+  border: 1px solid var(--ceramic, #eceef3);
+  background: var(--surface-subtle, #f8f9fb);
+  color: #9ca3af;
+  cursor: default;
+  box-shadow: none;
+}
+
+.schulteCellWrong {
+  border: 2px solid var(--status-err-solid, #dc2626) !important;
+  background: var(--status-err-bg, #fef2f2) !important;
+  color: var(--status-err-text, #b91c1c) !important;
+}
+
 /* ── Ready ── */
 .readyBox {
   display: flex;
@@ -143,20 +239,20 @@
   justify-content: center;
   gap: 24px;
   margin-bottom: 24px;
-  font-size: 14px;
+  font-size: 13.5px;
   color: #374151;
-  background: white;
-  padding: 8px 16px;
-  border-radius: 30px;
+  background: var(--surface-subtle, #f8f9fb);
+  border: 1px solid var(--ceramic, #eceef3);
+  padding: 8px 18px;
+  border-radius: 999px;
   width: fit-content;
   margin-left: auto;
   margin-right: auto;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
 }
 .legendItem { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.dotCorrect { width: 12px; height: 12px; border-radius: 50%; background: #d97706; }
-.dotWrong { width: 12px; height: 12px; border-radius: 50%; background: #991b1b; }
-.dotMissed { width: 12px; height: 12px; border-radius: 50%; border: 2px dashed #BA7517; }
+.dotCorrect { width: 12px; height: 12px; border-radius: 50%; background: #16a34a; }
+.dotWrong { width: 12px; height: 12px; border-radius: 50%; background: #dc2626; }
+.dotMissed { width: 12px; height: 12px; border-radius: 50%; border: 2px dashed #d97706; background: #fffbeb; }
 
 /* ── Result Items ── */
 .resultItem {
@@ -190,21 +286,21 @@
 }
 
 .resultCorrect {
-  border-color: #d97706 !important;
-  background-color: #fde68a !important;
-  box-shadow: 0 0 15px rgba(217, 119, 6, 0.2);
+  border-color: #16a34a !important;
+  background-color: #ecfdf5 !important;
+  box-shadow: 0 0 14px rgba(22, 163, 74, 0.16);
 }
 
 .resultWrong {
-  border-color: #991b1b !important;
-  background-color: #fecaca !important;
-  box-shadow: 0 0 15px rgba(153, 27, 27, 0.2);
+  border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+  box-shadow: 0 0 14px rgba(220, 38, 38, 0.16);
 }
 
 .resultMissed {
-  border-color: #BA7517 !important;
+  border-color: #d97706 !important;
   border-style: dashed !important;
-  background-color: #FFFBEB !important;
+  background-color: #fffbeb !important;
 }
 
 /* ── Result Banner ── */
@@ -273,7 +369,7 @@
 .earlyText {
   font-size: 18px;
   font-weight: 700;
-  color: #A32D2D;
+  color: var(--status-err-solid, #dc2626);
 }
 
 /* ── Animations ── */

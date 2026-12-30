@@ -2,7 +2,7 @@ import { normalizeCompanyName } from './company.mjs'
 import { normalizeText } from './records.mjs'
 
 export const ranks = ['Xuất sắc', 'Tốt', 'Khá', 'Trung bình', 'Kém']
-const colors = ['#087865', '#3677c2', '#8766c5', '#db8c24', '#c34445']
+const colors = ['#15803d', '#1d4ed8', '#b86e14', '#d97706', '#dc2626']
 export const watch = record => ['Trung bình', 'Kém'].includes(record.overall.rank)
 export const displayDate = date => date.split('-').reverse().join('/')
 const searchable = text => normalizeText(text).normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')

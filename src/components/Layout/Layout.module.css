@@ -399,22 +399,26 @@
   height: 36px;
   padding: 0 14px 0 36px;
   border-radius: 999px;
-  border: 1px solid #e5e8ef;
-  background: #fcfcfd;
+  border: 1px solid var(--border-control, #dfe3ec);
+  background: var(--surface-subtle, #f8f9fb);
   font-size: 13.5px;
-  color: #111827;
+  color: var(--text-black, #181c29);
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 
 .searchInput::placeholder {
-  color: #949db0;
+  color: var(--text-placeholder, #8c95a6);
+}
+
+.searchInput:hover:not(:focus) {
+  border-color: var(--border-control-hover, #cfd5e2);
 }
 
 .searchInput:focus {
   outline: none;
-  background: #ffffff;
-  border-color: #d0d7e4;
-  box-shadow: 0 0 0 3px rgba(244, 188, 113, 0.18);
+  background: var(--surface, #ffffff);
+  border-color: var(--brand-dark, #1b1e29);
+  box-shadow: var(--focus-ring, 0 0 0 3px rgba(244, 188, 113, 0.24));
 }
 
 .topbarActions {
@@ -450,6 +454,8 @@
   height: 32px;
   padding: 0 10px;
   border-radius: 999px;
+  background: var(--surface-subtle, #f8f9fb);
+  border: 1px solid var(--ceramic, #eceef3);
   font-size: 12px;
   font-weight: 600;
   color: #374151;

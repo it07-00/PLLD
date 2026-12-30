@@ -90,12 +90,14 @@ async function word({title,description,sections}){
   const z=new JSZip()
   z.file('[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
   z.file('_rels/.rels','<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
-  const para=(s,size=20,bold=false)=>'<w:p><w:pPr><w:spacing w:after="65"/></w:pPr><w:r><w:rPr>'+(bold?'<w:b/><w:color w:val="1E293B"/>':'')+'<w:sz w:val="'+size+'"/></w:rPr><w:t>'+xml(s).replace(/\n/g,'</w:t><w:br/><w:t>')+'</w:t></w:r></w:p>'
-  let body=para(title,32,true)+description.map(s=>para(s)).join('')
+  const font='<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'
+  const para=(s,size=22,bold=false)=>'<w:p><w:pPr><w:spacing w:before="40" w:after="60" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'+font+(bold?'<w:b/>':'')+'<w:color w:val="000000"/><w:sz w:val="'+size+'"/><w:szCs w:val="'+size+'"/></w:rPr><w:t xml:space="preserve">'+xml(s).replace(/\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r></w:p>'
+  const cellMar='<w:tblCellMar><w:top w:w="90" w:type="dxa"/><w:left w:w="130" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:right w:w="130" w:type="dxa"/></w:tblCellMar>'
+  let body=para(title,32,true)+description.map(s=>para(s,22)).join('')
   for(const {name,rows} of sections){
     const w=Math.floor(15100/rows[0].length)
-    body+=para(name,24,true)+'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="CBD5E1"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+rows[0].map(()=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'
-    body+=rows.map((row,i)=>'<w:tr>'+(i?'':'<w:trPr><w:tblHeader/></w:trPr>')+row.map(s=>'<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/>'+(i?'':'<w:shd w:fill="F1F5F9"/>')+'</w:tcPr>'+para(s,18,!i)+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>'
+    body+=para(name,24,true)+'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="94A3B8"/>').join('')+'</w:tblBorders>'+cellMar+'</w:tblPr><w:tblGrid>'+rows[0].map(()=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'
+    body+=rows.map((row,i)=>'<w:tr>'+(i?'':'<w:trPr><w:tblHeader/></w:trPr>')+row.map(s=>'<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/><w:vAlign w:val="center"/>'+(i?'':'<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>')+'</w:tcPr>'+para(s,20,!i)+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>'
   }
   z.file('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="850" w:left="850" w:bottom="850" w:right="850"/></w:sectPr></w:body></w:document>')
   return z.generateAsync({type:'blob',compression:'DEFLATE'})
@@ -103,22 +105,35 @@ async function word({title,description,sections}){
 async function excel({title,description,sections}){
   const { default: ExcelJS } = await import('exceljs')
   const wb=new ExcelJS.Workbook()
+  const thin={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}}
   sections.forEach(({name,rows},i)=>{
     const s=wb.addWorksheet((i+1+' '+name).replace(/[\\/?:*\[\]]/g,' ').slice(0,31))
     const width=rows[0].length
-    s.columns=rows[0].map((_,j)=>({width:Math.max(16,Math.min(52,...rows.slice(0,40).map(r=>r[j].length+3)))}))
+    s.columns=rows[0].map((_,j)=>({width:Math.max(18,Math.min(54,...rows.slice(0,40).map(r=>r[j].length+4)))}))
     for(const line of [title,...description,name]){
       const row=s.addRow([line])
       if(width>1)s.mergeCells(row.number,1,row.number,width)
-      row.font={bold:true,color:{argb:'FF1E293B'},size:row.number===1?14:11}
-      row.alignment={wrapText:true,vertical:'middle'};row.height=32
+      const isTitle=row.number===1
+      const isSectionTitle=line===name
+      row.font={name:'Times New Roman',bold:isTitle||isSectionTitle,color:{argb:'FF000000'},size:isTitle?14:11}
+      if(isTitle)row.getCell(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}
+      row.alignment={wrapText:true,vertical:'middle',horizontal:isTitle?'center':'left'};row.height=isTitle?34:28
     }
     s.views=[{state:'frozen',ySplit:s.rowCount+1}]
     rows.forEach((data,k)=>{
       const row=s.addRow(data)
       row.alignment={vertical:'middle',wrapText:true}
-      if(!k){row.font={bold:true,color:{argb:'FFFFFFFF'}};row.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E293B'}}}
-      row.height=Math.min(405,Math.max(26,...data.map((v,j)=>18*(Math.ceil(v.length/(s.columns[j].width-3))+v.split('\n').length-1))))
+      row.font={name:'Times New Roman',bold:!k,size:11,color:{argb:'FF000000'}}
+      row.eachCell({includeEmpty:true},(cell,col)=>{
+        if(col<=width){
+          cell.border=thin
+          if(!k){
+            cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}
+            cell.alignment={vertical:'middle',horizontal:'center',wrapText:true}
+          }
+        }
+      })
+      row.height=Math.min(405,Math.max(!k?30:26,...data.map((v,j)=>18*(Math.ceil(v.length/(s.columns[j].width-3))+v.split('\n').length-1))))
     })
     s.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}
   })
@@ -129,12 +144,20 @@ async function pdf({title,description,sections}){
     import('pdfmake/build/pdfmake'),
     import('pdfmake/build/vfs_fonts'),
   ])
-  const content=[{text:title,fontSize:17,bold:true,color:'#1e293b',margin:[0,0,0,7]},...description]
+  const content=[{text:title,fontSize:16,bold:true,color:'#000000',margin:[0,0,0,7]},...description]
   for(const {name,rows} of sections){
-    content.push({text:name,fontSize:12,bold:true,margin:[0,12,0,5],color:'#1e293b'},{
-      table:{headerRows:1,widths:rows[0].map(()=>'*'),body:rows.map((r,i)=>r.map(text=>i?text:{text,bold:true,color:'white',fillColor:'#1e293b'}))},layout:'lightHorizontalLines'})
+    content.push({text:name,fontSize:12,bold:true,margin:[0,12,0,5],color:'#000000'},{
+      table:{headerRows:1,widths:rows[0].map(()=>'*'),body:rows.map((r,i)=>r.map(text=>i?text:{text,bold:true,color:'#000000',fillColor:'#ffff00'}))},
+      layout:{
+        hLineColor:()=>'#cbd5e1',
+        vLineColor:()=>'#cbd5e1',
+        paddingLeft:()=>6,
+        paddingRight:()=>6,
+        paddingTop:()=>5,
+        paddingBottom:()=>5,
+      }})
   }
-  return new Promise(resolve=>pdfMake.createPdf({pageSize:'A4',pageOrientation:'landscape',defaultStyle:{font:'Roboto',fontSize:9},content,
+  return new Promise(resolve=>pdfMake.createPdf({pageSize:'A4',pageOrientation:'landscape',defaultStyle:{font:'Roboto',fontSize:9,color:'#000000'},content,
     footer:(n,total)=>({text:n+' / '+total,alignment:'center',fontSize:8})},null,null,fonts.pdfMake?.vfs||fonts).getBlob(resolve))
 }
 export async function download(report,format,id){

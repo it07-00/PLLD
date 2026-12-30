@@ -1740,14 +1740,13 @@ export default function SystemPortal({
                 </div>
                 <input
                   type="text"
-                  className={styles.searchBox}
-                  style={{ maxWidth: 220, height: 34, paddingLeft: 12 }}
+                  className={`${styles.searchBox} ${styles.searchBoxCompact}`}
                   placeholder="Tìm mã hoặc tên chỉ tiêu..."
                   value={ruleQuery}
                   onChange={e => setRuleQuery(e.target.value)}
                 />
               </div>
-              <div className={styles.tableWrap} style={{ maxHeight: 460, overflowY: 'auto' }}>
+              <div className={`${styles.tableWrap} ${styles.ruleTableScroll}`}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
@@ -1762,10 +1761,7 @@ export default function SystemPortal({
                       <tr
                         key={r.code}
                         onClick={() => setSelectedRule(r.code)}
-                        style={{
-                          cursor: 'pointer',
-                          background: activeRule?.code === r.code ? '#fff5e6' : undefined,
-                        }}
+                        className={`${styles.ruleRow} ${activeRule?.code === r.code ? styles.ruleRowActive : ''}`}
                       >
                         <td>
                           <GroupPill group={r.group} />
@@ -2615,7 +2611,7 @@ export default function SystemPortal({
                         <td>@{u.username}</td>
                         <td>{u.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}</td>
                         <td>
-                          <span className={`${styles.tag} ${u.isActive ? styles.tagGreen : ''}`}>
+                          <span className={`${styles.tag} ${u.isActive ? styles.tagGreen : styles.tagRed}`}>
                             {u.isActive ? 'Hoạt động' : 'Đã khóa'}
                           </span>
                         </td>

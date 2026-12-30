@@ -42,18 +42,18 @@ export function Select({ label, id, children, className = '', ...props }) {
   )
 }
 
-export function Badge({ label, color, className = '' }) {
+export function Badge({ label, color = '#4b5563', className = '' }) {
   return (
     <span
       className={`${styles.badge} ${className}`}
-      style={{ backgroundColor: `${color}12`, color: label === "Trung bình" ? "#854F0B" : color, borderColor: `${color}40` }}
+      style={{ backgroundColor: `${color}14`, color: label === 'Trung bình' ? '#b86e14' : color, borderColor: `${color}38` }}
     >
       {label}
     </span>
   )
 }
 
-export function MetricCard({ title, value, subtitle, icon, color = '#185FA5' }) {
+export function MetricCard({ title, value, subtitle, icon, color = '#e0912a' }) {
   return (
     <div className={styles.metricCard}>
       <div className={styles.metricIcon} style={{ backgroundColor: `${color}14`, color }}>
@@ -211,7 +211,7 @@ export function BarChart({ data, height = 180, barColor }) {
                 className={styles.bar}
                 style={{
                   height: barH,
-                  backgroundColor: barColor || d.color || '#185FA5',
+                  backgroundColor: barColor || d.color || '#1b1e29',
                 }}
               />
               <div className={styles.barXLabel}>{d.label}</div>
@@ -223,7 +223,7 @@ export function BarChart({ data, height = 180, barColor }) {
   )
 }
 
-export function ProgressBar({ value, max, color = '#185FA5', danger = false }) {
+export function ProgressBar({ value, max, color = '#e0912a', danger = false }) {
   const pct = Math.min(100, (value / max) * 100)
   return (
     <div className={styles.progressBar}>
@@ -231,7 +231,7 @@ export function ProgressBar({ value, max, color = '#185FA5', danger = false }) {
         className={styles.progressFill}
         style={{
           width: `${pct}%`,
-          backgroundColor: danger ? '#A32D2D' : color,
+          backgroundColor: danger ? '#dc2626' : color,
           transition: 'width 1s linear, background-color 0.3s',
         }}
       />

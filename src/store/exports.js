@@ -35,10 +35,10 @@ export async function exportExcel(records) {
     const infoCell = sheet.getCell('C2')
     infoCell.value = {
       richText: [
-        { font: { bold: true, size: 14 }, text: 'CÔNG TY TNHH DỊCH VỤ VÀ KỸ THUẬT MÔI TRƯỜNG BẢO CHÂU\n' },
-        { font: { size: 14 }, text: 'Đ/c: 180/40 Nguyễn Hữu Cảnh, Phường Thạnh Mỹ Tây, Thành phố Hồ Chí Minh, Việt Nam\n' },
-        { font: { size: 14 }, text: 'Tel: +84 915 449 148\n' },
-        { font: { size: 14 }, text: 'Email: info@baochauenvir.com' }
+        { font: { name: 'Times New Roman', bold: true, size: 14 }, text: 'CÔNG TY TNHH DỊCH VỤ VÀ KỸ THUẬT MÔI TRƯỜNG BẢO CHÂU\n' },
+        { font: { name: 'Times New Roman', size: 13 }, text: 'Đ/c: 180/40 Nguyễn Hữu Cảnh, Phường Thạnh Mỹ Tây, Thành phố Hồ Chí Minh, Việt Nam\n' },
+        { font: { name: 'Times New Roman', size: 13 }, text: 'Tel: +84 915 449 148\n' },
+        { font: { name: 'Times New Roman', size: 13 }, text: 'Email: info@baochauenvir.com' }
       ]
     }
     infoCell.alignment = { vertical: 'top', horizontal: 'left', wrapText: true }
@@ -46,8 +46,9 @@ export async function exportExcel(records) {
     sheet.mergeCells('A8:V8')
     const titleCell = sheet.getCell('A8')
     titleCell.value = 'KẾT QUẢ BÀI TEST'
-    sheet.getRow(8).height = 40
-    titleCell.font = { bold: true, size: 14, color: { argb: 'FFFF0000' } }
+    sheet.getRow(8).height = 38
+    titleCell.font = { name: 'Times New Roman', bold: true, size: 15, color: { argb: 'FF000000' } }
+    titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } }
     titleCell.alignment = { vertical: 'middle', horizontal: 'center' }
 
     const headers = [
@@ -60,9 +61,9 @@ export async function exportExcel(records) {
     // Format header row (Row 10)
     const headerRow = sheet.getRow(10)
     headerRow.values = headers
-    headerRow.font = { bold: true, size: 11 }
+    headerRow.font = { name: 'Times New Roman', bold: true, size: 11, color: { argb: 'FF000000' } }
     headerRow.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }
-    headerRow.height = 85
+    headerRow.height = 64
     headerRow.eachCell((cell) => {
       cell.fill = {
         type: 'pattern',
@@ -90,8 +91,10 @@ export async function exportExcel(records) {
 
       // Apply the same styling to every exported column.
       const styleRow = (row) => {
+        row.height = 24
         for (let i = 1; i <= headers.length; i++) {
           const cell = row.getCell(i)
+          cell.font = { name: 'Times New Roman', size: 11, color: { argb: 'FF000000' } }
           cell.border = {
             top: { style: 'thin' },
             left: { style: 'thin' },
@@ -166,36 +169,49 @@ export async function exportExcel(records) {
     })
 
     // Set optimized Column Widths (1-based)
-    sheet.getColumn(1).width = 4   // STT
-    sheet.getColumn(2).width = 20  // Họ tên
-    sheet.getColumn(3).width = 15  // Chức danh
-    sheet.getColumn(4).width = 11  // Ngày
-    sheet.getColumn(5).width = 5   // Tuổi
-    sheet.getColumn(6).width = 5   // Giới
-    sheet.getColumn(7).width = 6   // Thâm niên
-    sheet.getColumn(8).width = 12  // Học vấn (wrap)
-    sheet.getColumn(9).width = 12  // Bộ phận (wrap)
-    sheet.getColumn(10).width = 20  // Thời điểm test
+    sheet.getColumn(1).width = 6    // STT
+    sheet.getColumn(2).width = 24   // Họ tên
+    sheet.getColumn(3).width = 18   // Chức danh
+    sheet.getColumn(4).width = 13   // Ngày
+    sheet.getColumn(5).width = 7    // Tuổi
+    sheet.getColumn(6).width = 7    // Giới
+    sheet.getColumn(7).width = 9    // Thâm niên
+    sheet.getColumn(8).width = 15   // Học vấn (wrap)
+    sheet.getColumn(9).width = 16   // Bộ phận (wrap)
+    sheet.getColumn(10).width = 24  // Thời điểm test
     for (let i = 11; i <= 20; i++) {
-      sheet.getColumn(i).width = 6 // Lần 1-10 (Rất gọn)
+      sheet.getColumn(i).width = 8  // Lần 1-10
     }
-    sheet.getColumn(21).width = 10  // Avg
-    sheet.getColumn(22).width = 28  // Tên công ty
+    sheet.getColumn(21).width = 14  // Avg
+    sheet.getColumn(22).width = 30  // Tên công ty
 
     sheet.views = [{ state: 'frozen', ySplit: 10, xSplit: 2 }]
     sheet.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '10:10' }
     const summary = workbook.addWorksheet('TỔNG HỢP', { views: [{ state: 'frozen', ySplit: 1 }] })
     summary.columns = ['STT', 'Họ tên', 'Công ty', 'Đơn vị', 'Ngày', 'Giờ', 'Thời điểm', 'Thính (ms)', 'Thị (ms)', 'Trí nhớ / 6', 'Xếp loại'].map((header, i) => ({
-      header, width: [10, 28, 36, 22, 15, 10, 15, 15, 15, 15, 18][i],
+      header, width: [10, 28, 36, 22, 15, 11, 16, 15, 15, 15, 18][i],
     }))
     for (const { worker, tests, date, time, overall } of data) {
-      summary.addRow([worker.code, worker.name, worker.companyName, worker.unit, date, time, worker.timeline,
+      const sRow = summary.addRow([worker.code, worker.name, worker.companyName, worker.unit, date, time, worker.timeline,
         tests.sound?.avg, tests.visual?.avg, tests.memory?.score, overall?.rank])
+      sRow.height = 24
+      sRow.font = { name: 'Times New Roman', size: 11, color: { argb: 'FF000000' } }
+      sRow.alignment = { vertical: 'middle', wrapText: true }
+      sRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        if (colNumber <= 11) {
+          cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }
+        }
+      })
     }
     summary.autoFilter = 'A1:K1'
-    summary.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
-    summary.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF086756' } }
-    summary.getRow(1).height = 24
+    const sumHeader = summary.getRow(1)
+    sumHeader.font = { name: 'Times New Roman', bold: true, size: 11, color: { argb: 'FF000000' } }
+    sumHeader.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }
+    sumHeader.height = 30
+    sumHeader.eachCell((cell) => {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } }
+      cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }
+    })
     summary.getColumn(8).numFmt = summary.getColumn(9).numFmt = '0.0'
     const buffer = await workbook.xlsx.writeBuffer()
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })

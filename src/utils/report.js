@@ -151,21 +151,21 @@ export function printReport(record, settings, onError) {
         .report-num { font-size: 10pt; color: #333; }
         .section-title { font-size: 11pt; font-weight: bold; margin: 16px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #ccc; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-        .info-table td { padding: 4px 8px; font-size: 10pt; border: 1px solid #ddd; }
-        .result-table th, .result-table td { padding: 6px 8px; border: 1px solid #ccc; text-align: left; font-size: 10pt; }
-        .result-table th { background: #f0f0f0; }
+        .info-table td { padding: 6px 10px; font-size: 10.5pt; line-height: 1.45; border: 1px solid #999; }
+        .result-table th, .result-table td { padding: 7px 10px; border: 1px solid #999; text-align: left; font-size: 10.5pt; line-height: 1.45; }
+        .result-table th { background: #ffff00; color: #000; font-weight: bold; }
         .overall-box { text-align: center; border: 3px solid; border-radius: 8px; padding: 12px; margin: 16px auto; max-width: 300px; }
         .overall-label { font-size: 10pt; font-weight: bold; margin-bottom: 4px; }
         .overall-rank { font-size: 22pt; font-weight: bold; }
-        .recommendation-box { border: 1px solid #ccc; border-radius: 6px; padding: 10px; margin-bottom: 16px; background: #fafafa; }
+        .recommendation-box { border: 1px solid #999; border-radius: 6px; padding: 10px 12px; margin-bottom: 16px; background: #fafafa; line-height: 1.5; }
         .recommendation-box p { margin-top: 4px; }
         .detail-grid { display: flex; gap: 20px; }
         .detail-grid > div { flex: 1; }
-        .detail-grid h3 { font-size: 10pt; margin-bottom: 4px; }
-        .detail-table td { padding: 3px 8px; border: 1px solid #ddd; font-size: 10pt; }
-        .avg-row td { background: #f0f0f0; }
-        .criteria-table th, .criteria-table td { padding: 4px 8px; border: 1px solid #ccc; font-size: 9pt; text-align: center; }
-        .criteria-table th { background: #f0f0f0; }
+        .detail-grid h3 { font-size: 10.5pt; margin-bottom: 4px; }
+        .detail-table td { padding: 5px 10px; border: 1px solid #999; font-size: 10pt; line-height: 1.4; }
+        .avg-row td { background: #ffff00; color: #000; font-weight: bold; }
+        .criteria-table th, .criteria-table td { padding: 6px 10px; border: 1px solid #999; font-size: 9.5pt; text-align: center; line-height: 1.4; }
+        .criteria-table th { background: #ffff00; color: #000; font-weight: bold; }
         .signature-block { display: flex; justify-content: space-around; margin-top: 30px; }
         .sig-col { text-align: center; width: 200px; }
         .sig-note { font-size: 9pt; color: #666; font-style: italic; }

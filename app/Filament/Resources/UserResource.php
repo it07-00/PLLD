@@ -54,7 +54,7 @@ final class UserResource extends Resource
         return $table->columns([
             TextColumn::make('username')->label('Tên đăng nhập')->searchable()->sortable(),
             TextColumn::make('full_name')->label('Họ và tên')->searchable(),
-            TextColumn::make('role')->label('Vai trò')->badge()->formatStateUsing(fn ($state) => $state === 'admin' ? 'Quản trị viên' : 'Nhân viên'),
+            TextColumn::make('role')->label('Vai trò')->badge()->color(fn ($state) => $state === 'admin' ? 'warning' : 'gray')->formatStateUsing(fn ($state) => $state === 'admin' ? 'Quản trị viên' : 'Nhân viên'),
             IconColumn::make('is_active')->label('Hoạt động')->boolean(),
             TextColumn::make('created_at')->label('Ngày tạo')->dateTime('d/m/Y H:i')->sortable(),
         ])->recordActions([EditAction::make()->mutateDataUsing(self::withPassword(...))]);

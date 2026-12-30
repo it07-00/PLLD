@@ -65,7 +65,7 @@ export default function EnvironmentCatalog({catalog, rules, admin, save}) {
         <Field label="Ngày tra cứu" type="date" disabled={history} value={date} onChange={setDate} />
         <Field label="Tìm điều kiện, mã hoặc quy chuẩn" value={query} onChange={search} />
       </div>
-      <label><input type="checkbox" checked={history} onChange={e => setHistory(e.target.checked)} /> Xem mọi phiên bản, kể cả các lần cập nhật đã lên lịch</label>
+      <label className="oc-check-inline"><input type="checkbox" checked={history} onChange={e => setHistory(e.target.checked)} /> Xem mọi phiên bản, kể cả các lần cập nhật đã lên lịch</label>
       <Table key={code+date+query+history} size={12} heads={['Điều kiện', 'Căn cứ', 'Giới hạn', 'Hiệu lực từ', ...(admin ? ['Thao tác'] : [])]}
         rows={rows.map(s => [<span>{s.label}<br/><small>{s.id}</small></span>, s.ref, limitText(s, rule),
           <span>{s.from}{s.version && <small> · v{s.version}</small>}</span>,
@@ -88,7 +88,7 @@ export default function EnvironmentCatalog({catalog, rules, admin, save}) {
               options={{fixed:'Giới hạn cố định', ...(code === '8.1' ? {hours:'Hệ số / (số giờ + 2)'} : {frequency:'Hệ số / tần số MHz'})}}
               onChange={v => edit({...draft, formula:v === 'fixed' ? '' : v})}/>}
         </div>
-        {!draft.creating && <label><input type="checkbox" checked={draft.disabled} onChange={e => edit({...draft, disabled:e.target.checked})}/> Ngừng áp dụng từ ngày hiệu lực</label>}
+        {!draft.creating && <label className="oc-check-inline"><input type="checkbox" checked={draft.disabled} onChange={e => edit({...draft, disabled:e.target.checked})}/> Ngừng áp dụng từ ngày hiệu lực</label>}
         <p>Phiên bản này áp dụng đến khi có phiên bản tiếp theo của cùng mã. Nếu trùng ngày hiệu lực, lần lưu sau được ưu tiên.</p>
       </fieldset>}
     </Modal>

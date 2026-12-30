@@ -29,6 +29,7 @@ final class AdminPanelProvider extends PanelProvider
             ->brandName('Bảo Châu · Quản trị Kỹ thuật')
             ->brandLogo(asset('logo.png'))
             ->brandLogoHeight('2.25rem')
+            ->favicon(asset('logo.png'))
             ->font('Inter')
             ->sidebarCollapsibleOnDesktop()
             ->maxContentWidth('full')
@@ -43,6 +44,7 @@ final class AdminPanelProvider extends PanelProvider
             ])
             ->resources([UserResource::class, AuditResource::class])
             ->widgets([Overview::class])
+            ->renderHook(PanelsRenderHook::HEAD_END, static fn () => view('filament.theme'))
             ->renderHook(PanelsRenderHook::TOPBAR_END, static fn () => view('filament.logout'))
             ->middleware(['web', DisableBladeIconComponents::class, DispatchServingFilamentEvent::class])
             ->authMiddleware([PortalAccess::class, Authenticate::class], isPersistent: true);

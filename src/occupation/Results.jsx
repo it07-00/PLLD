@@ -874,20 +874,11 @@ export function Review(ctx) {
             {reviewModal && (
               <fieldset disabled={busy}>
                 {reviewModal.mode !== 'return' && (
-                  <label
-                    style={{
-                      display: 'flex',
-                      gap: 10,
-                      alignItems: 'flex-start',
-                      marginBottom: 14,
-                      cursor: 'pointer',
-                    }}
-                  >
+                  <label className="oc-verify-check">
                     <input
                       type="checkbox"
                       checked={reviewModal.verified}
                       onChange={e => setReviewModal(s => ({ ...s, verified: e.target.checked }))}
-                      style={{ marginTop: 3 }}
                     />
                     <span>
                       Đã đối chiếu quy mô mẫu, ba thời điểm, thiết bị, nguồn đại diện, mức tiếp xúc và điều kiện áp dụng phương pháp tính điểm tại khoản 1 Điều 4 Thông tư 03/2025/TT-BLĐTBXH.

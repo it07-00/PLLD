@@ -37,19 +37,34 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error, standar
   async function template() {
     const [{ default: ExcelJS }, { saveAs }] = await Promise.all([import('exceljs'), import('file-saver')])
     const wb = new ExcelJS.Workbook()
+    const styleHeader = row => {
+      row.height = 30
+      row.font = { name: 'Times New Roman', bold: true, size: 11, color: { argb: 'FF000000' } }
+      row.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }
+      row.eachCell(cell => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } }
+        cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }
+      })
+    }
     const sheet = wb.addWorksheet('Nhập liệu')
-    sheet.addRow(cols).font = { bold: true }
+    styleHeader(sheet.addRow(cols))
     sheet.columns.forEach(c => {
       c.width = 24
       c.numFmt = '@'
+      c.font = { name: 'Times New Roman', size: 11 }
     })
     sheet.views = [{ state: 'frozen', ySplit: 1 }]
     if (op === 'measures') {
       for (const n of [16, 17, 18]) sheet.getColumn(n).hidden = true
       const guide = wb.addWorksheet('Tra điều kiện')
-      guide.addRow(['Chỉ tiêu', 'Mã điều kiện', 'Điều kiện', 'Căn cứ', 'Từ ngày', 'Tham số', 'Trạng thái']).font = {bold: true}
-      for (const s of standards.rows) guide.addRow([s.code, s.id, s.label, s.ref, s.from,
-        s.formula === 'frequency' ? 'MHz' : s.formula === 'hours' ? 'Phút' : '', s.disabled ? 'Ngừng' : 'Áp dụng'])
+      styleHeader(guide.addRow(['Chỉ tiêu', 'Mã điều kiện', 'Điều kiện', 'Căn cứ', 'Từ ngày', 'Tham số', 'Trạng thái']))
+      for (const s of standards.rows) {
+        const gRow = guide.addRow([s.code, s.id, s.label, s.ref, s.from,
+          s.formula === 'frequency' ? 'MHz' : s.formula === 'hours' ? 'Phút' : '', s.disabled ? 'Ngừng' : 'Áp dụng'])
+        gRow.height = 24
+        gRow.font = { name: 'Times New Roman', size: 11, color: { argb: 'FF000000' } }
+        gRow.alignment = { vertical: 'middle', wrapText: true }
+      }
       guide.columns.forEach((c, i) => { c.width = [14, 22, 60, 54, 18, 16, 18][i] })
       guide.views = [{state: 'frozen', ySplit: 1}]
       guide.autoFilter = 'A1:G1'

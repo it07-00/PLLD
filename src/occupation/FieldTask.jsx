@@ -42,7 +42,7 @@ export default function FieldTask({api,params}) {
     {finished ? <Panel title="Đã hoàn tất phiếu" sub="Kết quả đã được lưu trên máy chủ.">
       <div className="oc-actions">
         {task.next&&<a className="field-next" href={next.href}>Người tiếp theo cùng ca →</a>}
-        <a href={back.href}>Về danh sách</a>
+        <a className="field-back" href={back.href}>Về danh sách</a>
       </div>
     </Panel> : task&&<fieldset disabled={busy}>
       <Survey field fixedGroup={group} plan={task.plan} devices={task.devices} busy={busy}

@@ -39,8 +39,8 @@ export function scoreMemory(selected, targets) {
 }
 
 export function rankMemory(score) {
-  if (score >= 6) return { label: 'Xuất sắc', color: '#0F6E56' }
-  if (score >= 4) return { label: 'Khá', color: '#854F0B' }
-  if (score >= 2) return { label: 'Trung bình', color: '#BA7517' }
-  return { label: 'Kém', color: '#A32D2D' }
+  if (score >= 6) return { label: 'Xuất sắc', color: '#15803d' }
+  if (score >= 4) return { label: 'Khá', color: '#b86e14' }
+  if (score >= 2) return { label: 'Trung bình', color: '#d97706' }
+  return { label: 'Kém', color: '#dc2626' }
 }

@@ -107,21 +107,25 @@
 }
 
 .backBtn {
-  background: #ffffff;
-  border: 1px solid #e4e7ee;
-  border-radius: 7px;
-  height: 34px;
-  padding: 0 13px;
-  color: #181c29;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border-control, #dfe3ec);
+  border-radius: var(--btn-radius, 8px);
+  height: 36px;
+  padding: 0 14px;
+  color: var(--text-black, #181c29);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   font-family: inherit;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   transition: background 0.15s, border-color 0.15s;
 }
-.backBtn:hover { background: #f8f9fb; border-color: #cfd5e2; }
+.backBtn:hover {
+  background: var(--surface-subtle, #f8f9fb);
+  border-color: var(--border-control-hover, #cfd5e2);
+}
 
 .detailOverall {
   border-left: 4px solid #f4bc71 !important;

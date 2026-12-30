@@ -657,53 +657,42 @@ export function Dashboard({ jobs, allWorkers, go }) {
   return (
     <>
       {/* 2x2 Summary KPI Cards + 5 Progress Bars matching Image 3 */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
-          gap: 16,
-          marginBottom: 16,
-        }}
-      >
-        <div className="oc-panel" style={{ marginBottom: 0 }}>
-          <div className="oc-line" style={{ marginBottom: 14 }}>
+      <div className="oc-dash-grid">
+        <div className="oc-panel">
+          <div className="oc-line">
             <h3>Tổng quan dự án</h3>
             <button className="primary" onClick={() => go(jobs.length ? 'workers' : 'survey-jobs')}>
               {jobs.length ? 'Danh sách mẫu NLĐ →' : '+ Thêm nghề khảo sát'}
             </button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div style={{ padding: 14, borderRadius: 9, background: '#fafaf9', border: '1px solid #eceef3' }}>
-              <div style={{ fontSize: 13, color: '#5b6475', fontWeight: 600 }}>Nghề, công việc</div>
-              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', margin: '4px 0 2px', lineHeight: 1.2 }}>{list.length}</strong>
-              <div style={{ fontSize: 12.5, color: '#6c7486' }}>{approved} hồ sơ đã phê duyệt</div>
+          <div className="oc-kpi-grid2">
+            <div className="oc-kpi-tile">
+              <div className="oc-kpi-tile-label">Nghề, công việc</div>
+              <strong>{list.length}</strong>
+              <div className="oc-kpi-tile-sub">{approved} hồ sơ đã phê duyệt</div>
             </div>
-            <div style={{ padding: 14, borderRadius: 9, background: '#fafaf9', border: '1px solid #eceef3' }}>
-              <div style={{ fontSize: 13, color: '#5b6475', fontWeight: 600 }}>Tổng NLĐ (N)</div>
-              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', margin: '4px 0 2px', lineHeight: 1.2 }}>
-                {totalPop.toLocaleString('vi-VN')}
-              </strong>
-              <div style={{ fontSize: 12.5, color: '#6c7486' }}>Cần tối thiểu {totalReq} mẫu</div>
+            <div className="oc-kpi-tile">
+              <div className="oc-kpi-tile-label">Tổng NLĐ (N)</div>
+              <strong>{totalPop.toLocaleString('vi-VN')}</strong>
+              <div className="oc-kpi-tile-sub">Cần tối thiểu {totalReq} mẫu</div>
             </div>
-            <div style={{ padding: 14, borderRadius: 9, background: '#fafaf9', border: '1px solid #eceef3' }}>
-              <div style={{ fontSize: 13, color: '#5b6475', fontWeight: 600 }}>Mẫu đại diện</div>
-              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', margin: '4px 0 2px', lineHeight: 1.2 }}>
-                {count.toLocaleString('vi-VN')}
-              </strong>
-              <div style={{ fontSize: 12.5, color: '#6c7486' }}>{done} phiếu hoàn tất B &amp; C</div>
+            <div className="oc-kpi-tile">
+              <div className="oc-kpi-tile-label">Mẫu đại diện</div>
+              <strong>{count.toLocaleString('vi-VN')}</strong>
+              <div className="oc-kpi-tile-sub">{done} phiếu hoàn tất B &amp; C</div>
             </div>
-            <div style={{ padding: 14, borderRadius: 9, background: '#fff9f0', border: '1px solid #f2d5a4' }}>
-              <div style={{ fontSize: 13, color: '#9a5b0a', fontWeight: 600 }}>Hoàn thành</div>
-              <strong style={{ fontSize: 24, fontWeight: 700, display: 'block', margin: '4px 0 2px', lineHeight: 1.2, color: '#9a5b0a' }}>
-                {overallPct}%
-              </strong>
-              <div style={{ fontSize: 12.5, color: '#b86e14' }}>Tiến độ chung dự án</div>
+            <div className="oc-kpi-tile oc-kpi-tile-accent">
+              <div className="oc-kpi-tile-label">Hoàn thành</div>
+              <strong>{overallPct}%</strong>
+              <div className="oc-kpi-tile-sub">Tiến độ chung dự án</div>
             </div>
           </div>
         </div>
 
-        <div className="oc-panel" style={{ marginBottom: 0 }}>
-          <h3 style={{ marginBottom: 14 }}>Tiến độ thực hiện song song</h3>
+        <div className="oc-panel">
+          <div className="oc-line">
+            <h3>Tiến độ thực hiện song song</h3>
+          </div>
           {[
             ['Khảo sát & Lập mẫu', surveyStagePct, `${list.length} nghề`],
             ['Nhóm A (Môi trường)', aPct, `${aLinked}/${count} mẫu liên kết đo`],
@@ -711,11 +700,11 @@ export function Dashboard({ jobs, allWorkers, go }) {
             ['Nhóm C (Ecgônômi)', cPct, `${cDone}/${count} phiếu`],
             ['Phân loại nghề', classPct, `${classified}/${list.length} nghề`],
           ].map(([label, val, note]) => (
-            <div className="oc-progress" key={label} style={{ margin: '10px 0' }}>
-              <span style={{ fontWeight: 600, color: '#181c29' }}>{label}</span>
+            <div className="oc-progress" key={label}>
+              <span className="oc-progress-label">{label}</span>
               <progress max={100} value={val} />
               <b>
-                {val}% <small style={{ fontWeight: 400, color: '#6c7486' }}>({note})</small>
+                {val}% <small className="oc-progress-note">({note})</small>
               </b>
             </div>
           ))}

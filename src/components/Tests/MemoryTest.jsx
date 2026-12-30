@@ -82,7 +82,7 @@ export default function MemoryTest({ onComplete, onProgress, initialState, conti
   return (
     <Card className={styles.testCard}>
       <div className={styles.testHeader}>
-        <h2 className={styles.testTitle}><Brain size={22} style={{verticalAlign:'middle',marginRight:8}} />Trí nhớ</h2>
+        <h2 className={styles.testTitle}><Brain size={22} />Trí nhớ</h2>
         {phase === PHASES.SELECT && (
           <span className={styles.counter}>Đã chọn: {selected.length}/6</span>
         )}
@@ -111,7 +111,7 @@ export default function MemoryTest({ onComplete, onProgress, initialState, conti
               }} 
             />
           </div>
-          <div className={styles.timerText} style={{ color: timer <= 5 ? '#A32D2D' : '#374151' }}>
+          <div className={styles.timerText} style={{ color: timer <= 5 ? '#dc2626' : '#374151' }}>
             {phase === PHASES.MEMORIZE ? `⏱ Ghi nhớ: ${timer}s` : `⏱ Thời gian còn lại: ${timer}s`}
           </div>
         </div>

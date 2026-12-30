@@ -4,28 +4,28 @@ const RANK_SCORE = {
 }
 
 export function rankSound(avgMs) {
-  if (avgMs < 200) return { label: 'Xuất sắc', color: '#0F6E56' }
-  if (avgMs < 280) return { label: 'Tốt', color: '#185FA5' }
-  if (avgMs < 380) return { label: 'Trung bình', color: '#854F0B' }
-  return { label: 'Chậm', color: '#A32D2D' }
+  if (avgMs < 200) return { label: 'Xuất sắc', color: '#15803d' }
+  if (avgMs < 280) return { label: 'Tốt', color: '#1d4ed8' }
+  if (avgMs < 380) return { label: 'Trung bình', color: '#b86e14' }
+  return { label: 'Chậm', color: '#dc2626' }
 }
 
 export function rankVisual(avgMs) {
-  if (avgMs < 250) return { label: 'Xuất sắc', color: '#0F6E56' }
-  if (avgMs < 350) return { label: 'Tốt', color: '#185FA5' }
-  if (avgMs < 450) return { label: 'Trung bình', color: '#854F0B' }
-  return { label: 'Chậm', color: '#A32D2D' }
+  if (avgMs < 250) return { label: 'Xuất sắc', color: '#15803d' }
+  if (avgMs < 350) return { label: 'Tốt', color: '#1d4ed8' }
+  if (avgMs < 450) return { label: 'Trung bình', color: '#b86e14' }
+  return { label: 'Chậm', color: '#dc2626' }
 }
 
 export function calcOverallRank(memoryRank, soundRank, visualRank) {
   const ranks = [memoryRank, soundRank, visualRank].filter(r => r && RANK_SCORE[r] !== undefined)
-  if (ranks.length === 0) return { label: 'Kém', color: '#A32D2D' }
+  if (ranks.length === 0) return { label: 'Kém', color: '#dc2626' }
   const avg = ranks.reduce((sum, r) => sum + RANK_SCORE[r], 0) / ranks.length
-  if (avg >= 4.5) return { label: 'Xuất sắc', color: '#0F6E56' }
-  if (avg >= 3.5) return { label: 'Tốt', color: '#185FA5' }
-  if (avg >= 2.5) return { label: 'Khá', color: '#854F0B' }
-  if (avg >= 1.5) return { label: 'Trung bình', color: '#BA7517' }
-  return { label: 'Kém', color: '#A32D2D' }
+  if (avg >= 4.5) return { label: 'Xuất sắc', color: '#15803d' }
+  if (avg >= 3.5) return { label: 'Tốt', color: '#1d4ed8' }
+  if (avg >= 2.5) return { label: 'Khá', color: '#b86e14' }
+  if (avg >= 1.5) return { label: 'Trung bình', color: '#d97706' }
+  return { label: 'Kém', color: '#dc2626' }
 }
 
 export function getRecommendation(overallLabel) {

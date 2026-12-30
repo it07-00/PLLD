@@ -17,9 +17,9 @@ function CornerDecor({ className, idPrefix }) {
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="20" x2="340" y2="340" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#bce6ee" />
-          <stop offset="50%" stopColor="#c9d4f8" />
-          <stop offset="100%" stopColor="#f2c6de" />
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="52%" stopColor="#f4bc71" />
+          <stop offset="100%" stopColor="#e5e7eb" />
         </linearGradient>
         <pattern id={patId} width="22" height="22" patternUnits="userSpaceOnUse">
           <circle cx="4" cy="4" r="1.3" fill="#ffffff" fillOpacity="0.65" />
@@ -59,7 +59,7 @@ export default function Login({ onSuccess, previous, onCancel }) {
           ? 3
           : 4
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async e => {
     e.preventDefault()
     if (!username.trim() || !password) {
       setError('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.')
@@ -89,11 +89,19 @@ export default function Login({ onSuccess, previous, onCancel }) {
       <div className={styles.card}>
         <div className={styles.brand}>
           <div className={styles.brandLockup}>
-            <img src={`data:image/png;base64,${LOGO_BASE64}`} alt="Bảo Châu" className={styles.logo} />
-            <h1 className={styles.title}>PHÂN LOẠI LAO ĐỘNG</h1>
+            <div className={styles.logoFrame}>
+              <img src={`data:image/png;base64,${LOGO_BASE64}`} alt="Bảo Châu" className={styles.logo} />
+            </div>
+            <div className={styles.brandMeta}>
+              <span className={styles.brandKicker}>MÔI TRƯỜNG BẢO CHÂU</span>
+              <h1 className={styles.title}>PHÂN LOẠI LAO ĐỘNG</h1>
+            </div>
           </div>
+          <p className={styles.caption}>
+            Hệ thống quản lý khảo sát, đo kiểm và xếp loại điều kiện lao động theo Thông tư 03/2025/TT-BLĐTBXH
+          </p>
           {previous && (
-            <p className={styles.subtitle}>
+            <p className={styles.sessionNotice}>
               Phiên làm việc đã hết hạn. Vui lòng nhập lại mật khẩu để tiếp tục.
             </p>
           )}
@@ -143,7 +151,9 @@ export default function Login({ onSuccess, previous, onCancel }) {
               {[1, 2, 3, 4].map(step => (
                 <span
                   key={step}
-                  className={`${styles.meterBar} ${pwLevel >= step ? styles.meterActive : ''}`}
+                  className={`${styles.meterBar} ${
+                    pwLevel >= step ? (pwLevel >= 3 ? styles.meterStrong : styles.meterActive) : ''
+                  }`}
                 />
               ))}
             </div>

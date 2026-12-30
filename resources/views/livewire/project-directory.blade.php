@@ -49,7 +49,7 @@
                         <small>{{ $job->done }} / {{ $job->workers_count }} phiếu hoàn tất</small>
                         <progress aria-label="Tiến độ nghề" value="{{ $job->done }}" max="{{ max(1,$job->workers_count) }}"></progress>
                     </div>
-                    <span class="pill {{ $job->state==='approved'?'done':'draft' }}">{{ $labels[$job->state] }}</span>
+                    <span class="pill {{ $job->state==='approved'?'done':($job->state==='calculated'?'info':'draft') }}">{{ $labels[$job->state] }}</span>
                     @php
                         $left=$job->workers_count-$job->done;
                         $step=match(true) {
@@ -59,7 +59,7 @@
                             default=>6,
                         };
                     @endphp
-                    <a href="{{ route('workspace',['project'=>$project->id,'job'=>$job->id,'step'=>$step,'pending'=>(int)($left && $step===2)]) }}">{{ [2=>$left?'Còn '.$left.' phiếu':'Danh sách',6=>'Kiểm tra dữ liệu',8=>'Xem xét hồ sơ',9=>'Xuất báo cáo'][$step] }} →</a>
+                    <a class="secondary" href="{{ route('workspace',['project'=>$project->id,'job'=>$job->id,'step'=>$step,'pending'=>(int)($left && $step===2)]) }}">{{ [2=>$left?'Còn '.$left.' phiếu':'Danh sách',6=>'Kiểm tra dữ liệu',8=>'Xem xét hồ sơ',9=>'Xuất báo cáo'][$step] }} →</a>
                 </div>
                 @endforeach
             @endif
