@@ -317,6 +317,6 @@ final class OccRepository
         $meta = $this->projectMeta($project);
         $devices = $this->sharedDevices();
 
-        return compact('jobs', 'workers', 'members', 'meta', 'devices');
+        return compact('jobs', 'workers', 'members', 'meta', 'devices') + ['standards' => EnvironmentStandards::catalog($this)];
     }
 }

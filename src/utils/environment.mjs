@@ -8,9 +8,67 @@ export function readingFields(code, mode = 'raw') {
   const raw = mode === 'raw' && conversionKind(code)
   return {
     code, values: [], readingMode: raw ? 'raw' : 'converted',
-    standardLimit: raw && String(code) === '5' ? '85' : '',
-    standardRef: '', readingUnit: raw && conversionKind(code) === 'ratio' ? 'mg/m³' : '',
+    standardLimit: '', standardRef: '', readingUnit: '', appliedRef: '',
+    standardId: raw || !conversionKind(code) ? '' : undefined, standardParameter: undefined, standardVersion: undefined,
   }
+}
+
+export function activeStandards(rows, code, date, includeDisabled = false) {
+  const latest = new Map()
+  for (const item of rows) {
+    if (item.code !== String(code) || item.from > date) continue
+    const prev = latest.get(item.id)
+    if (!prev || item.from >= prev.from) latest.set(item.id, item)
+  }
+  return [...latest.values()].filter(item => includeDisabled || !item.disabled)
+}
+
+export function measurementDate(data) {
+  return data.times?.[0]?.slice(0, 10) || new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
+}
+
+export function resolveStandard(rows, data) {
+  const items = activeStandards(rows, data.code, measurementDate(data))
+  const auto = data.standardId != null
+  if (!auto) return {items, data}
+  // A custom direct-scoring rule may not have an environmental reference.
+  if (!conversionKind(data.code) && !rows.some(s => s.code === String(data.code)))
+    return {items, data: {...data, standardId: undefined}}
+  const id = data.standardId || (String(data.code) === '5' ? 'noise-0' : items.length === 1 ? items[0].id : '')
+  const item = items.find(x => x.id === id)
+  if (data.editId && data.standardVersion) return {items, item, data, saved: true}
+  const cleared = {...data, standardLimit: '', standardRef: '', readingUnit: '', appliedRef: '', standardVersion: undefined}
+  if (!item) return {items, data: cleared, error: items.length ? 'Chọn điều kiện phù hợp với phép đo.' : 'Chưa có quy chuẩn hiệu lực cho ngày đo.'}
+  const param = numeric(data.standardParameter)
+  let ref = item.ref + ' · ' + item.label
+  const result = {...cleared, standardId: id, standardVersion: item.from + '/' + (item.version || 0)}
+  if (item.limit == null) return {items, item, data: {...result, appliedRef: ref}}
+  let limit = item.limit
+  if (item.formula === 'frequency') {
+    if (!(id === 'mid' ? param > 0.065 && param <= 1 : param > 1 && param <= 10))
+      return {items, item, data: cleared, error: 'Nhập tần số MHz trong dải đã chọn.'}
+    limit /= param
+    ref += ' · ' + param + ' MHz'
+  } else if (item.formula === 'hours') {
+    if (!(param >= 30 && param <= 480)) return {items, item, data: cleared, error: 'Nhập thời gian tiếp xúc từ 30 đến 480 phút.'}
+    limit /= param / 60 + 2
+    ref += ' · ' + param + ' phút'
+  }
+  return {items, item, data: {...result, readingMode: 'raw', standardLimit: limit, standardRef: ref, readingUnit: item.unit}}
+}
+
+export function importStandard(rows, code, times, columns, line) {
+  const [mode, limit, ref, unit, id = '', parameter] = columns
+  if (mode === 'converted' && conversionKind(code)) {
+    if (id || parameter) throw Error('Dòng ' + line + ' đã quy đổi, không chọn thêm điều kiện.')
+    return importReading(code, columns, false, line)
+  }
+  if ((mode && mode !== 'raw' && mode !== 'converted') || limit || ref || unit)
+    throw Error('Dòng ' + line + ' cần để trống giới hạn, căn cứ và đơn vị để tra tự động.')
+  const {data, error} = resolveStandard(rows, {...readingFields(code), times, standardId: id, standardParameter: parameter})
+  if (error) throw Error('Dòng ' + line + ' · ' + error)
+  const {values, ...fields} = data
+  return fields
 }
 
 export function importReading(code, columns, legacy, line) {

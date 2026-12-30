@@ -68,9 +68,15 @@ final class ProjectService
         if ($op === 'sharedCatalog') {
             $sub = field($b, 'sub', 20, false);
             if ($sub === '') {
-                return ['rules' => $db->sharedRules(), 'devices' => $db->sharedDevices()];
+                return ['rules' => $db->sharedRules(), 'devices' => $db->sharedDevices(), 'standards' => EnvironmentStandards::catalog($db)];
             }
             $this->occAccess($admin);
+            if ($sub === 'standards') {
+                $this->db->table('plld_settings')->insertOrIgnore(['id' => EnvironmentStandards::KEY, 'payload' => '[]', 'updated_at' => gmdate('c'), 'server_updated_ms' => 0]);
+                $this->db->table('plld_settings')->where('id', EnvironmentStandards::KEY)->lockForUpdate()->first();
+
+                return ['standards' => EnvironmentStandards::save($db, $b)];
+            }
             if ($sub === 'rule') {
                 $r = $this->validatedRule($b['rule'] ?? null);
                 $rules = $db->sharedRules();
@@ -692,6 +698,7 @@ final class ProjectService
             $code = field($row, 'code', 40);
             $r = $job['rules'][$code] ?? null;
             insist($r && $r['group'] === 'A', 'Không có mã A này trong danh mục.');
+            $row = EnvironmentStandards::apply(EnvironmentStandards::catalog($db), $row, $r, unpackOcc($old['payload']));
             measureResult($r, $row);
             $pos = $db->position($jid, field($row, 'position', 140));
             $shift = field($row, 'shift', 64);
@@ -704,7 +711,7 @@ final class ProjectService
                 'pick' => $row['pick'],
                 'basis' => field($row, 'basis'),
             ];
-            foreach (['humidity', 'wind', 'scope', 'readingMode', 'standardLimit', 'standardRef', 'readingUnit'] as $optKey) {
+            foreach (['humidity', 'wind', 'scope', 'readingMode', 'standardLimit', 'standardRef', 'readingUnit', 'standardId', 'standardVersion', 'standardParameter', 'appliedRef'] as $optKey) {
                 if (($row[$optKey] ?? '') !== '') {
                     $payloadData[$optKey] = $row[$optKey];
                 }
@@ -737,6 +744,7 @@ final class ProjectService
             $db->sql('DELETE FROM occ_exposures WHERE worker=?', [$w['id']]);
         }
         $devices = $op === 'measures' ? array_column($db->sharedDevices(), null, 'code') : [];
+        $standards = $op === 'measures' ? EnvironmentStandards::catalog($db) : [];
         $totalMinutes = 0;
         foreach ($rows as $i => $row) {
             try {
@@ -750,6 +758,7 @@ final class ProjectService
                     $code = field($row, 'code', 40);
                     $r = $job['rules'][$code] ?? null;
                     insist($r && $r['group'] === 'A', 'Không có mã A này trong danh mục.');
+                    $row = EnvironmentStandards::apply($standards, $row, $r);
                     measureResult($r, $row);
                     $pos = $db->position($jid, field($row, 'position', 140));
                     $rows[$i] = $row = DeviceCatalog::attach($devices, $row, 'A', $row['times']);

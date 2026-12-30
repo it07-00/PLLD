@@ -12,6 +12,7 @@ use App\Http\Middleware\PortalAccess;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationItem;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -35,6 +36,11 @@ final class AdminPanelProvider extends PanelProvider
             ->darkMode(false)
             ->colors(['primary' => Color::Amber])
             ->pages([Dashboard::class, Projects::class])
+            ->navigationItems([
+                NavigationItem::make('Quy chuẩn nhóm A')
+                    ->icon('heroicon-o-adjustments-horizontal')
+                    ->url(fn () => route('workspace', ['page' => 'catalog', 'tab' => 'standards'])),
+            ])
             ->resources([UserResource::class, AuditResource::class])
             ->widgets([Overview::class])
             ->renderHook(PanelsRenderHook::TOPBAR_END, static fn () => view('filament.logout'))

@@ -58,6 +58,26 @@ foreach ([['5', 119, 1], ['5', 120, 0], ['4', 239, 1], ['4', 240, 0]] as [$c,$t,
 expect(adjustment($r[5], 119, 480, ['limit' => 200, 'reference' => 'Q'])['minus'] === 0);
 expect(scoreAnswer($r['1.1.1a'], ['value' => 32, 'humidity' => 91, 'wind' => 0])['base'] === 4);
 $times = ['2026-01-01T08:00', '2026-01-01T10:00', '2026-01-01T12:00'];
+$catalog = ['rows' => EnvironmentDefaults::rows()];
+foreach ($r as $rule) {
+    if ($rule['group'] === 'A') {
+        expect(in_array($rule['code'], array_column($catalog['rows'], 'code'), true), 'Missing standard '.$rule['code']);
+    }
+}
+foreach ([['5', 'noise-0', '', 85], ['5', 'noise-1', '', 88], ['3', 'naoh', '', 0.5], ['4', 'dust-3-1', '', 3],
+    ['6.2', 'vertical-2', '', 2.5], ['7.1', 'high', 2, 307], ['7.2', 'mid', '0,5', 3.2], ['8.1', 'hours', 480, 5]] as [$code, $standardId, $standardParameter, $limit]) {
+    $result = EnvironmentStandards::apply($catalog, compact('times', 'standardId', 'standardParameter'), $r[$code]);
+    expect($result['standardLimit'] == $limit, 'Environmental limit '.$code);
+}
+$scheduled = EnvironmentStandards::apply($catalog, ['times' => ['2027-04-09T07:00', '2027-04-09T09:00', '2027-04-09T11:00'], 'standardId' => 'naoh'], $r[3]);
+expect($scheduled['standardLimit'] == 2 && str_contains($scheduled['standardRef'], '31:2026'));
+foreach ([['7.1', 'high', 0.5], ['8.1', 'hours', 0], ['4', 'noise-0', '']] as [$code, $standardId, $standardParameter]) {
+    try {
+        EnvironmentStandards::apply($catalog, compact('times', 'standardId', 'standardParameter'), $r[$code]);
+        throw new Exception('Invalid condition accepted');
+    } catch (DomainException $e) {
+    }
+}
 $rawInput = compact('times') + ['pick' => 2, 'basis' => 'QA', 'readingMode' => 'raw', 'standardRef' => 'QA'];
 foreach ([['5', '99,3', 85, 14.3, 5], ['5', 100, 85, 15, 5], ['5', 100.01, 85, 15.01, 6],
     ['4', '0,454', 0.227, 2, 3], ['3', 0.75, 0.5, 1.5, 3], ['6.1', 3.4, 2, 1.4, 4]] as [$code, $reading, $limit, $value, $base]) {

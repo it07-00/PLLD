@@ -6,10 +6,10 @@
 
 ## Cập nhật sau rà soát — mục 2.3, phát hiện 03
 
-Trong **Nhóm A → Thêm bộ đo**, chọn **Số đo thực tế**. Nhập ba kết quả, chọn lần đại diện, kiểm tra giới hạn và ghi căn cứ áp dụng. Ví dụ tiếng ồn có lần đại diện 99,3 dBA và giới hạn 85 dBA thì mức vượt là 14,3 dBA, tương ứng 5 điểm gốc. Giá trị 85 chỉ là gợi ý có thể sửa. Điểm cuối còn phụ thuộc thời gian tiếp xúc.
+Trong **Nhóm A → Thêm bộ đo**, chọn **Số đo thực tế**. Nhập ba thời điểm, chọn điều kiện áp dụng, nhập kết quả và chọn lần đại diện. Kiểm tra giới hạn hiện ra và ghi căn cứ chọn lần đo. Ví dụ tiếng ồn 8 giờ có lần đại diện 99,3 dBA và giới hạn 85 dBA thì mức vượt là 14,3 dBA, tương ứng 5 điểm gốc. Điểm cuối còn phụ thuộc thời gian tiếp xúc. Xem [cách tra và quản trị quy chuẩn](quy-chuan-nhom-a.md).
 
 - Mã 3 và 4 dùng tỷ số nồng độ đo được trên giới hạn cùng đơn vị. Mã 1.3, 2.1, 5, 6.1, 6.2, 7.1, 7.2, 8.1, 8.2 dùng hiệu số đo và giới hạn. Với phép trừ, nếu không vượt hoặc không khớp thang điểm, hệ thống chặn lưu bộ đo để tính điểm.
-- Trong mẫu Excel mới, dùng `raw` cho số đo thực tế và điền giới hạn, căn cứ, đơn vị nồng độ nếu áp dụng. Dùng `converted` nếu ba kết quả đã quy đổi và để trống các cột giới hạn, căn cứ giới hạn, đơn vị nồng độ.
+- Trong mẫu Excel mới, tra mã ở trang **Tra điều kiện**. Dùng `raw` cho số đo thực tế, `converted` cho kết quả đã quy đổi. Mẫu 18 cột cũ vẫn dùng giới hạn và căn cứ nhập tay.
 - Mẫu Excel 14 cột và bộ đo cũ được hiểu là đã quy đổi. Nếu từng nhập nhầm số đo tuyệt đối vào ô mức vượt thì cần kiểm tra lại biên bản và sửa thủ công khi hồ sơ cho phép. Không tự động tính lại hồ sơ đã duyệt.
 
 ## 1. Kết luận và phạm vi giữ lại

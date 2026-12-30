@@ -224,6 +224,44 @@ final class ProjectIntegrityTest extends TestCase
         $this->requestProject('open', compact('job'))->assertJsonPath('measures.0.payload.device.serial', 'SN1');
     }
 
+    public function test_environment_standards_are_versioned_and_pinned_to_the_measurement(): void
+    {
+        $job = $this->createJob();
+        $row = ['code' => '5', 'position' => 'Máy A', 'shift' => '1', 'standardId' => 'noise-0',
+            'times' => ['2026-04-01T08:00', '2026-04-01T10:00', '2026-04-01T12:00'],
+            'values' => [95, '99,3', 97], 'pick' => 2, 'basis' => 'Test', 'standardLimit' => 70, 'standardRef' => 'wrong'];
+        $this->requestProject('measures', ['job' => $job, 'revision' => 1, 'rows' => [$row]])->assertOk();
+        $measure = $this->requestProject('open', compact('job'))->assertJsonPath('measures.0.payload.standardLimit', 85)->json('measures.0');
+        $this->assertStringContainsString('QCVN 24', $measure['payload']['standardRef']);
+        $input = ['sub' => 'standards', 'revision' => 0, 'standard' => [
+            'code' => '5', 'id' => 'noise-0', 'from' => '2026-04-01', 'label' => '8h', 'limit' => 84, 'ref' => 'Test',
+        ]];
+        $this->requestProject('sharedCatalog', $input)->assertOk()->assertJsonPath('standards.revision', 1);
+        $this->requestProject('sharedCatalog', $input)->assertConflict();
+        $this->requestProject('home')->assertJsonPath('standards.revision', 1);
+        $saved = $measure['payload'];
+        $saved['standardLimit'] = 50;
+        $this->requestProject('editMeasure', ['job' => $job, 'revision' => 2, 'id' => $measure['id'], 'row' => $saved])->assertOk();
+        $row['position'] = 'Máy B';
+        $this->requestProject('measures', ['job' => $job, 'revision' => 3, 'rows' => [$row]])->assertOk();
+        $byPosition = collect($this->requestProject('open', compact('job'))->json('measures'))->keyBy('positionName');
+        $this->assertSame(85, $byPosition['Máy A']['payload']['standardLimit']);
+        $this->assertSame(84, $byPosition['Máy B']['payload']['standardLimit']);
+    }
+
+    public function test_only_admin_can_change_environment_limits_and_invalid_profiles_are_rejected(): void
+    {
+        $input = ['sub' => 'standards', 'revision' => 0, 'standard' => [
+            'code' => '4', 'id' => 'dust-test', 'from' => '2026-03-01', 'label' => 'Bụi', 'ref' => 'QA', 'unit' => 'mg/m³', 'limit' => 0,
+        ]];
+        $this->requestProject('sharedCatalog', $input)->assertUnprocessable();
+        $input['standard']['limit'] = '0,5';
+        $staff = User::create(['username' => 'staff_limits', 'full_name' => 'QA', 'role' => 'staff', 'is_active' => 1, 'password_hash' => 'test-password']);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($staff->issueToken())->requestProject('sharedCatalog', $input)->assertForbidden();
+        $this->requestProject('sharedCatalog')->assertJsonPath('standards.revision', 0);
+    }
+
     public function test_raw_noise_preserves_readings_and_limit_when_edited(): void
     {
         $job = $this->createJob();

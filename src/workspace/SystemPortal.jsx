@@ -1,4 +1,5 @@
 import { deviceWarning, deviceText } from '../utils/measurement.mjs'
+import EnvironmentCatalog from './EnvironmentCatalog'
 import { copyPlanLabel } from '../utils/assessmentPlan.mjs'
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Card, Button, Input, Select, Modal, ConfirmModal } from '../components/UI/UI'
@@ -232,7 +233,7 @@ export default function SystemPortal({
   const [editSchedule, setEditSchedule] = useState(null)
 
   // Shared catalog & devices state
-  const [catalogTab, setCatalogTab] = useState('rules')
+  const [catalogTab, setCatalogTab] = useState(() => new URLSearchParams(window.location.search).get('tab') === 'standards' ? 'standards' : 'rules')
   const [sharedData, setSharedData] = useState(null)
   const [ruleGroup, setRuleGroup] = useState('ALL')
   const [ruleQuery, setRuleQuery] = useState('')
@@ -1696,6 +1697,8 @@ export default function SystemPortal({
           >
             <BookOpen size={15} /> 23 Yếu tố &amp; Bộ quy tắc (TT 03/2025)
           </button>
+          <button type="button" className={`${styles.subTab} ${catalogTab === 'standards' ? styles.subTabActive : ''}`}
+            onClick={() => setCatalogTab('standards')}>Quy chuẩn nhóm A</button>
           <button
             type="button"
             className={`${styles.subTab} ${catalogTab === 'devices' ? styles.subTabActive : ''}`}
@@ -1712,6 +1715,13 @@ export default function SystemPortal({
           </button>
         </div>
 
+        {catalogTab === 'standards' && <EnvironmentCatalog catalog={sharedData?.standards} rules={rulesObj} admin={admin}
+          save={async (standard, revision) => {
+            const res = await api('occupation', {op:'sharedCatalog', sub:'standards', standard, revision})
+            setSharedData(s => ({...s, standards:res.standards}))
+            await onReloadProjects()
+            toast.success('Đã lưu phiên bản quy chuẩn nhóm A.')
+          }} />}
         {catalogTab === 'rules' && (
           <div className={styles.twoCol}>
             <Card>

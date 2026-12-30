@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
 import { plannedFirst, selectionRoles } from '../utils/assessmentPlan.mjs'
-import { conversionKind, importReading, readingFields, readingText } from '../utils/environment.mjs'
+import { conversionKind, importReading, importStandard, readingFields, readingText, resolveStandard } from '../utils/environment.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { DeviceField, Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
 
@@ -25,10 +25,12 @@ const headers = {
     'Giới hạn áp dụng',
     'Căn cứ giới hạn',
     'Đơn vị nồng độ',
+    'Mã điều kiện',
+    'Tần số MHz hoặc số phút',
   ],
 }
 
-function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
+function ExcelImportModal({ open, onClose, op, mutate, run, busy, error, standards }) {
   const [rows, set] = useState([])
   const cols = headers[op]
 
@@ -42,6 +44,16 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
       c.numFmt = '@'
     })
     sheet.views = [{ state: 'frozen', ySplit: 1 }]
+    if (op === 'measures') {
+      for (const n of [16, 17, 18]) sheet.getColumn(n).hidden = true
+      const guide = wb.addWorksheet('Tra điều kiện')
+      guide.addRow(['Chỉ tiêu', 'Mã điều kiện', 'Điều kiện', 'Căn cứ', 'Từ ngày', 'Tham số', 'Trạng thái']).font = {bold: true}
+      for (const s of standards.rows) guide.addRow([s.code, s.id, s.label, s.ref, s.from,
+        s.formula === 'frequency' ? 'MHz' : s.formula === 'hours' ? 'Phút' : '', s.disabled ? 'Ngừng' : 'Áp dụng'])
+      guide.columns.forEach((c, i) => { c.width = [14, 22, 60, 54, 18, 16, 18][i] })
+      guide.views = [{state: 'frozen', ySplit: 1}]
+      guide.autoFilter = 'A1:G1'
+    }
     saveAs(new Blob([await wb.xlsx.writeBuffer()]), 'Mau-' + op + '.xlsx')
   }
 
@@ -54,7 +66,8 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
     const list = []
     const seen = new Set()
     const legacy = op === 'measures' && sheet && sheet.columnCount === 14
-    if (!sheet || (legacy ? cols.slice(0, 14) : cols).some((c, i) => sheet.getCell(1, i + 1).text.trim() !== c))
+    const manual = op === 'measures' && sheet && sheet.columnCount === 18
+    if (!sheet || (legacy || manual ? cols.slice(0, sheet.columnCount) : cols).some((c, i) => sheet.getCell(1, i + 1).text.trim() !== c))
       throw Error('Tiêu đề không khớp. Hãy dùng tệp mẫu.')
     sheet.eachRow((row, i) => {
       if (i === 1) return
@@ -82,7 +95,8 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
               humidity: data[11],
               wind: data[12],
               scope: data[13],
-              ...importReading(code, data.slice(14), legacy, i),
+              ...(legacy || manual ? importReading(code, data.slice(14), legacy, i)
+                : importStandard(standards.rows, code, data.slice(3, 6), data.slice(14), i)),
             }
       )
     })
@@ -142,9 +156,9 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
           : 'Giữ cột mã NLĐ ở định dạng văn bản để bảo toàn số 0 ở đầu.'}
       </p>
       {op === 'measures' && <p>
-        Với mã 1.3, 2.1, 3, 4, 5, 6.1–8.2, nhập <b>raw</b> cho số đo thực tế kèm giới hạn và căn cứ,
-        hoặc <b>converted</b> cho giá trị đã quy đổi. Mã 3, 4 cần đơn vị nồng độ chung.
-        Mẫu cũ 14 cột chỉ dùng cho giá trị đã quy đổi.
+        Mẫu mới tự tra giới hạn theo ngày đo và mã ở trang “Tra điều kiện”.
+        Tiếng ồn mặc định 8 giờ. Nhập <b>converted</b> nếu số liệu đã quy đổi.
+        Mẫu cũ 14 cột dùng giá trị đã quy đổi, mẫu 18 cột giữ căn cứ nhập tay.
       </p>}
       <div className="oc-actions" style={{ height: 'auto', marginBottom: 12 }}>
         <button type="button" onClick={() => run(template)}>
@@ -377,6 +391,9 @@ export function Workers(ctx) {
 export function Measures(ctx) {
   const { allow, locked, job, measures, mutate, exposures, workers, devices = [], busy, error, clearError } = ctx
   const [measureModal, setMeasureModal] = useState(null)
+  const standards = ctx.standards || {rows: []}
+  const lookup = measureModal && resolveStandard(standards.rows, measureModal)
+  const reading = lookup?.data
   const [deletingMeasure, setDeletingMeasure] = useState(null)
   const [excelOpen, setExcelOpen] = useState(false)
   const f = bind(measureModal || {}, setMeasureModal)
@@ -478,7 +495,7 @@ export function Measures(ctx) {
                     {t} · {m.payload.values[i]}
                   </div>
                 ))}
-                {[m.payload.standardRef, m.payload.basis].filter(Boolean).join(' · ')}
+                {[m.payload.standardRef || m.payload.appliedRef, m.payload.basis].filter(Boolean).join(' · ')}
               </details>,
               <Badge state={n ? 'ok' : 'invalid'}>{n} người</Badge>,
               edit && (
@@ -547,12 +564,12 @@ export function Measures(ctx) {
               type="button"
               variant="primary"
               size="sm"
-              disabled={busy || !r}
+              disabled={busy || !r || !!lookup?.error}
               onClick={async () => {
-                if (!measureModal) return
+                if (!reading || lookup.error) return
                 const ok = measureModal.editId
-                  ? await mutate('editMeasure', { id: measureModal.editId, row: measureModal })
-                  : await mutate('measures', { rows: [measureModal] })
+                  ? await mutate('editMeasure', { id: measureModal.editId, row: reading })
+                  : await mutate('measures', { rows: [reading] })
                 if (ok) setMeasureModal(null)
               }}
             >
@@ -583,7 +600,7 @@ export function Measures(ctx) {
                     <Field label="Dạng kết quả" empty={null} value={measureModal.readingMode || 'converted'}
                       options={{raw: 'Số đo thực tế', converted: 'Giá trị đã quy đổi'}}
                       onChange={mode => setMeasureModal({...measureModal, ...readingFields(r.code, mode)})} />
-                    {measureModal.readingMode === 'raw' && <>
+                    {measureModal.readingMode === 'raw' && measureModal.standardId == null && <>
                       {conversionKind(r.code) === 'ratio' && f('readingUnit', 'Đơn vị chung của số đo và giới hạn *')}
                       {f('standardLimit', 'Giới hạn áp dụng (' + (measureModal.readingUnit || r.unit) + ') *', {inputMode: 'decimal'})}
                       {f('standardRef', 'Căn cứ giới hạn áp dụng *', {placeholder: 'Quy chuẩn, điều kiện áp dụng'})}
@@ -593,14 +610,31 @@ export function Measures(ctx) {
                     ? (conversionKind(r.code) === 'ratio' ? 'Nồng độ đo được chia cho giới hạn cùng đơn vị.' : 'Mức vượt bằng số đo trừ giới hạn. Kiểm tra giới hạn theo điều kiện đo.')
                     : 'Nhập trực tiếp ' + (conversionKind(r.code) === 'ratio' ? 'tỷ số (lần).' : 'mức vượt giới hạn (' + r.unit + ').')}</p>
                 </>}
-                <Times data={measureModal} set={setMeasureModal} />
-                <Values r={measureModal.readingUnit ? {...r, unit: measureModal.readingUnit} : r} data={measureModal} set={setMeasureModal} measure />
+                <Times data={measureModal} set={v => setMeasureModal({...v, standardVersion: undefined})} />
+                {lookup.saved || (measureModal.readingMode === 'raw' && measureModal.standardId == null) ? (
+                  <p>Giữ căn cứ đã lưu · <button type="button" onClick={() => setMeasureModal({...measureModal,
+                    standardId: measureModal.standardId || '', standardVersion: undefined})}>Tra lại theo ngày đo</button></p>
+                ) : measureModal.standardId != null && (
+                  <div className="oc-grid">
+                    {conversionKind(r.code) && <Field label="Điều kiện áp dụng *" value={reading.standardId}
+                      options={Object.fromEntries(lookup.items.map(s => [s.id, s.label]))}
+                      onChange={id => setMeasureModal({...measureModal, standardId: id, standardParameter: '', standardVersion: undefined})} />}
+                    {lookup.item?.formula && f('standardParameter', lookup.item.formula === 'hours'
+                      ? 'Thời gian tiếp xúc (phút) *' : 'Tần số (MHz) *', {inputMode: 'decimal'})}
+                  </div>
+                )}
+                {lookup.error ? <p role="alert">{lookup.error}</p> :
+                  (reading.appliedRef || reading.standardRef) && <p role="status">
+                    {reading.standardLimit && <b>Giới hạn {Number(reading.standardLimit).toLocaleString('vi-VN', {maximumSignificantDigits: 10})} {reading.readingUnit || r.unit} · </b>}
+                    {reading.appliedRef || reading.standardRef}
+                  </p>}
+                <Values r={reading.readingUnit ? {...r, unit: reading.readingUnit} : r} data={measureModal} set={setMeasureModal} measure />
                 <div className="oc-grid">
                   {f('pick', 'Lần đo đại diện *', { options: { 1: 'Lần 1', 2: 'Lần 2', 3: 'Lần 3' } })}
                   <DeviceField devices={aDevices} times={measureModal.times} label="Thiết bị đo Nhóm A"
                     data={measureModal} set={setMeasureModal} />
                 </div>
-                {measureModal.readingMode === 'raw' && <p role="status"><b>Lần {measureModal.pick} · {readingText(r, measureModal)}</b></p>}
+                {reading.readingMode === 'raw' && !lookup.error && <p role="status"><b>Lần {reading.pick} · {readingText(r, reading)}</b></p>}
                 {f('basis', 'Căn cứ chọn kết quả / thiết bị / số biên bản *', { area: true })}
               </>
             )}
@@ -639,6 +673,7 @@ export function Measures(ctx) {
             setExcelOpen(false)
           }}
           op="measures"
+          standards={standards}
           mutate={mutate}
           run={ctx.run}
           busy={busy}
