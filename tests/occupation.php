@@ -58,6 +58,22 @@ foreach ([['5', 119, 1], ['5', 120, 0], ['4', 239, 1], ['4', 240, 0]] as [$c,$t,
 expect(adjustment($r[5], 119, 480, ['limit' => 200, 'reference' => 'Q'])['minus'] === 0);
 expect(scoreAnswer($r['1.1.1a'], ['value' => 32, 'humidity' => 91, 'wind' => 0])['base'] === 4);
 $times = ['2026-01-01T08:00', '2026-01-01T10:00', '2026-01-01T12:00'];
+$rawInput = compact('times') + ['pick' => 2, 'basis' => 'QA', 'readingMode' => 'raw', 'standardRef' => 'QA'];
+foreach ([['5', '99,3', 85, 14.3, 5], ['5', 100, 85, 15, 5], ['5', 100.01, 85, 15.01, 6],
+    ['4', '0,454', 0.227, 2, 3], ['3', 0.75, 0.5, 1.5, 3], ['6.1', 3.4, 2, 1.4, 4]] as [$code, $reading, $limit, $value, $base]) {
+    $payload = $rawInput + ['values' => [0, $reading, 1], 'standardLimit' => $limit, 'readingUnit' => in_array($code, ['3', '4']) ? 'mg/m³' : ''];
+    $result = linkedResult($r[$code], [[['id' => 1, 'position_id' => 1, 'payload' => $payload], ['minutes' => 480]]], []);
+    expect(abs($result['value'] - $value) < 1e-9 && $result['base'] === $base && $result['duration'] === 480, $code);
+}
+$noise = $rawInput + ['values' => [96, '99,3', 98], 'standardLimit' => 85];
+foreach ([['standardLimit' => 0], ['standardRef' => ''], ['readingMode' => 'wrong'], ['readingMode' => 'converted'], ['standardLimit' => 100]] as $invalid) {
+    try {
+        measureResult($r[5], $invalid + $noise);
+        throw new Exception('Invalid conversion accepted');
+    } catch (DomainException $e) {
+    }
+}
+expect(measureResult($r[5], compact('times') + ['pick' => 1, 'basis' => 'QA', 'values' => ['14,3', 12, 11]])['base'] === 5);
 $links = [];
 foreach ([1, 3] as $i) {
     $links[] = [['position_id' => $i, 'id' => $i, 'payload' => compact('times') + ['pick' => 1, 'values' => [$i, $i, $i], 'basis' => 'QA']], ['minutes' => $i * 100]];

@@ -16,6 +16,7 @@ function insist($condition, string $message, int $status = 422): void
 function field(array $data, string $key, int $max = 1000, bool $required = true): string
 {
     static $labels = [
+        'standardRef' => 'căn cứ giới hạn áp dụng', 'readingUnit' => 'đơn vị nồng độ',
         'name' => 'tên', 'company' => 'doanh nghiệp', 'agency' => 'đơn vị đánh giá', 'username' => 'tài khoản', 'role' => 'vai trò',
         'factory' => 'nhà máy', 'department' => 'bộ phận', 'site' => 'nơi đánh giá', 'shift' => 'ca', 'position' => 'vị trí',
         'code' => 'mã', 'reason' => 'lý do chọn nguồn', 'basis' => 'căn cứ', 'reference' => 'căn cứ thời gian', 'note' => 'ghi chú',

@@ -224,6 +224,23 @@ final class ProjectIntegrityTest extends TestCase
         $this->requestProject('open', compact('job'))->assertJsonPath('measures.0.payload.device.serial', 'SN1');
     }
 
+    public function test_raw_noise_preserves_readings_and_limit_when_edited(): void
+    {
+        $job = $this->createJob();
+        $row = [
+            'code' => '5', 'position' => 'Máy 1', 'shift' => 'A', 'readingMode' => 'raw',
+            'times' => ['2026-03-01T08:00', '2026-03-01T11:00', '2026-03-01T15:00'],
+            'values' => [95, '99,3', 97], 'pick' => 2, 'basis' => 'Biên bản', 'standardLimit' => 85, 'standardRef' => 'QA',
+        ];
+        $this->requestProject('measures', compact('job') + ['revision' => 1, 'rows' => [$row]])->assertOk();
+        $id = $this->requestProject('open', compact('job'))->assertJsonPath('measures.0.payload.values.1', '99,3')->json('measures.0.id');
+        $row['standardLimit'] = 86;
+        $this->requestProject('editMeasure', compact('job', 'id', 'row') + ['revision' => 2])->assertOk();
+        $this->requestProject('open', compact('job'))->assertJsonPath('measures.0.payload.standardLimit', 86)
+            ->assertJsonPath('measures.0.payload.standardRef', 'QA')->assertJsonPath('measures.0.payload.readingMode', 'raw')
+            ->assertJsonPath('measures.0.payload.values.1', '99,3');
+    }
+
     public function test_measure_cannot_be_deleted_until_unlinked_from_the_plan(): void
     {
         $job = $this->createJob();

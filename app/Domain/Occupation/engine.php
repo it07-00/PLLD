@@ -45,12 +45,40 @@ function measureResult(array $r, array $data): array
     field($data, 'basis');
     $values = $data['values'] ?? [];
     insist(is_array($values) && array_keys($values) === [0, 1, 2], 'Cần ba kết quả đo.');
-    foreach ($values as $raw) {
-        readValue($r, $raw);
-    }
     $value = $values[$pick - 1];
+    $mode = $data['readingMode'] ?? 'converted';
+    insist(in_array($mode, ['raw', 'converted'], true), 'Chọn số đo thực tế hoặc giá trị đã quy đổi.');
+    if ($mode === 'converted') {
+        foreach (['standardLimit', 'standardRef', 'readingUnit'] as $key) {
+            insist(($data[$key] ?? '') === '', 'Chọn chế độ số đo thực tế khi nhập giới hạn hoặc đơn vị nồng độ.');
+        }
+        foreach ($values as $raw) {
+            readValue($r, $raw);
+        }
 
-    return scoreAnswer($r, compact('value') + $data);
+        return scoreAnswer($r, compact('value') + $data);
+    }
+
+    $code = (string) $r['code'];
+    $ratio = in_array($code, ['3', '4'], true);
+    insist($r['type'] === 'number' && ($ratio ? $r['unit'] === 'lần' :
+        in_array($code, ['1.3', '2.1', '5', '6.1', '6.2', '7.1', '7.2', '8.1', '8.2'], true)),
+        'Chỉ tiêu chưa hỗ trợ quy đổi từ số đo thực tế.');
+    $unit = $ratio ? field($data, 'readingUnit', 32) : $r['unit'];
+    $reference = field($data, 'standardRef', 500);
+    $limit = numberOf($data['standardLimit'] ?? null);
+    insist($limit > 0, 'Giới hạn áp dụng phải lớn hơn 0.');
+    foreach ($values as $raw) {
+        numberOf($raw, 0);
+    }
+    $measured = numberOf($value, 0);
+    $value = $ratio ? $measured / $limit : $measured - $limit;
+    insist($ratio || $value > 0, 'Số đo đại diện không vượt giới hạn. Không tự gán điểm khi chưa có mức tương ứng.');
+    $score = scoreAnswer($r, compact('value') + $data);
+    $operator = $ratio ? '/' : '−';
+    $score['formula'] = "$measured $unit $operator $limit $unit = ".$score['value'].' '.$r['unit'].' · '.$reference;
+
+    return $score;
 }
 function linkedResult(array $rule, array $links, array $row): array
 {
@@ -80,6 +108,9 @@ function linkedResult(array $rule, array $links, array $row): array
         $scope = $data[0]['measure']['payload']['scope'] ?? null;
         foreach ($data as $source) {
             insist(($source['measure']['payload']['scope'] ?? null) === $scope, 'Khác điều kiện áp dụng giữa các vị trí.');
+            foreach (['standardLimit', 'standardRef', 'readingUnit'] as $key) {
+                insist(($source['measure']['payload'][$key] ?? '') === ($data[0]['measure']['payload'][$key] ?? ''), 'Khác giới hạn, căn cứ hoặc đơn vị giữa các vị trí.');
+            }
         }
         $x = scoreAnswer($rule, ['value' => $sum / $total, 'basis' => $rule['weight'], 'scope' => $scope]);
         $x['formula'] = '('.implode(' + ', $parts).') / '.$total.' · '.$rule['weight'];

@@ -686,6 +686,9 @@ final class ProjectService
             $id = whole($b['id'] ?? null);
             $old = $db->one('SELECT * FROM occ_measures WHERE id=? AND job=?', [$id, $jid]);
             $row = is_array($b['row'] ?? null) ? $b['row'] : $b;
+            if ((unpackOcc($old['payload'])['readingMode'] ?? null) === 'raw') {
+                insist(isset($row['readingMode']), 'Hãy cập nhật ứng dụng để sửa bộ đo có quy đổi.');
+            }
             $code = field($row, 'code', 40);
             $r = $job['rules'][$code] ?? null;
             insist($r && $r['group'] === 'A', 'Không có mã A này trong danh mục.');
@@ -701,7 +704,7 @@ final class ProjectService
                 'pick' => $row['pick'],
                 'basis' => field($row, 'basis'),
             ];
-            foreach (['humidity', 'wind', 'scope'] as $optKey) {
+            foreach (['humidity', 'wind', 'scope', 'readingMode', 'standardLimit', 'standardRef', 'readingUnit'] as $optKey) {
                 if (($row[$optKey] ?? '') !== '') {
                     $payloadData[$optKey] = $row[$optKey];
                 }

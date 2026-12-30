@@ -1,4 +1,5 @@
 import { deviceText } from '../utils/measurement.mjs'
+import { readingText } from '../utils/environment.mjs'
 import {fmt,states,when,jobTitle} from './ui'
 
 export const titles=['Phiếu khảo sát cá nhân','Kết quả đo nhóm A','Kết quả khảo sát B và C','Phân bổ thời gian tiếp xúc','Lựa chọn yếu tố đặc trưng','Phiếu ghi tổng hợp kết quả đo, đánh giá điều kiện lao động','Tổng hợp nghề và nơi đánh giá','Danh sách người lao động','Phụ lục kết quả đánh giá','Báo cáo phân loại điều kiện lao động']
@@ -28,7 +29,7 @@ export function buildReport(i,ctx,wid){
   }
   if([7,9].includes(i))add('Danh sách mẫu',['Phiếu','Mã','Họ tên','Ca','Phút','Trạng thái','Người ghi','Thời gian'],ws.map(w=>[w.id+' v'+w.revision,w.code,w.name,w.shift,w.minutes,w.done?'Hoàn tất':w.revision?'Nháp':'Chưa nhập',w.username,when(w.modified)]))
   if([1,8].includes(i))add('Số liệu môi trường',['Mã đo','Chỉ tiêu','Vị trí / ca','Ba thời điểm và kết quả','Đại diện','Căn cứ'],ms.map(m=>[
-    '#'+m.id,m.code+' '+rules[m.code].name,m.positionName+' / '+m.shift,m.payload.times.map((t,k)=>t+' · '+m.payload.values[k]).join('\n'),m.payload.values[m.payload.pick-1]+' '+rules[m.code].unit,[m.payload.scope,m.payload.basis,deviceText(m.payload.device)].filter(Boolean).join(' · ')]))
+    '#'+m.id,m.code+' '+rules[m.code].name,m.positionName+' / '+m.shift,m.payload.times.map((t,k)=>t+' · '+m.payload.values[k]+' '+(m.payload.readingUnit||rules[m.code].unit)).join('\n'),readingText(rules[m.code],m.payload),[m.payload.standardRef,m.payload.scope,m.payload.basis,deviceText(m.payload.device)].filter(Boolean).join(' · ')]))
   if([0,2,8].includes(i)){
     const rows=[]
     for(const w of i===0?[subject]:ws)for(const r of Object.values(rules)){
@@ -59,7 +60,7 @@ export function buildReport(i,ctx,wid){
   if([5,8,9].includes(i)){
     description.push('Thông tư 03/2025/TT-BLĐTBXH · Điều 4 khoản 1 · N = '+j.population+' · e = '+j.margin+'% · Mẫu '+ws.length+' / tối thiểu '+c.required,j.basis)
     add('Phụ lục II · '+j.name,['STT','Yếu tố / chỉ tiêu','Kết quả đo','Điểm đo','Tiếp xúc (phút)','Điểm trừ','Điểm','Ghi chú'],lines.map((x,k)=>[
-      k+1,x.code+' '+rules[x.code].name,rules[x.code].type==='choice'?x.band:fmt(x.value)+' '+rules[x.code].unit,x.base,x.minutes,x.minus,x.score,'Phiếu #'+x.worker+' v'+x.revision+' · '+x.workerCode+(x.sources?' · Đo #'+x.sources.join(', #'):'')]))
+      k+1,x.code+' '+rules[x.code].name,rules[x.code].type==='choice'?x.band:x.input?.[0]?.measure?.payload?.readingMode==='raw'?x.formula:fmt(x.value)+' '+rules[x.code].unit,x.base,x.minutes,x.minus,x.score,'Phiếu #'+x.worker+' v'+x.revision+' · '+x.workerCode+(x.sources?' · Đo #'+x.sources.join(', #'):'')]))
     add('Tổng hợp',['Tổng điểm','Số yếu tố','Trung bình','Xếp loại','Trạng thái'],[[c.sum,lines.length,fmt(c.mean),c.level,states[j.state]]])
     if(i!==5)add('Diễn giải từng yếu tố',['Mã','Công thức','Khoảng điểm','Trừ 1 khi dưới','Căn cứ thời gian'],lines.map(x=>[x.code,x.formula,x.band,fmt(x.threshold)+' phút',x.selection.reference||'Theo ca '+x.shift+' phút']))
     if(c.errors.length)add('Chưa đủ dữ liệu',['Vấn đề'],c.errors.map(e=>[e]))

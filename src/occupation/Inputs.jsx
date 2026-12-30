@@ -1,5 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
 import { plannedFirst, selectionRoles } from '../utils/assessmentPlan.mjs'
+import { conversionKind, importReading, readingFields, readingText } from '../utils/environment.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { DeviceField, Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
 
@@ -20,6 +21,10 @@ const headers = {
     'Độ ẩm',
     'Tốc độ gió',
     'Điều kiện áp dụng',
+    'Chế độ (raw/converted)',
+    'Giới hạn áp dụng',
+    'Căn cứ giới hạn',
+    'Đơn vị nồng độ',
   ],
 }
 
@@ -48,7 +53,8 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
     const sheet = wb.worksheets[0]
     const list = []
     const seen = new Set()
-    if (!sheet || cols.some((c, i) => sheet.getCell(1, i + 1).text.trim() !== c))
+    const legacy = op === 'measures' && sheet && sheet.columnCount === 14
+    if (!sheet || (legacy ? cols.slice(0, 14) : cols).some((c, i) => sheet.getCell(1, i + 1).text.trim() !== c))
       throw Error('Tiêu đề không khớp. Hãy dùng tệp mẫu.')
     sheet.eachRow((row, i) => {
       if (i === 1) return
@@ -76,6 +82,7 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
               humidity: data[11],
               wind: data[12],
               scope: data[13],
+              ...importReading(code, data.slice(14), legacy, i),
             }
       )
     })
@@ -134,6 +141,11 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
           ? 'Nhập thời điểm dạng 2026-01-31T08:00. Với đáp án theo mức, nhập số cột điểm (1 – 6).'
           : 'Giữ cột mã NLĐ ở định dạng văn bản để bảo toàn số 0 ở đầu.'}
       </p>
+      {op === 'measures' && <p>
+        Với mã 1.3, 2.1, 3, 4, 5, 6.1–8.2, nhập <b>raw</b> cho số đo thực tế kèm giới hạn và căn cứ,
+        hoặc <b>converted</b> cho giá trị đã quy đổi. Mã 3, 4 cần đơn vị nồng độ chung.
+        Mẫu cũ 14 cột chỉ dùng cho giá trị đã quy đổi.
+      </p>}
       <div className="oc-actions" style={{ height: 'auto', marginBottom: 12 }}>
         <button type="button" onClick={() => run(template)}>
           Tải tệp Excel mẫu
@@ -151,8 +163,9 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error }) {
       </div>
       {rows.length > 0 && (
         <Table
-          heads={cols.slice(0, 4)}
-          rows={rows.map(r => () => [r.code, r.name || r.position, r.shift, r.minutes || r.times[0]])}
+          heads={op === 'workers' ? cols : [...cols.slice(0, 4), 'Giá trị đại diện', 'Cách nhập']}
+          rows={rows.map(r => () => [r.code, r.name || r.position, r.shift, r.minutes || r.times[0],
+            ...(op === 'workers' ? [] : [r.values[r.pick - 1], r.readingMode === 'raw' ? 'Đo thực tế · GH ' + r.standardLimit : conversionKind(r.code) ? 'Đã quy đổi' : 'Trực tiếp'])])}
           size={5}
         />
       )}
@@ -383,7 +396,7 @@ export function Measures(ctx) {
 
   function addMeasure(code) {
     clearError?.()
-    setMeasureModal({ code, position: '', shift: workers[0]?.shift || 'Ca 1', pick: '1', times: [], values: [], basis: '' })
+    setMeasureModal({ ...readingFields(code), position: '', shift: workers[0]?.shift || 'Ca 1', pick: '1', times: [], basis: '' })
   }
 
   // O(exposures + workers) precomputed lookup map for position_id|shift -> linked worker count
@@ -458,14 +471,14 @@ export function Measures(ctx) {
               m.positionName + ' / ' + m.shift,
               <details>
                 <summary>
-                  {m.payload.values[m.payload.pick - 1]} {job.rules[m.code].unit}
+                  {readingText(job.rules[m.code], m.payload)}
                 </summary>
                 {m.payload.times.map((t, i) => (
                   <div key={t}>
                     {t} · {m.payload.values[i]}
                   </div>
                 ))}
-                {m.payload.basis}
+                {[m.payload.standardRef, m.payload.basis].filter(Boolean).join(' · ')}
               </details>,
               <Badge state={n ? 'ok' : 'invalid'}>{n} người</Badge>,
               edit && (
@@ -553,7 +566,7 @@ export function Measures(ctx) {
             <div className="oc-grid">
               <label className="oc-field"><span>Chỉ tiêu A *</span>
                 <select aria-label="Chỉ tiêu A *" value={measureModal.code}
-                  onChange={e => setMeasureModal({ ...measureModal, code: e.target.value })}>
+                  onChange={e => setMeasureModal({ ...measureModal, ...readingFields(e.target.value), scope: '', humidity: '', wind: '' })}>
                   {rules.map(x => <option key={x.code} value={x.code}>
                     {roles.has(x.code) ? roles.get(x.code) + ' · ' : ''}{x.code} · {x.name}
                   </option>)}
@@ -565,13 +578,29 @@ export function Measures(ctx) {
             {r && (
               <>
                 <Scale r={r} />
+                {conversionKind(r.code) && r.type === 'number' && <>
+                  <div className="oc-grid">
+                    <Field label="Dạng kết quả" empty={null} value={measureModal.readingMode || 'converted'}
+                      options={{raw: 'Số đo thực tế', converted: 'Giá trị đã quy đổi'}}
+                      onChange={mode => setMeasureModal({...measureModal, ...readingFields(r.code, mode)})} />
+                    {measureModal.readingMode === 'raw' && <>
+                      {conversionKind(r.code) === 'ratio' && f('readingUnit', 'Đơn vị chung của số đo và giới hạn *')}
+                      {f('standardLimit', 'Giới hạn áp dụng (' + (measureModal.readingUnit || r.unit) + ') *', {inputMode: 'decimal'})}
+                      {f('standardRef', 'Căn cứ giới hạn áp dụng *', {placeholder: 'Quy chuẩn, điều kiện áp dụng'})}
+                    </>}
+                  </div>
+                  <p>{measureModal.readingMode === 'raw'
+                    ? (conversionKind(r.code) === 'ratio' ? 'Nồng độ đo được chia cho giới hạn cùng đơn vị.' : 'Mức vượt bằng số đo trừ giới hạn. Kiểm tra giới hạn theo điều kiện đo.')
+                    : 'Nhập trực tiếp ' + (conversionKind(r.code) === 'ratio' ? 'tỷ số (lần).' : 'mức vượt giới hạn (' + r.unit + ').')}</p>
+                </>}
                 <Times data={measureModal} set={setMeasureModal} />
-                <Values r={r} data={measureModal} set={setMeasureModal} measure />
+                <Values r={measureModal.readingUnit ? {...r, unit: measureModal.readingUnit} : r} data={measureModal} set={setMeasureModal} measure />
                 <div className="oc-grid">
                   {f('pick', 'Lần đo đại diện *', { options: { 1: 'Lần 1', 2: 'Lần 2', 3: 'Lần 3' } })}
                   <DeviceField devices={aDevices} times={measureModal.times} label="Thiết bị đo Nhóm A"
                     data={measureModal} set={setMeasureModal} />
                 </div>
+                {measureModal.readingMode === 'raw' && <p role="status"><b>Lần {measureModal.pick} · {readingText(r, measureModal)}</b></p>}
                 {f('basis', 'Căn cứ chọn kết quả / thiết bị / số biên bản *', { area: true })}
               </>
             )}

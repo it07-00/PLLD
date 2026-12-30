@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { readingText } from '../utils/environment.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Panel, Table, Field, bind, Badge, Scale, person, when, fmt } from './ui'
 import { Rules, Audit } from './Projects'
@@ -686,7 +687,7 @@ export function Calculation(ctx) {
                         <span>
                           <b>#{m.id}</b> · {m.positionName} · {m.measured} ·{' '}
                           <b>
-                            {m.payload.values[m.payload.pick - 1]} {modalRule.unit}
+                            {readingText(modalRule, m.payload)}
                           </b>
                         </span>
                       </label>
