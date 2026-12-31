@@ -4,6 +4,20 @@ import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import { buildReport, excel, word } from '../occupation/reports.js'
 
+test('the classification sheet retains the source value and internal decision in both formats', async () => {
+  const line = {code:'12.1', group:'B', value:85.5, base:4, minus:0, score:4, minutes:480, worker:1,
+    decision:{scope:'case'}, formula:'Duyệt nội bộ · Biên bản QA-12'}
+  const report = buildReport(5, {job:{state:'draft', result:{}, rules:{'12.1':{type:'number',name:'Nhịp tim',unit:'nhịp/phút'}}},
+    workers:[], project:{}, check:{lines:[line],errors:[],sum:4,mean:null,level:null}})
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(await (await excel(report)).arrayBuffer())
+  const zip = await JSZip.loadAsync(await (await word(report)).arrayBuffer())
+  for (const output of [await zip.file('word/document.xml').async('string'), JSON.stringify(workbook.worksheets.map(s=>s.getSheetValues()))]) {
+    assert.match(output, /85,5 nhịp/)
+    assert.match(output, /Biên bản QA-12/)
+  }
+})
+
 test('Excel and Word preserve approved readings and do not turn choice scores into measurements', async () => {
   const rules = {}
   const measures = []

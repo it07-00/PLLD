@@ -69,6 +69,21 @@ php artisan db:seed --class=SampleProjectSeeder
 
 **Hủy** đóng bảng xem trước mà không ghi dữ liệu. Nếu một trong hai nghề vừa thay đổi, chọn **Tải lại để đối chiếu** và chọn lại các yếu tố. Nhật ký nghề đích ghi nghề nguồn, phiên bản nguồn và các dòng đã thêm.
 
+## Phê duyệt chuyên môn
+
+Mở **Phê duyệt → Phê duyệt chuyên môn** trong nghề đang xử lý. Đây là bước quyết định cách xử lý nội bộ cho chỉ tiêu chính gặp khoảng trống có hai mức kề hoặc có nhiều mức cùng khớp. Hệ thống vẫn chặn dữ liệu thiếu, ngoài miền, thiếu minh chứng và khoảng lạnh chưa xác định. Các nội dung khác trong [danh sách chờ phê duyệt](PLLD_CHO_PHE_DUYET.md) vẫn cần xem xét riêng.
+
+1. Quản trị viên phân công ba tài khoản nhân viên khác nhau trong dự án. Ở cuối mục **Phê duyệt chuyên môn**, quản trị viên có thể cấp hoặc thu hồi quyền duyệt quy tắc chung của người phê duyệt. Quyền này mặc định tắt và bị thu hồi khi bỏ vai trò phê duyệt. Tài khoản quản trị không ký thay ba bước chuyên môn.
+2. Khảo sát viên lưu phiếu cùng biên bản. Kỹ thuật viên lưu số đo và thời gian. Người soát xét lưu nguồn đại diện, lý do và phút tiếp xúc ở bước **Phân loại**. Với nhịp tim cá nhân, chọn bình quân cùng ca. Mục **Kiểm tra** dẫn đến chỉ tiêu cần xử lý.
+3. Kỹ thuật viên chọn phạm vi và mức điểm trong danh sách do máy chủ xác định, ghi cách xử lý, lý do và căn cứ. Người soát xét yêu cầu bổ sung hoặc chuyển duyệt. Người phê duyệt từ chối kèm lý do hoặc chọn mức được phép, ghi căn cứ và xác nhận. Lịch sử lưu tài khoản, thời điểm, mức điểm, căn cứ và nhận xét. Quy tắc chung hiển thị trên toàn hệ thống, chỉ ghi nội dung dùng chung, tránh dữ liệu cá nhân.
+4. Người soát xét kiểm tra bảng tính rồi tính lại và xác nhận. Người phê duyệt ký khóa hồ sơ theo quy trình hiện có. Đề xuất đang chờ hoặc chỉ tiêu chính chưa có quyết định sẽ chặn xếp loại. Quyết định chuyên môn không tự ký hồ sơ.
+
+**Riêng hồ sơ** gắn với chỉ tiêu, nguồn, phiên bản phiếu, dữ liệu, thời gian và căn cứ đại diện. Thay nguồn cần kiểm tra lại. Ví dụ 85,5 nhịp/phút giữ nguyên số gốc, không mặc định tra 86. Chỉ mức 3 hoặc 4 được đưa ra để xem xét. Điểm sau quyết định vẫn qua bước điều chỉnh thời gian.
+
+**Quy tắc chung** có phiên bản theo đúng nội dung và phiên bản chỉ tiêu, giá trị đối chiếu, cách tổng hợp và điều kiện đo tương ứng. Quy tắc có hiệu lực cho hồ sơ nghề mới trên toàn hệ thống từ ngày đã chọn theo giờ Việt Nam và sau khi ban hành. Mỗi hồ sơ giữ phiên bản có hiệu lực khi tạo, kể cả khi nhân bản dự án hoặc lập phiên bản nghề mới. Để áp dụng cho hồ sơ nguồn đang chờ, cần duyệt riêng. Có thể đề xuất phiên bản kế tiếp từ một hồ sơ nháp có cùng trường hợp. Không nhập ngày hồi tố.
+
+Không cần di chuyển dữ liệu. Phân quyền, quyết định và phiên bản dùng các khóa `occ_expert:*` trong `plld_settings`, nhật ký dùng `occ_audit`. Sao lưu cả cơ sở dữ liệu khi chuyển máy chủ. Hồ sơ đã khóa tiếp tục dùng kết quả đã lưu.
+
 ## Phiên bản dữ liệu dự án
 
 - Web qua Livewire và desktop qua `/api/v1/occupation` cùng dùng `revision` từ máy chủ. Khi sửa lịch (`projectMeta`), sửa thông tin hoặc xóa dự án, gửi phiên bản của dự án lúc mở biểu mẫu. Lưu lịch thành công tăng phiên bản và giữ các trường không gửi lên. Khi nhận HTTP 409 hoặc trạng thái 409 của Livewire, tải lại để đối chiếu trước khi lưu tiếp.

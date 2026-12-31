@@ -49,5 +49,7 @@ test('field filters distinguish planned, supplementary and missing data even whe
   assert.equal(missingAnswer({ status: 'zero', base: 1 }, { observations: 'BB' }), false)
   assert.equal(missingAnswer({ status: 'ok', base: 1 }, {}), true)
   assert.equal(missingAnswer({ status: 'pending' }, {}), true)
+  assert.equal(missingAnswer({ status: 'expert' }, { observations: 'BB' }), false)
+  assert.equal(missingAnswer({ status: 'expert' }, {}), true)
   assert.equal(missingAnswer({ status: 'na' }, {}), false)
 })

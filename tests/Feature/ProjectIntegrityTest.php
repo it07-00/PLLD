@@ -182,6 +182,114 @@ final class ProjectIntegrityTest extends TestCase
         });
     }
 
+    private function pulseJob(int $job, float $pulse = 85.5): array
+    {
+        $rows = array_map(fn ($row) => ['code' => $job.'-'.$row['code']] + $row, $this->roster());
+        $this->requestProject('workers', compact('job', 'rows') + ['revision' => 1])->assertOk();
+        $detail = $this->requestProject('open', compact('job'))->json();
+        $answers = [];
+        foreach ($detail['job']['rules'] as $rule) {
+            if ($rule['group'] !== 'A') {
+                $answers[$rule['code']] = ['status' => 'na', 'note' => 'QA'];
+            }
+        }
+        foreach ($detail['workers'] as $person) {
+            $answers['12.1'] = ['value' => $pulse, 'individual' => true, 'observations' => 'QA', 'note' => 'QA'];
+            $form = ['times' => ['2026-12-01T07:00', '2026-12-01T11:00', '2026-12-01T14:00'], 'answers' => $answers];
+            $this->requestProject('save', compact('job', 'form') + ['worker' => $person['id'], 'done' => true, 'revision' => 0])->assertOk();
+        }
+        $plan = [['code' => '12.1', 'pulseMode' => 'shift', 'worker' => $detail['workers'][0]['id'], 'minutes' => 480, 'reason' => 'QA']];
+        $this->requestProject('savePlan', compact('job', 'plan') + ['revision' => 4])->assertOk();
+
+        return $this->requestProject('open', compact('job'))->assertOk()->json('check');
+    }
+
+    public function test_expert_decisions_are_scoped_reviewed_and_never_rewrite_inputs(): void
+    {
+        $job = $this->createJob();
+        $before = $this->createJob(2);
+        $check = $this->pulseJob($job);
+        $this->assertSame([], $check['lines']);
+        $issue = $check['issues'][0];
+        $this->assertSame([3, 4], $issue['choices']);
+        $this->assertSame(85.5, $issue['value']);
+        $raw = DB::table('occ_surveys')->pluck('payload')->all();
+        $this->requestProject('expertPropose', compact('job') + ['revision' => 5])->assertForbidden();
+        $admin = User::where('role', 'admin')->firstOrFail()->issueToken();
+        $tokens = [];
+        foreach (['technician', 'reviewer', 'approver'] as $role) {
+            $user = User::create(['username' => 'expert_'.$role, 'full_name' => $role, 'role' => 'staff', 'is_active' => true, 'password_hash' => 'password-for-tests']);
+            DB::table('occ_members')->insert(['project' => $this->project, 'role' => $role, 'user_id' => $user->id]);
+            $tokens[$role] = $user->issueToken();
+        }
+        $grant = ['userId' => $user->id, 'enabled' => true, 'revision' => 3];
+        $send = function (string $role, string $op, int $revision, string $action = '', array $extra = []) use ($tokens, $job, $issue) {
+            app('auth')->forgetGuards();
+            $this->withToken($tokens[$role]);
+
+            return $this->requestProject($op, $extra + compact('job', 'revision', 'action') + [
+                'key' => $issue['key'], 'scope' => 'case', 'score' => 4, 'note' => 'Đối chiếu hai khoảng', 'basis' => 'Biên bản QA',
+            ]);
+        };
+        $send('reviewer', 'expertPropose', 5)->assertForbidden();
+        $send('technician', 'expertPropose', 5, '', ['score' => 6])->assertUnprocessable();
+        $send('technician', 'expertPropose', 5, '', ['key' => 'forged'])->assertConflict();
+        $send('technician', 'expertPropose', 5)->assertOk();
+        $send('approver', 'expertDecide', 6, 'approve')->assertConflict();
+        $send('reviewer', 'expertReview', 5, 'pass')->assertConflict();
+        $send('reviewer', 'expertReview', 6, 'return')->assertOk();
+        $rule = ['scope' => 'rule', 'effective' => now('Asia/Ho_Chi_Minh')->toDateString()];
+        $send('technician', 'expertPropose', 7, '', ['effective' => '2000-01-01'] + $rule)->assertUnprocessable();
+        $send('technician', 'expertPropose', 7, '', $rule)->assertOk();
+        $send('reviewer', 'expertReview', 8, 'pass', $rule)->assertOk();
+        $send('approver', 'expertDecide', 9, 'approve', $rule)->assertForbidden();
+        $this->requestProject('expertGrant', $grant)->assertForbidden();
+        app('auth')->forgetGuards();
+        $this->withToken($admin);
+        $this->requestProject('expertGrant', $grant)->assertOk();
+        $send('approver', 'expertDecide', 9, 'approve', $rule)->assertOk();
+        $this->requestProject('open', compact('job'))->assertJsonCount(0, 'check.lines');
+        $send('technician', 'expertPropose', 10)->assertOk();
+        $send('reviewer', 'expertReview', 11, 'pass')->assertOk();
+        $send('approver', 'expertDecide', 12, 'approve', ['score' => 6])->assertUnprocessable();
+        $send('approver', 'expertDecide', 12, 'approve', ['basis' => ''])->assertUnprocessable();
+        $send('approver', 'expertDecide', 12, 'approve', ['score' => 3])->assertOk();
+        $this->requestProject('open', compact('job'))->assertJsonPath('check.lines.0.base', 3)
+            ->assertJsonPath('check.lines.0.value', 85.5)->assertJsonPath('check.lines.0.decision.by', 'expert_approver')
+            ->assertJsonCount(8, 'expert.history');
+        $this->assertSame($raw, DB::table('occ_surveys')->pluck('payload')->all());
+        app('auth')->forgetGuards();
+        $this->withToken($admin);
+        $this->assertEmpty($this->pulseJob($before)['lines']);
+        $versionOne = $this->createJob(4);
+        $after = $this->pulseJob($versionOne);
+        $this->assertSame(4, $after['lines'][0]['base']);
+        $this->assertSame(1, $after['lines'][0]['decision']['version']);
+        $this->assertEmpty($this->pulseJob($this->createJob(5), 85.4)['lines']);
+        $future = ['effective' => now('Asia/Ho_Chi_Minh')->addDay()->toDateString(), 'score' => 3] + $rule;
+        $send('technician', 'expertPropose', 13, '', $future)->assertOk();
+        $send('reviewer', 'expertReview', 14, 'pass', $future)->assertOk();
+        $send('approver', 'expertDecide', 15, 'reject', $future)->assertOk();
+        $send('technician', 'expertPropose', 16, '', $future)->assertOk();
+        $send('reviewer', 'expertReview', 17, 'pass', $future)->assertOk();
+        $send('approver', 'expertDecide', 18, 'approve', $future)->assertOk();
+        app('auth')->forgetGuards();
+        $this->withToken($admin);
+        $this->assertSame(1, $this->pulseJob($this->createJob(6))['lines'][0]['decision']['version']);
+        $this->travel(1)->days();
+        $this->assertSame(2, $this->pulseJob($this->createJob(7))['lines'][0]['decision']['version']);
+        $this->requestProject('open', ['job' => $versionOne])->assertJsonPath('check.lines.0.base', 4)
+            ->assertJsonPath('check.lines.0.decision.version', 1);
+        $this->travelBack();
+        $this->requestProject('expertGrant', ['enabled' => false, 'revision' => 8] + $grant)->assertOk();
+        $this->requestProject('home')->assertJsonCount(0, 'expertAccess.grants');
+        $worker = $check['plan'][0]['worker'];
+        $form = json_decode($raw[0], true);
+        $form['answers']['12.1']['observations'] = 'Bổ sung';
+        $this->requestProject('save', compact('job', 'worker', 'form') + ['revision' => 1, 'done' => true])->assertOk();
+        $this->requestProject('open', compact('job'))->assertJsonCount(0, 'check.lines');
+    }
+
     public function test_shift_pulse_uses_all_individual_records_without_exposing_questionnaires(): void
     {
         $job = $this->createJob();
@@ -605,6 +713,9 @@ final class ProjectIntegrityTest extends TestCase
         $result['lines'][] = ['code' => '4', 'excluded' => true, 'score' => 0];
         DB::table('occ_surveys')->where('worker', $worker)->update(['payload' => json_encode($payload), 'done' => 1]);
         DB::table('occ_jobs')->where('id', $job)->update(['state' => 'approved', 'result' => json_encode($result)]);
+        $locked = DB::table('occ_jobs')->find($job);
+        $this->requestProject('expertPropose', compact('job') + ['revision' => $locked->revision])->assertConflict();
+        $this->assertEquals($locked, DB::table('occ_jobs')->find($job));
 
         $survey = $this->requestProject('survey', compact('job', 'worker'))->assertOk()->json();
         $this->assertSame($payload, $survey['worker']['payload']);

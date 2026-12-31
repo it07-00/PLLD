@@ -254,6 +254,7 @@ const Answer = React.memo(function Answer({
         </Modal>
       )}
       {x?.error && <p className="oc-error">{x.error}</p>}
+      {x?.status === 'expert' && <p className="oc-alert">Đã ghi nhận số liệu. Nếu dùng làm nguồn chính, cần phê duyệt chuyên môn trước khi chấm.</p>}
       {x?.base != null && (
         <p>
           {x.formula} · {r.type === 'choice' ? x.band : fmt(x.value) + ' ' + r.unit} ·{' '}

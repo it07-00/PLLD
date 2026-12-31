@@ -4,14 +4,16 @@
 
 **Tất cả các mục bên dưới đều đang chờ duyệt.** Hành vi hiện có của phần mềm không phải căn cứ pháp lý. Không áp dụng hồi tố, không sửa số liệu gốc hoặc thay kết quả đã duyệt. Nếu cần đánh giá lại, lập phiên bản hồ sơ riêng theo [ADR 0002](docs/adr/0002-immutable-rule-snapshot-and-approved-job-lock.md).
 
+**Cập nhật quy trình** · Đã triển khai [phê duyệt chuyên môn](README.md#phê-duyệt-chuyên-môn) cho từng hồ sơ và quy tắc chung. Việc triển khai chưa phê duyệt bất kỳ cách diễn giải hoặc mức điểm nào trong danh sách này.
+
 ## 1. Quyết định trực tiếp ảnh hưởng điểm và loại
 
 | Mã | Hành vi hiện hành và ví dụ | Đề nghị xem xét |
 |---|---|---|
-| **D01** · 12.1 · F03 | Khoảng (80,81), (85,86), (90,91) chưa có cột rõ ràng. Quy ước cũ làm tròn nửa lên vẫn áp dụng khi rơi vào khoảng trống. 85,5 được lưu nguyên, tra 86 và cho 4. | Chọn giữ quy ước riêng cho khoảng trống hoặc tạm dừng chấm để chuyên môn đối chiếu. Đề nghị tạm dừng nếu chưa có căn cứ. Các số đã thuộc một cột rõ ràng được tra trực tiếp. |
+| **D01** · 12.1 · F03 | Khoảng (80,81), (85,86), (90,91) chưa có cột rõ ràng. Dừng tự động làm tròn. 85,5 được lưu nguyên và chờ quyết định nếu chưa có quy tắc áp dụng. | Xem xét hai mức kề theo từng trường hợp, ghi căn cứ và lý do. Các số đã thuộc một cột rõ ràng được tra trực tiếp. |
 | **D02** · 3, 4 · F01–02 | Dữ liệu quy đổi hiện hiểu là R=C/G, khi R>1 thì tra R−1. Với bụi R=1,3, tra 0,3 được 2 điểm, tra thẳng 1,3 được 3. | Chốt đại lượng dùng tra theo từng mã, căn cứ chọn G và cách nhận diện phiên bản bộ đo cũ. Không đoán nghĩa từ trị số hoặc chuyển hàng loạt. |
 | **D03** · 3, 4, 5 · F02 | KPH ở 3/4, không vượt hoặc bằng giới hạn ở 3/4 và ồn thô 5 hiện ghi 0, loại khỏi n và điều kiện đủ nhóm. Bụi 0,454/8 cho R=0,05675. | Chốt riêng KPH, dưới G, bằng G và tiêu chí thay thế yếu tố khi thiếu nhóm. Không đánh đồng với điểm 1 trừ 1 còn 0 vẫn tính n. |
-| **D04** · PL I · F07, F12 | Khoảng trống và chồng lấn vẫn chặn khi không có kết quả duy nhất, trừ quy ước D01. Cụ thể lạnh [−10,0), 2.1, 2.2, 5–8, 11, 12.2–3, 17.2, 17.5, 18, 19.1, 21.6, 22.2. 17.1 tại 30 và 19.2 tại 3 cùng khớp hai mức. | Đề nghị giữ trạng thái cần đối chiếu. Nếu có hướng dẫn, ghi rõ từng mã, miền, dấu và điểm. Xem ma trận mục 4 và ca thử mục 6.1 của báo cáo. |
+| **D04** · PL I · F07, F12 | Khoảng trống có hai mức kề và chồng lấn chuyển sang chờ duyệt khi được chọn làm nguồn chính. Giá trị ngoài thang và khoảng lạnh chưa xác định vẫn bị chặn. Cụ thể lạnh [−10,0), 2.1, 2.2, 5–8, 11, 12.2–3, 17.2, 17.5, 18, 19.1, 21.6, 22.2. 17.1 tại 30 và 19.2 tại 3 cùng khớp hai mức. | Đề nghị giữ trạng thái cần đối chiếu. Nếu có hướng dẫn, ghi rõ từng mã, miền, dấu và điểm. Xem ma trận mục 4 và ca thử mục 6.1 của báo cáo. |
 | **D05** · 1.2, 10, 17.4, 21.1, 21.3–5, 22.1 · F06–07 | Ẩm >90% và gió bằng 0 hiện cộng 1 cả cho chênh nhiệt và ngoài trời, vượt 6 thì dừng. Một số mô tả định tính lồng nhau. 21.4 có thể ghi lựa chọn kèm biên bản mà không nhập cả hai trường góc/phút. | Xác định phạm vi 1.2, trường hợp vượt thang, tiêu chí chứng minh hoặc chọn giữa các mô tả cùng thỏa và khi nào bắt buộc nhập góc/phút. Không tự ưu tiên điểm cao hoặc thấp. |
 | **D06** · Thời gian · F09–10 | Khi có thời gian cho phép L, dùng L/2 thay ngưỡng theo ca. Mã 2.2 dùng 25%, 10.2 dùng 50%. Phút ở các chỉ tiêu đã chứa thời gian như 22.2 còn nhập riêng. Đường lưu phương án giới hạn L từ 1–1.440 phút, khác đường tính. Phân bổ theo phút nguyên chưa mô tả được 30 giây. | Cần căn cứ cho từng mã có L, cách ưu tiên khi đồng thời thỏa hai điều kiện, phạm vi 25%, phút bằng 0, thời gian dưới 1 phút và việc trừ thêm ở chỉ tiêu toàn ca. Đề nghị thống nhất đơn vị trước khi đổi các ràng buộc. |
 

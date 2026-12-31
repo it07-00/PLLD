@@ -39,6 +39,7 @@ final class ProjectService
     private function handle(OccRepository $db, array $user, array $b): array
     {
         $uid = $db->uid;
+        $expert = new ExpertReview($db, $this->db);
         $admin = $user['role'] === 'admin';
         $op = field($b, 'op', 25);
         if (in_array($op, ['projectMeta', 'editProject', 'create', 'clone'], true) && array_key_exists('meta', $b)) {
@@ -148,6 +149,7 @@ final class ProjectService
                     'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,description,characteristics,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     [$newId, $sj['factory'], $sj['department'], $sj['name'], $sj['site'], $sj['population'], $sj['margin'], $sj['basis'], $sj['description'] ?? null, $sj['characteristics'] ?? null, $targetRules, 'draft', $clonedResult]
                 );
+                $expert->pin($newJobId);
                 foreach ($db->rows('SELECT name FROM occ_positions WHERE job=? ORDER BY id', [$sj['id']]) as $pos) {
                     $db->position($newJobId, $pos['name']);
                 }
@@ -171,6 +173,7 @@ final class ProjectService
         $project['rules'] = unpackOcc($project['rules']);
         if ($op === 'home') {
             $res = ['project' => $project] + $db->home($pid, $manager);
+            $res['expertAccess'] = $expert->access($pid, $admin);
             if (! empty($b['withOpen'])) {
                 $reqJobId = ! empty($b['job']) ? (int) $b['job'] : null;
                 $foundJob = null;
@@ -233,6 +236,7 @@ final class ProjectService
             insist($lockedCount === 0, 'Dự án đã có hồ sơ nghề được xác nhận hoặc phê duyệt, không thể xóa.', 409);
             $jobIds = array_column($db->rows('SELECT id FROM occ_jobs WHERE project=?', [$pid]), 'id');
             if ($jobIds) {
+                $this->db->table('plld_settings')->whereIn('id', array_map(fn ($id) => 'occ_expert:job:'.$id, $jobIds))->delete();
                 $inJ = implode(',', array_fill(0, count($jobIds), '?'));
                 $workerIds = array_column($db->rows('SELECT id FROM occ_workers WHERE project=?', [$pid]), 'id');
                 if ($workerIds) {
@@ -249,6 +253,7 @@ final class ProjectService
             $db->sql('DELETE FROM occ_jobs WHERE project=?', [$pid]);
             $db->sql('DELETE FROM occ_members WHERE project=?', [$pid]);
             $db->sql('DELETE FROM plld_settings WHERE id=?', ['occ_meta:'.$pid]);
+            $db->sql('DELETE FROM plld_settings WHERE id=?', ['occ_expert:grants:'.$pid]);
             $db->sql('DELETE FROM occ_projects WHERE id=?', [$pid]);
 
             return ['deleted' => $pid];
@@ -263,6 +268,18 @@ final class ProjectService
 
             return ['data' => unpackOcc($log['payload'])];
         }
+        if ($op === 'expertGrant') {
+            $this->occAccess($admin);
+            $this->sameRevision($b, $project);
+            $userId = whole($b['userId'] ?? null);
+            $enabled = $b['enabled'] ?? null;
+            insist(is_bool($enabled), 'Chọn cấp hoặc thu hồi quyền.');
+            $expert->grant($pid, $userId, $enabled);
+            $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
+            $db->log($pid, null, $op, compact('userId', 'enabled'));
+
+            return [];
+        }
         if (in_array($op, ['member', 'job', 'rule'], true)) {
             $this->occAccess($manager);
             $this->sameRevision($b, $project);
@@ -273,6 +290,9 @@ final class ProjectService
                 insist(in_array($new, ['manager', 'surveyor', 'technician', 'reviewer', 'approver', 'viewer', 'remove'], true), 'Sai vai trò.');
                 $old = $db->scalar('SELECT role FROM occ_members WHERE project=? AND user_id=?', [$pid, $target['id']]);
                 $this->occAccess($admin || ($new !== 'manager' && $old !== 'manager'));
+                if ($old === 'approver' && $new !== 'approver') {
+                    $expert->grant($pid, $target['id'], false);
+                }
                 if ($new === 'remove') {
                     $db->sql('DELETE FROM occ_members WHERE project=? AND user_id=?', [$pid, $target['id']]);
                 } else {
@@ -293,6 +313,7 @@ final class ProjectService
                 $jt = $this->jobTextFields($b);
                 $id = $db->insert('INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,description,characteristics,rules) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                     [$pid, field($b, 'factory', 140), field($b, 'department', 140), field($b, 'name', 140), field($b, 'site', 140), $n, $e, field($b, 'basis'), $jt['description'], $jt['characteristics'], packOcc($project['rules'])]);
+                $expert->pin($id);
             }
             $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
             $db->log($pid, $op === 'job' ? $id : null, $op, $b);
@@ -372,6 +393,7 @@ final class ProjectService
                 'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,description,characteristics,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$pid, $job['factory'], $job['department'], $job['name'], $newSite, $job['population'], $job['margin'], $job['basis'], $job['description'] ?? null, $job['characteristics'] ?? null, packOcc($project['rules']), 'draft', $cleanPlan ? packOcc(['plan' => $cleanPlan]) : null]
             );
+            $expert->pin($newJobId);
             foreach ($db->rows('SELECT name FROM occ_positions WHERE job=? ORDER BY id', [$jid]) as $pos) {
                 $db->position($newJobId, $pos['name']);
             }
@@ -386,11 +408,14 @@ final class ProjectService
             'admin' => ['applyRules'],
             'manager' => ['workers', 'removeWorker', 'editWorker', 'editJob', 'deleteJob', ...$planActions],
             'surveyor' => ['upload', 'save', 'recover'],
-            'technician' => ['measures', 'editMeasure', 'deleteMeasure', 'exposure'],
-            'reviewer' => ['calculate', 'confirm', 'return', ...$planActions],
-            'approver' => ['approve', 'return'],
+            'technician' => ['measures', 'editMeasure', 'deleteMeasure', 'exposure', 'expertPropose'],
+            'reviewer' => ['calculate', 'confirm', 'return', 'expertReview', ...$planActions],
+            'approver' => ['approve', 'return', 'expertDecide'],
         ];
         $this->occAccess(in_array($op, $admin ? array_merge(...array_values($rights)) : ($rights[$role] ?? []), true));
+        if (in_array($op, ['expertPropose', 'expertReview', 'expertDecide'], true)) {
+            $this->occAccess(! $admin);
+        }
         insist($job['state'] !== 'confirmed' || in_array($op, ['return', 'approve'], true), 'Đã xác nhận. Hãy trả về sửa trước khi thay đổi.', 409);
         $out = [];
         $audit = $b;
@@ -454,7 +479,11 @@ final class ProjectService
             $audit = ['revision' => $out['revision'], 'form' => $b['form'], 'done' => $b['done']];
         } else {
             $this->sameRevision($b, $job);
-            if ($op === 'previewPlanCopy' || $op === 'copyPlan') {
+            if (in_array($op, ['expertPropose', 'expertReview', 'expertDecide'], true)) {
+                insist($job['state'] === 'draft', 'Chỉ xử lý chuyên môn trên hồ sơ nháp.', 409);
+                $check = $this->openJobPayload($db, $pid, $jid, $job)['check'];
+                $audit = $expert->act($job, $user, $b, $check['issues']);
+            } elseif ($op === 'previewPlanCopy' || $op === 'copyPlan') {
                 insist($job['state'] === 'draft', 'Chỉ nhận phương án vào nghề đang ở trạng thái nháp.', 409);
                 $sourceJob = whole($b['sourceJob'] ?? null);
                 insist($sourceJob !== $jid, 'Hãy chọn một nghề khác trong cùng dự án.');
@@ -511,7 +540,7 @@ final class ProjectService
                         $plan = AssessmentPlan::fromRequest($plan, $job, ($b['planVersion'] ?? null) === 2);
                     }
                     $d = $db->content($jid, $plan);
-                    $result = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $plan);
+                    $result = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $plan, $expert->state($jid));
                     if ($op === 'calculate') {
                         if ($job['state'] === 'calculated') {
                             insist(AssessmentPlan::codes($plan) === AssessmentPlan::codes($existing['plan'] ?? []),
@@ -547,6 +576,7 @@ final class ProjectService
                     $db->sql('DELETE FROM occ_positions WHERE job=?', [$jid]);
                     $db->sql('UPDATE occ_audit SET job=NULL WHERE job=?', [$jid]);
                     $db->sql('DELETE FROM occ_jobs WHERE id=?', [$jid]);
+                    $db->sql('DELETE FROM plld_settings WHERE id=?', ['occ_expert:job:'.$jid]);
                     $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
                     $db->log($pid, null, 'deleteJob', ['deletedJob' => $jid, 'name' => $job['name'], 'site' => $job['site']]);
 
@@ -570,7 +600,7 @@ final class ProjectService
         }
         if ($state === 'draft' && ! empty($result['plan']) && ! isset($result['errors'])) {
             $d = $db->content($jid, $result['plan']);
-            $preview = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $result['plan']);
+            $preview = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $result['plan'], $expert->state($jid));
             $result['ready'] = ! $preview['errors'];
         }
         $db->sql('UPDATE occ_jobs SET revision=revision+1,state=?,result=? WHERE id=?', [$state, $result ? packOcc($result) : null, $jid]);
@@ -774,6 +804,7 @@ final class ProjectService
             $job = $preloadedJob;
         }
         $d = $db->content($jid, $job['result']['plan'] ?? []);
+        $state = (new ExpertReview($db, $this->db))->state($jid);
         foreach ($d['workers'] as &$person) {
             if (! $person['revision']) {
                 $person['missing'] = ['Chưa nhập phiếu'];
@@ -786,14 +817,14 @@ final class ProjectService
                 'errors' => ['Thiếu bản tính đã duyệt. Cần đối chiếu hồ sơ gốc.'],
             ];
         } else {
-            $check = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $job['result']['plan'] ?? []);
+            $check = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $job['result']['plan'] ?? [], $state);
         }
         foreach ($d['workers'] as &$w) {
             unset($w['payload']);
         }
         unset($w);
 
-        return compact('job', 'check') + $d;
+        return compact('job', 'check') + $d + ['expert' => ['history' => $state['history'] ?? []]];
     }
 
     private function saveSurvey(OccRepository $db, array $job, array $w, array $b): array
@@ -874,7 +905,7 @@ final class ProjectService
             $r = $job['rules'][$code] ?? null;
             insist($r && $r['group'] === 'A', 'Không có mã A này trong danh mục.');
             $row = EnvironmentStandards::apply(EnvironmentStandards::catalog($db), $row, $r, unpackOcc($old['payload']));
-            measureResult($r, $row);
+            measureResult($r, $row, true);
             $pos = $db->position($jid, field($row, 'position', 140));
             $shift = field($row, 'shift', 64);
             $payloadData = [
@@ -934,7 +965,7 @@ final class ProjectService
                     $r = $job['rules'][$code] ?? null;
                     insist($r && $r['group'] === 'A', 'Không có mã A này trong danh mục.');
                     $row = EnvironmentStandards::apply($standards, $row, $r);
-                    measureResult($r, $row);
+                    measureResult($r, $row, true);
                     $pos = $db->position($jid, field($row, 'position', 140));
                     $rows[$i] = $row = DeviceCatalog::attach($devices, $row, 'A', $row['times']);
                     $rows[$i]['id'] = $db->insert('INSERT INTO occ_measures(job,position_id,shift,code,measured,payload) VALUES(?,?,?,?,?,?)',

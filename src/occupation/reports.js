@@ -93,6 +93,9 @@ export function buildReport(i,ctx,wid){
     add('Phụ lục II · '+j.name,['STT','Yếu tố / chỉ tiêu','Kết quả đo','Điểm đo','Tiếp xúc (phút)','Điểm trừ','Điểm','Ghi chú'],lines.map((x,k)=>[
       k+1,x.code+' '+rules[x.code].name,rules[x.code].type==='choice'?x.band:x.ratio!=null||x.input?.[0]?.measure?.payload?.readingMode==='raw'?x.formula:fmt(x.value)+' '+rules[x.code].unit,x.base,x.minutes,x.minus,x.score,(x.excluded?'Không tính vào trung bình · ':'(*) ')+(x.samples?'Cùng ca · '+x.samples.map(s=>'#'+s.worker+' v'+s.revision).join(', '):'Phiếu #'+x.worker+' v'+x.revision+' · '+x.workerCode)+(x.sources?' · Đo #'+x.sources.join(', #'):'')]))
     add('Tổng hợp',['Tổng điểm','Số yếu tố','Trung bình','Xếp loại','Trạng thái'],[[c.sum,factorCount(c),fmt(c.mean),c.level,states[j.state]]])
+    const decisions = lines.filter(x => x.decision)
+    if (decisions.length) add('Phê duyệt chuyên môn nội bộ',['Mã','Giá trị đối chiếu','Quyết định và căn cứ'],
+      decisions.map(x => [x.code,fmt(x.value)+' '+rules[x.code].unit,x.formula]))
     if(i!==5)add('Diễn giải từng yếu tố',['Mã','Công thức','Khoảng điểm','Trừ 1 khi dưới','Căn cứ thời gian'],lines.map(x=>[x.code,x.formula,x.band,fmt(x.threshold)+' phút',x.selection.reference||'Theo ca '+x.shift+' phút']))
     if(c.errors.length)add('Chưa đủ dữ liệu',['Vấn đề'],c.errors.map(e=>[e]))
     add('Xác nhận',['Bước','Người thực hiện','Ngày giờ','Nhận xét'],Object.entries(j.result.signatures||{}).map(([k,v])=>[states[k],v.by,when(v.at),v.note]))

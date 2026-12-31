@@ -236,6 +236,31 @@ $kt = inspectJob(['rules' => $r, 'population' => 1, 'margin' => 0], [$worker], $
 expect(! $kt['errors'], implode(', ', $kt['errors']));
 expect(array_column($kt['lines'], 'score') === [3, 5, 5, 2, 2, 2, 2, 0]);
 expect($kt['lines'][7]['excluded'] && $kt['sum'] === 21 && $kt['counted'] === 7 && $kt['mean'] == 3 && $kt['level'] === 'III');
+expect(! $kt['issues']);
+$pendingWorker = $worker;
+$pendingWorker['payload']['answers']['12.1']['value'] = '85,5';
+$pendingWorker['payload']['answers']['19.2'] = ['value' => 3, 'observations' => 'QA'];
+$pendingMeasures = $measures;
+$pendingMeasures[] = ['code' => '6.2', 'id' => 4, 'position_id' => 1, 'shift' => 'A',
+    'payload' => compact('times') + ['basis' => 'QA', 'values' => ['1,0', '1,2', '1,4'], 'pick' => 1]];
+$pendingPlan = [...$plan, ['code' => '6.2', 'worker' => 1, 'reason' => 'QA'],
+    ['code' => '19.2', 'worker' => 1, 'reason' => 'QA', 'minutes' => 480]];
+$inspect = fn ($history) => inspectJob(['rules' => $r, 'population' => 1, 'margin' => 0], [$pendingWorker], $pendingMeasures,
+    [['position_id' => 1, 'worker' => 1, 'minutes' => 480]], $pendingPlan, compact('history'));
+$blocked = $inspect([]);
+expect(count($blocked['issues']) === 3 && $blocked['counted'] === 6 && $blocked['level'] === null && $blocked['mean'] === null);
+$history = [];
+foreach ($blocked['issues'] as $issue) {
+    expect($issue['decision'] === null);
+    $history[] = ['key' => $issue['key'], 'status' => 'approved', 'scope' => 'case', 'score' => $issue['choices'][1],
+        'by' => 'QA', 'at' => '2026-12-31', 'basis' => 'QA', 'note' => 'QA'];
+}
+$resolved = $inspect($history);
+expect(! $resolved['errors'] && $resolved['counted'] === 9 && $resolved['level'] !== null);
+expect($resolved['lines'][2]['input']['value'] === '85,5' && $resolved['lines'][2]['base'] === 4);
+expect($resolved['lines'][8]['input'][0]['measure']['payload']['values'][0] === '1,0' && $resolved['lines'][8]['base'] === 4);
+expect($resolved['lines'][9]['bandStatus'] === 'OVERLAP');
+expect(answerStatus($r['6.1'], ['value' => 2.81], true)['status'] === 'invalid');
 $shortPlan = $plan;
 $shortPlan[3]['minutes'] = 239;
 $zeroWorker = $worker;
@@ -254,17 +279,20 @@ foreach ([[73.4, 1], [73.5, 1], [73.999, 1], [74, 2], [100, 5], [100.001, 6], [1
     expect(! str_contains($scored['formula'], 'làm tròn'));
 }
 expect(! str_contains($pulse['formula'], 'làm tròn'));
-// Existing internal policy only for gaps, pending sign-off.
-foreach ([[80.4, 2], [80.5, 3], [85.4, 3], [85.5, 4], [90.4, 4], [90.5, 5]] as [$bpm, $expected]) {
-    $scored = scoreAnswer($r['12.1'], ['value' => $bpm, 'note' => 'QA']);
-    expect($scored['value'] === (float) $bpm && $scored['base'] === $expected);
+foreach ([[80.4, 2], [80.5, 2], [85.4, 3], [85.5, 3], [90.4, 4], [90.5, 4]] as [$bpm, $lower]) {
+    $pending = answerStatus($r['12.1'], ['value' => $bpm, 'note' => 'QA'], true);
+    expect($pending['status'] === 'expert' && $pending['value'] === $bpm && ! isset($pending['base']), 'No rounding before review');
+    expect($pending['choices'] === [$lower, $lower + 1]);
 }
-$halfUp = shiftPulse($r['12.1'], [
+$pending = shiftPulse($r['12.1'], [
     ['id' => 1, 'payload' => ['answers' => ['12.1' => ['value' => 85, 'individual' => true]]]] + $worker,
     ['id' => 2, 'payload' => ['answers' => ['12.1' => ['value' => 86, 'individual' => true]]]] + $worker,
-], $worker);
-expect($halfUp['value'] === 85.5 && $halfUp['base'] === 4);
-expect(str_contains($halfUp['formula'], 'làm tròn 86'));
+], $worker, true);
+expect($pending['value'] === 85.5 && ! isset($pending['base']) && count($pending['samples']) === 2);
+expect(answerStatus($r['17.1'], ['value' => 30], true)['choices'] === [4, 5]);
+expect(answerStatus($r['6.2'], ['value' => 1], true)['choices'] === [3, 4]);
+expect(answerStatus($r[18], ['value' => 30], true)['status'] === 'invalid');
+expect(answerStatus($cold, ['value' => -5, 'humidity' => 50, 'wind' => 1], true)['status'] === 'invalid');
 expect(scoreAnswer($r['15.2'], ['value' => 4, 'end' => 2, 'shapeCount' => 6])['base'] === 6);
 expect(scoreAnswer($r['15.2'], ['value' => 3, 'end' => 4])['value'] === 0);
 expect(answerStatus($r['15.2'], ['value' => 3.5, 'end' => 2])['status'] === 'invalid');

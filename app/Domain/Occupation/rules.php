@@ -66,15 +66,26 @@ function observations(array $data, ?int $minutes = null): void
     }
 }
 // Printed intervals can be descending, open-ended, or have an excluded upper endpoint.
-function inBand(string $text, float $v): bool
+function bandParts(string $text): array
 {
     $s = str_replace([' ', ',', 'Tới', 'Dưới'], ['', '.', '≤', '<'], $text);
     if ($s === '') {
-        return false;
+        return [];
     }
     insist(preg_match('/^([<>≤≥]?)(-?\d+(?:\.\d+)?)(?:-([<>]?)(-?\d+(?:\.\d+)?))?$/uD', $s, $m), "Khoảng điểm không hợp lệ ($text).");
     $a = (float) $m[2];
     $b = isset($m[4]) ? (float) $m[4] : null;
+
+    return [$m, $a, $b];
+}
+
+function inBand(string $text, float $v): bool
+{
+    $parts = bandParts($text);
+    if (! $parts) {
+        return false;
+    }
+    [$m, $a, $b] = $parts;
     $ok = match ($m[1]) {
         '>' => $v > $a, '<' => $v < $a, '≤' => $v <= $a, '≥' => $v >= $a,
         default => $b === null ? $v === $a : ($a <= $b ? $v >= $a : $v <= $a)
@@ -176,7 +187,42 @@ function matchBands(array $r, float $v): array
         'band' => $band,
     ];
 }
-function scoreAnswer(array $r, array $a): array
+// Only a bounded gap or an actual overlap can be submitted for interpretation.
+function expertChoices(array $r, float $value, array $match): array
+{
+    if ($r['type'] === 'choice' || $r['code'] === '1.1.1b') {
+        return [];
+    }
+    if ($match['matches']) {
+        return $match['matches'];
+    }
+    $value = (float) sprintf('%.15g', $value);
+    $below = $above = [];
+    foreach ($r['bands'] as $index => $text) {
+        $parts = bandParts($text);
+        if (! $parts) {
+            continue;
+        }
+        [$m, $a, $b] = $parts;
+        $min = $b !== null ? min($a, $b) : (in_array($m[1], ['<', '≤'], true) ? -INF : $a);
+        $max = $b !== null ? max($a, $b) : (in_array($m[1], ['>', '≥'], true) ? INF : $a);
+        if ($max <= $value) {
+            $below[$index + 1] = $max;
+        }
+        if ($min >= $value) {
+            $above[$index + 1] = $min;
+        }
+    }
+    if (! $below || ! $above) {
+        return [];
+    }
+    $choices = array_unique([...array_keys($below, max($below), true), ...array_keys($above, min($above), true)]);
+    sort($choices);
+
+    return count($choices) === 2 ? $choices : [];
+}
+
+function scoreAnswer(array $r, array $a, bool $collect = false): array
 {
     if (! empty($r['options'])) {
         insist(in_array($a['scope'] ?? null, $r['options'], true), 'Chưa xác định điều kiện áp dụng.');
@@ -250,20 +296,15 @@ function scoreAnswer(array $r, array $a): array
         }
     }
     $match = matchBands($r, $v);
-    // Keep the existing internal fallback only where the printed table has a gap.
-    if ($code === '12.1' && $type !== 'choice' && $match['status'] === BandMatchStatus::GAP->value && floor($v) !== $v) {
-        $matchValue = round($v, 0, PHP_ROUND_HALF_UP);
-        $match = matchBands($r, $matchValue);
-        $formula = $v.' → làm tròn '.(int) $matchValue.' (quy ước nội bộ)';
-    }
-    if ($match['status'] === BandMatchStatus::GAP->value) {
+    $choices = $collect && $match['base'] === null ? expertChoices($r, $v, $match) : [];
+    if (! $choices && $match['status'] === BandMatchStatus::GAP->value) {
         throw new BandMatchException(
             BandMatchStatus::GAP,
             $match['matches'],
             'Giá trị nằm ngoài các khoảng điểm hoặc nằm giữa hai khoảng trong Phụ lục I (GAP). Kiểm tra số liệu và khoảng điểm.'
         );
     }
-    if ($match['status'] === BandMatchStatus::OVERLAP->value) {
+    if (! $choices && $match['status'] === BandMatchStatus::OVERLAP->value) {
         throw new BandMatchException(
             BandMatchStatus::OVERLAP,
             $match['matches'],
@@ -272,26 +313,31 @@ function scoreAnswer(array $r, array $a): array
     }
     $base = $match['base'];
     $band = $match['band'];
+    $bonus = 0;
     if (in_array($r['code'], ['1.1.1a', '1.1.1b', '1.1.1c', '1.1.2'], true)) {
         $h = numberOf($a['humidity'] ?? null, 0, 100);
         $w = numberOf($a['wind'] ?? null, 0);
         if ($h > 90 && $w === 0.0) {
-            $base++;
+            $bonus = 1;
             $formula .= ' + 1 theo mục 1.2';
-            insist($base <= 6, 'Điều chỉnh nhiệt độ vượt thang, cần soát xét.');
+            insist(($base ?? max($choices)) < 6, 'Điều chỉnh nhiệt độ vượt thang, cần soát xét.');
         }
+    }
+
+    if ($choices) {
+        return ['value' => $v, 'bandStatus' => $match['status'], 'choices' => $choices, 'bonus' => $bonus, 'formula' => $formula];
     }
 
     return [
         'value' => $v,
-        'base' => $base,
+        'base' => $base + $bonus,
         'band' => $band,
         'bandStatus' => BandMatchStatus::VALID->value,
         'matches' => $match['matches'],
         'formula' => $formula,
-    ] + (isset($rawChange) ? compact('rawChange') : []) + (isset($matchValue) ? compact('matchValue') : []);
+    ] + (isset($rawChange) ? compact('rawChange') : []);
 }
-function answerStatus(array $r, array $a): array
+function answerStatus(array $r, array $a, bool $collect = false): array
 {
     try {
         if (($a['status'] ?? '') === 'na') {
@@ -312,7 +358,10 @@ function answerStatus(array $r, array $a): array
 
             return ['status' => 'sample', 'value' => $pulse];
         }
-        $x = scoreAnswer($r, $a);
+        $x = scoreAnswer($r, $a, $collect);
+        if (isset($x['choices'])) {
+            return ['status' => 'expert'] + $x;
+        }
 
         return ['status' => $x['value'] == 0 ? 'zero' : 'ok'] + $x;
     } catch (BandMatchException $e) {

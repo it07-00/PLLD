@@ -10,6 +10,10 @@ import Reports from './Reports.jsx'
 import './occupation.css'
 
 const savedMessages = {
+  expertGrant: 'Đã cập nhật quyền duyệt quy tắc chung.',
+  expertPropose: 'Đã gửi đề xuất chuyên môn.',
+  expertReview: 'Đã lưu kết quả soát xét.',
+  expertDecide: 'Đã lưu quyết định chuyên môn.',
   editProject: 'Đã cập nhật dự án.',
   member: 'Đã cập nhật phân công trong dự án.',
   rule: 'Đã lưu quy tắc của dự án.',
@@ -412,7 +416,7 @@ export default function Occupation({
     }
     if (activeTab === 'check') return <Check {...ctx} />
     if (activeTab === 'score') return <Calculation key={job.id} {...ctx} />
-    if (activeTab === 'review') return <Review {...ctx} />
+    if (activeTab === 'review') return <Review key={job.id} {...ctx} />
     if (activeTab === 'reports') return <Reports key={job.id} {...ctx} />
     return <Dashboard {...ctx} />
   }

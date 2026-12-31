@@ -6,6 +6,7 @@ import { Panel, Table, Field, bind, Badge, Scale, person, when, fmt } from './ui
 import { Rules, Audit } from './Projects'
 import PlanPicker, { PlanStats } from './PlanPicker'
 import PlanCopy from './PlanCopy'
+import ExpertReview from './ExpertReview'
 import { Copy } from 'lucide-react'
 import { planSummary } from '../utils/assessmentPlan.mjs'
 
@@ -512,6 +513,10 @@ export function Calculation(ctx) {
           Hồ sơ được trả về sửa · {job.result.returned.by} · {job.result.returned.note}
         </p>
       )}
+      {check.targets?.some(t => t.tab === 'review') && <p className="oc-alert">
+        Có chỉ tiêu chờ quyết định chuyên môn.
+        <button type="button" onClick={() => go('review')}>Phê duyệt chuyên môn</button>
+      </p>}
       {allow('reviewer') && !locked && (
         <Panel
           title="Tổng hợp nguồn đại diện & tính điểm phân loại"
@@ -728,7 +733,10 @@ export function Calculation(ctx) {
 
 export function Review(ctx) {
   const { allow, job, mutate, go, busy, error, clearError } = ctx
-  const [subTab, setSubTab] = useState('approval')
+  const [subTab, setSubTab] = useState(ctx.check.targets?.some(t => t.tab === 'review') ? 'expert' : 'approval')
+  useEffect(() => {
+    if (ctx.focus?.tab === 'review') setSubTab('expert')
+  }, [ctx.focus])
   const [reviewModal, setReviewModal] = useState(null)
   const next =
     job.state === 'calculated' && allow('reviewer')
@@ -742,6 +750,7 @@ export function Review(ctx) {
       <nav aria-label="Phân mục soát xét" style={{ marginTop: 0 }}>
         {[
           ['approval', 'Soát xét & Phê duyệt'],
+          ['expert', 'Phê duyệt chuyên môn'],
           ['check', 'Kiểm tra dữ liệu mẫu'],
           ['rules', 'Phiên bản quy tắc pháp lý'],
           ['audit', 'Nhật ký truy vết'],
@@ -758,6 +767,7 @@ export function Review(ctx) {
       </nav>
 
       {subTab === 'check' && <Check {...ctx} />}
+      {subTab === 'expert' && <ExpertReview {...ctx} />}
       {subTab === 'rules' && <Rules {...ctx} />}
       {subTab === 'audit' && <Audit {...ctx} />}
 

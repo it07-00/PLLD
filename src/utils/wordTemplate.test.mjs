@@ -106,6 +106,7 @@ test('Word checks final summaries before rendering and uses the approved employe
   const lines = ['1.1.1a','5','11','12.1','15.2','22.2'].map((code,i)=>({
     code, group:i<2?'A':i<5?'B':'C', base:3,minus:0,score:3,
   }))
+  Object.assign(lines[3], { value:85.5, decision:{scope:'case'}, formula:'Duyệt nội bộ · Biên bản QA-12' })
   const check={lines,mean:3,sum:18,level:'III'}
   const render = c=>buildBaoChauWordZip({project,jobs:[{job,check:c}]})
   await assert.rejects(render({...check,level:'II'}))
@@ -113,6 +114,7 @@ test('Word checks final summaries before rendering and uses the approved employe
   const zip=await render(check)
   const doc=await zip.file('word/document.xml').async('string')
   assert.match(doc,/OLDQA/)
+  assert.match(doc,/Biên bản QA-12/)
   assert.doesNotMatch(doc,/NEWQA/)
   assert.doesNotMatch(doc,/NGUYỄN VĂN THÀNH/)
 })
