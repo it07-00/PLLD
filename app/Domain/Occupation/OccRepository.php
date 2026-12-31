@@ -108,7 +108,7 @@ final class OccRepository
     public function enrichedProjects(bool $admin, int $uid): array
     {
         $projects = $this->rows(
-            "SELECT p.id,p.company,p.name,p.agency,p.revision,CASE WHEN CAST(? AS SIGNED)=1 THEN 'admin' ELSE m.role END role FROM occ_projects p LEFT JOIN occ_members m ON m.project=p.id AND m.user_id=? WHERE CAST(? AS SIGNED)=1 OR m.user_id IS NOT NULL ORDER BY p.id DESC",
+            "SELECT p.id,p.company,p.name,p.agency,p.revision,p.report_number,p.company_rep,p.company_rep_title,p.company_address,p.survey_dates,p.agency_rep,p.agency_rep_title,p.agency_address,p.agency_phone,CASE WHEN CAST(? AS SIGNED)=1 THEN 'admin' ELSE m.role END role FROM occ_projects p LEFT JOIN occ_members m ON m.project=p.id AND m.user_id=? WHERE CAST(? AS SIGNED)=1 OR m.user_id IS NOT NULL ORDER BY p.id DESC",
             [(int) $admin, $uid, (int) $admin]
         );
         if (! $projects) {
@@ -301,7 +301,7 @@ final class OccRepository
 
     public function home(int $project, bool $manager): array
     {
-        $jobs = $this->rows('SELECT id,factory,department,name,site,population,margin,basis,state,revision,result FROM occ_jobs WHERE project=? ORDER BY id', [$project]);
+        $jobs = $this->rows('SELECT id,factory,department,name,site,population,margin,basis,description,characteristics,state,revision,result FROM occ_jobs WHERE project=? ORDER BY id', [$project]);
         foreach ($jobs as &$j) {
             $x = unpackOcc($j['result']);
             $j['level'] = $x['level'] ?? null;

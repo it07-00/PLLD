@@ -95,7 +95,15 @@ final class ProjectService
         }
         if ($op === 'create') {
             $this->occAccess($admin);
-            $id = $db->insert('INSERT INTO occ_projects(company,name,agency,rules) VALUES(?,?,?,?)', [field($b, 'company', 180), field($b, 'name', 180), field($b, 'agency', 200), packOcc($db->sharedRules())]);
+            $rf = $this->projectReportFields($b);
+            $id = $db->insert(
+                'INSERT INTO occ_projects(company,name,agency,rules,report_number,company_rep,company_rep_title,company_address,survey_dates,agency_rep,agency_rep_title,agency_address,agency_phone) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [
+                    field($b, 'company', 180), field($b, 'name', 180), field($b, 'agency', 200), packOcc($db->sharedRules()),
+                    $rf['report_number'], $rf['company_rep'], $rf['company_rep_title'], $rf['company_address'], $rf['survey_dates'],
+                    $rf['agency_rep'], $rf['agency_rep_title'], $rf['agency_address'], $rf['agency_phone'],
+                ]
+            );
             $this->saveProjectMeta($db, $id, $b['meta'] ?? []);
             $db->log($id, null, $op, $b);
 
@@ -109,7 +117,15 @@ final class ProjectService
             $name = field($b, 'name', 180);
             $agency = field($b, 'agency', 200, false) ?: $source['agency'];
             $rulesRaw = ! empty($b['useSharedRules']) ? packOcc($db->sharedRules()) : $source['rules'];
-            $newId = $db->insert('INSERT INTO occ_projects(company,name,agency,rules) VALUES(?,?,?,?)', [$company, $name, $agency, $rulesRaw]);
+            $rf = $this->projectReportFields($b, $source);
+            $newId = $db->insert(
+                'INSERT INTO occ_projects(company,name,agency,rules,report_number,company_rep,company_rep_title,company_address,survey_dates,agency_rep,agency_rep_title,agency_address,agency_phone) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [
+                    $company, $name, $agency, $rulesRaw,
+                    $rf['report_number'], $rf['company_rep'], $rf['company_rep_title'], $rf['company_address'], $rf['survey_dates'],
+                    $rf['agency_rep'], $rf['agency_rep_title'], $rf['agency_address'], $rf['agency_phone'],
+                ]
+            );
 
             $sourceMeta = $db->projectMeta($sourceId);
             $metaInput = $b['meta'] ?? [];
@@ -129,8 +145,8 @@ final class ProjectService
                 $cleanPlan = AssessmentPlan::structure($oldResult['plan'] ?? [], unpackOcc($targetRules));
                 $clonedResult = $cleanPlan ? packOcc(['plan' => $cleanPlan]) : null;
                 $newJobId = $db->insert(
-                    'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                    [$newId, $sj['factory'], $sj['department'], $sj['name'], $sj['site'], $sj['population'], $sj['margin'], $sj['basis'], $targetRules, 'draft', $clonedResult]
+                    'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,description,characteristics,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    [$newId, $sj['factory'], $sj['department'], $sj['name'], $sj['site'], $sj['population'], $sj['margin'], $sj['basis'], $sj['description'] ?? null, $sj['characteristics'] ?? null, $targetRules, 'draft', $clonedResult]
                 );
                 foreach ($db->rows('SELECT name FROM occ_positions WHERE job=? ORDER BY id', [$sj['id']]) as $pos) {
                     $db->position($newJobId, $pos['name']);
@@ -146,7 +162,7 @@ final class ProjectService
             return ['id' => $newId, 'jobsCopied' => count($sourceJobs)];
         }
         $pid = whole($b['project'] ?? null);
-        $read = in_array($op, ['home', 'open', 'previewPlanCopy', 'task', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage'], true);
+        $read = in_array($op, ['home', 'open', 'previewPlanCopy', 'task', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage', 'projectReport'], true);
         $project = $db->one('SELECT * FROM occ_projects WHERE id=?'.($read ? '' : ' FOR UPDATE'), [$pid]);
         $role = $admin ? 'admin' : $db->scalar('SELECT role FROM occ_members WHERE project=? AND user_id=?', [$pid, $uid]);
         $this->occAccess((bool) $role);
@@ -170,6 +186,9 @@ final class ProjectService
 
             return $res;
         }
+        if ($op === 'projectReport') {
+            return $this->projectReport($db, $pid, $project, $b);
+        }
         if (in_array($op, ['editProject', 'projectMeta'], true)) {
             $this->occAccess($op === 'editProject' ? $admin : $manager);
             $this->sameRevision($b, $project);
@@ -192,9 +211,18 @@ final class ProjectService
             $company = field($b, 'company', 180);
             $name = field($b, 'name', 180);
             $agency = field($b, 'agency', 200);
-            $db->sql('UPDATE occ_projects SET company=?,name=?,agency=?,revision=revision+1 WHERE id=?', [$company, $name, $agency, $pid]);
+            $rf = $this->projectReportFields($b, $project);
+            $db->sql(
+                'UPDATE occ_projects SET company=?,name=?,agency=?,report_number=?,company_rep=?,company_rep_title=?,company_address=?,survey_dates=?,agency_rep=?,agency_rep_title=?,agency_address=?,agency_phone=?,revision=revision+1 WHERE id=?',
+                [
+                    $company, $name, $agency,
+                    $rf['report_number'], $rf['company_rep'], $rf['company_rep_title'], $rf['company_address'], $rf['survey_dates'],
+                    $rf['agency_rep'], $rf['agency_rep_title'], $rf['agency_address'], $rf['agency_phone'],
+                    $pid,
+                ]
+            );
             $meta = ! empty($b['meta']) ? $this->saveProjectMeta($db, $pid, $b['meta']) : $db->projectMeta($pid);
-            $db->log($pid, null, 'editProject', compact('company', 'name', 'agency', 'meta'));
+            $db->log($pid, null, 'editProject', compact('company', 'name', 'agency', 'meta') + $rf);
 
             return ['revision' => $project['revision'] + 1, 'meta' => $meta];
         }
@@ -262,8 +290,9 @@ final class ProjectService
                 $e = numberOf($b['margin'] ?? null, 0, 20);
                 insist(round($e, 3) === $e, 'Sai số tối đa ba chữ số thập phân.');
                 sampleSize($n, $e);
-                $id = $db->insert('INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,rules) VALUES(?,?,?,?,?,?,?,?,?)',
-                    [$pid, field($b, 'factory', 140), field($b, 'department', 140), field($b, 'name', 140), field($b, 'site', 140), $n, $e, field($b, 'basis'), packOcc($project['rules'])]);
+                $jt = $this->jobTextFields($b);
+                $id = $db->insert('INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,description,characteristics,rules) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                    [$pid, field($b, 'factory', 140), field($b, 'department', 140), field($b, 'name', 140), field($b, 'site', 140), $n, $e, field($b, 'basis'), $jt['description'], $jt['characteristics'], packOcc($project['rules'])]);
             }
             $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
             $db->log($pid, $op === 'job' ? $id : null, $op, $b);
@@ -340,8 +369,8 @@ final class ProjectService
             $newSite = field($b, 'site', 140);
             $cleanPlan = AssessmentPlan::structure($job['result']['plan'] ?? [], $project['rules']);
             $newJobId = $db->insert(
-                'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                [$pid, $job['factory'], $job['department'], $job['name'], $newSite, $job['population'], $job['margin'], $job['basis'], packOcc($project['rules']), 'draft', $cleanPlan ? packOcc(['plan' => $cleanPlan]) : null]
+                'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,description,characteristics,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$pid, $job['factory'], $job['department'], $job['name'], $newSite, $job['population'], $job['margin'], $job['basis'], $job['description'] ?? null, $job['characteristics'] ?? null, packOcc($project['rules']), 'draft', $cleanPlan ? packOcc(['plan' => $cleanPlan]) : null]
             );
             foreach ($db->rows('SELECT name FROM occ_positions WHERE job=? ORDER BY id', [$jid]) as $pos) {
                 $db->position($newJobId, $pos['name']);
@@ -553,8 +582,107 @@ final class ProjectService
     private function reportIdentity(array $project, array $meta): array
     {
         return [
-            'project' => array_intersect_key($project, array_flip(['company', 'agency', 'name'])),
+            'project' => array_intersect_key($project, array_flip([
+                'company', 'agency', 'name',
+                'report_number', 'company_rep', 'company_rep_title', 'company_address', 'survey_dates',
+                'agency_rep', 'agency_rep_title', 'agency_address', 'agency_phone',
+            ])),
             'projectCode' => $meta['projectCode'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $defaults
+     * @return array<string, string>
+     */
+    private function projectReportFields(array $input, array $defaults = []): array
+    {
+        $specs = [
+            'report_number' => [80, ''],
+            'company_rep' => [160, ''],
+            'company_rep_title' => [120, ''],
+            'company_address' => [300, ''],
+            'survey_dates' => [180, ''],
+            'agency_rep' => [160, 'Ông NGUYỄN VĂN THÀNH'],
+            'agency_rep_title' => [120, 'Giám đốc'],
+            'agency_address' => [300, '180/40 Nguyễn Hữu Cảnh, Phường Thạnh Mỹ Tây, Thành phố Hồ Chí Minh, Việt Nam.'],
+            'agency_phone' => [60, '0915 549 148'],
+        ];
+        $out = [];
+        foreach ($specs as $key => [$max, $fallback]) {
+            if (array_key_exists($key, $input)) {
+                $out[$key] = field($input, $key, $max, false);
+            } else {
+                $out[$key] = (string) ($defaults[$key] ?? $fallback);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $defaults
+     * @return array{description: string, characteristics: string}
+     */
+    private function jobTextFields(array $input, array $defaults = []): array
+    {
+        return [
+            'description' => array_key_exists('description', $input)
+                ? field($input, 'description', 4000, false)
+                : (string) ($defaults['description'] ?? ''),
+            'characteristics' => array_key_exists('characteristics', $input)
+                ? field($input, 'characteristics', 4000, false)
+                : (string) ($defaults['characteristics'] ?? ''),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $project
+     * @param  array<string, mixed>  $b
+     * @return array<string, mixed>
+     */
+    private function projectReport(OccRepository $db, int $pid, array $project, array $b): array
+    {
+        $approvedOnly = ! empty($b['approvedOnly']);
+        $sql = 'SELECT * FROM occ_jobs WHERE project=?'.($approvedOnly ? " AND state='approved'" : '').' ORDER BY id';
+        $rawJobs = $db->rows($sql, [$pid]);
+        $jobs = [];
+        foreach ($rawJobs as $row) {
+            $row['rules'] = unpackOcc($row['rules']);
+            $row['result'] = unpackOcc($row['result']);
+            $detail = $this->openJobPayload($db, $pid, (int) $row['id'], $row);
+            $usedCodes = [];
+            foreach ($detail['check']['lines'] ?? [] as $line) {
+                if (isset($line['code'])) {
+                    $usedCodes[(string) $line['code']] = true;
+                }
+            }
+            $rulesSubset = array_intersect_key($detail['job']['rules'], $usedCodes);
+            $jobItem = $detail['job'];
+            $jobItem['rules'] = $rulesSubset;
+            $jobs[] = [
+                'job' => $jobItem,
+                'check' => $detail['check'],
+                'workers' => array_map(static fn (array $w): array => [
+                    'id' => $w['id'],
+                    'code' => $w['code'],
+                    'name' => $w['name'],
+                    'shift' => $w['shift'],
+                    'minutes' => $w['minutes'],
+                ], $detail['workers']),
+            ];
+        }
+        $db->log($pid, null, 'projectReport', ['approvedOnly' => $approvedOnly, 'jobsCount' => count($jobs)]);
+        unset($project['rules']);
+
+        return [
+            'project' => $project,
+            'meta' => $db->projectMeta($pid),
+            'devices' => $db->sharedDevices(),
+            'approvedOnly' => $approvedOnly,
+            'jobs' => $jobs,
         ];
     }
 
@@ -666,8 +794,9 @@ final class ProjectService
             $department = isset($b['department']) ? field($b, 'department', 140) : $job['department'];
             $name = isset($b['name']) ? field($b, 'name', 140) : $job['name'];
             $site = isset($b['site']) ? field($b, 'site', 140) : $job['site'];
-            $db->sql('UPDATE occ_jobs SET factory=?,department=?,name=?,site=?,population=?,margin=?,basis=? WHERE id=?',
-                [$factory, $department, $name, $site, $n, $e, field($b, 'basis'), $jid]);
+            $jt = $this->jobTextFields($b, $job);
+            $db->sql('UPDATE occ_jobs SET factory=?,department=?,name=?,site=?,population=?,margin=?,basis=?,description=?,characteristics=? WHERE id=?',
+                [$factory, $department, $name, $site, $n, $e, field($b, 'basis'), $jt['description'], $jt['characteristics'], $jid]);
 
             return $b;
         }

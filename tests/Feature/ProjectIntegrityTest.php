@@ -584,4 +584,60 @@ final class ProjectIntegrityTest extends TestCase
         $this->requestProject('copyPlan', $copy)->assertConflict();
         $this->requestProject('open', compact('job'))->assertJsonPath('job.revision', 2)->assertJsonPath('check.plan', [['code' => '14.2']]);
     }
+
+    public function test_project_report_fields_and_full_project_word_payload_persist_and_filter(): void
+    {
+        $job = $this->createJob();
+        $projectRev = (int) $this->requestProject('home')->json('project.revision');
+
+        $this->requestProject('editProject', [
+            'revision' => $projectRev,
+            'company' => 'Công ty TNHH Kim Thành',
+            'name' => 'Kỳ 2026',
+            'agency' => 'CÔNG TY TNHH DỊCH VỤ VÀ KỸ THUẬT MÔI TRƯỜNG BẢO CHÂU',
+            'report_number' => '25/PLLD - BCE',
+            'company_rep' => 'Ông TRẦN TÍN THÂM',
+            'company_rep_title' => 'Giám đốc',
+            'company_address' => '107/1, Tỉnh lộ 830, Bến Lức, Tây Ninh',
+            'survey_dates' => '13/11/2026',
+            'agency_rep' => 'Ông NGUYỄN VĂN THÀNH',
+            'agency_rep_title' => 'Giám đốc',
+            'agency_address' => '180/40 Nguyễn Hữu Cảnh, TP.HCM',
+            'agency_phone' => '0915 549 148',
+        ])->assertOk();
+
+        $this->requestProject('editJob', [
+            'job' => $job,
+            'revision' => 1,
+            'population' => 10,
+            'margin' => 10,
+            'basis' => 'Toàn bộ',
+            'description' => '- Vận hành đầu máy tạo sóng.',
+            'characteristics' => 'Đứng vận hành máy ca 8 giờ.',
+        ])->assertOk();
+
+        $this->requestProject('projectReport')
+            ->assertOk()
+            ->assertJsonPath('project.report_number', '25/PLLD - BCE')
+            ->assertJsonPath('project.company_rep', 'Ông TRẦN TÍN THÂM')
+            ->assertJsonPath('project.survey_dates', '13/11/2026')
+            ->assertJsonPath('jobs.0.job.description', '- Vận hành đầu máy tạo sóng.')
+            ->assertJsonPath('jobs.0.job.characteristics', 'Đứng vận hành máy ca 8 giờ.');
+
+        $this->requestProject('projectReport', ['approvedOnly' => true])
+            ->assertOk()
+            ->assertJsonCount(0, 'jobs');
+
+        $clonedId = $this->postJson('/api/v1/occupation', [
+            'op' => 'clone',
+            'source' => $this->project,
+            'name' => 'Kỳ 2027',
+        ])->assertOk()->json('id');
+
+        $this->postJson('/api/v1/occupation', ['op' => 'projectReport', 'project' => $clonedId])
+            ->assertOk()
+            ->assertJsonPath('project.company_rep', 'Ông TRẦN TÍN THÂM')
+            ->assertJsonPath('jobs.0.job.description', '- Vận hành đầu máy tạo sóng.')
+            ->assertJsonPath('jobs.0.job.characteristics', 'Đứng vận hành máy ca 8 giờ.');
+    }
 }

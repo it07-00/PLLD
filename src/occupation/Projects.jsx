@@ -37,6 +37,8 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
                   population: '',
                   margin: '',
                   basis: '',
+                  description: '',
+                  characteristics: '',
                 })
               }}
             >
@@ -74,6 +76,8 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
                         population: j.population,
                         margin: j.margin,
                         basis: j.basis,
+                        description: j.description || '',
+                        characteristics: j.characteristics || '',
                       })
                     }}
                   >
@@ -151,6 +155,8 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
                         population: jobModal.population,
                         margin: jobModal.margin,
                         basis: jobModal.basis,
+                        description: jobModal.description,
+                        characteristics: jobModal.characteristics,
                       })
                     : await mutate(
                         'job',
@@ -162,6 +168,8 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
                           population: jobModal.population,
                           margin: jobModal.margin,
                           basis: jobModal.basis,
+                          description: jobModal.description,
+                          characteristics: jobModal.characteristics,
                         },
                         'workers'
                       )
@@ -188,6 +196,8 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
               {jm('margin', 'Sai số chọn mẫu e (%) · điều tra toàn bộ nhập 0 *')}
             </div>
             {jm('basis', 'Mô tả hoạt động, thiết bị, yếu tố tiếp xúc & căn cứ khảo sát *', { area: true })}
+            {jm('description', 'Mô tả nội dung công việc (in trên Phiếu Phụ lục II)', { area: true, placeholder: 'Mỗi ý xuống dòng, ví dụ:\n- Chuẩn bị nguyên vật liệu, vận hành máy...\n- Kiểm tra chất lượng thành phẩm...' })}
+            {jm('characteristics', 'Đặc điểm điều kiện lao động (in trên Bảng tổng hợp đề xuất phân loại)', { area: true, placeholder: 'Tóm tắt đặc điểm lao động, tư thế, thao tác, ca làm việc...' })}
           </fieldset>
         )}
       </Modal>
@@ -426,6 +436,15 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
                   company: project.company,
                   name: project.name,
                   agency: project.agency,
+                  report_number: project.report_number || '',
+                  company_rep: project.company_rep || '',
+                  company_rep_title: project.company_rep_title || '',
+                  company_address: project.company_address || '',
+                  survey_dates: project.survey_dates || '',
+                  agency_rep: project.agency_rep ?? 'Ông NGUYỄN VĂN THÀNH',
+                  agency_rep_title: project.agency_rep_title ?? 'Giám đốc',
+                  agency_address: project.agency_address ?? '180/40 Nguyễn Hữu Cảnh, Phường Thạnh Mỹ Tây, Thành phố Hồ Chí Minh, Việt Nam.',
+                  agency_phone: project.agency_phone ?? '0915 549 148',
                   projectCode: meta?.projectCode || '',
                   factory: meta?.factory || '',
                   lead: meta?.lead || '',
@@ -442,9 +461,18 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
           <p>
             Mã dự án: <b>{meta?.projectCode}</b> · Khách hàng: <b>{project.company}</b> · Kỳ đánh giá:{' '}
             <b>{project.name}</b> · Đơn vị đánh giá: <b>{project.agency}</b>
+            {project.report_number ? ` · Số BC: ${project.report_number}` : ''}
+            {project.survey_dates ? ` · Ngày thực hiện: ${project.survey_dates}` : ''}
             {meta?.startDate ? ` · Lịch đo: ${meta.startDate}${meta.endDate ? ' → ' + meta.endDate : ''}` : ''}
             {meta?.lead ? ` · Phụ trách: ${meta.lead}` : ''}
           </p>
+          {(project.company_rep || project.company_address) && (
+            <p>
+              {project.company_rep ? `Đại diện DN: ${project.company_rep}${project.company_rep_title ? ' (' + project.company_rep_title + ')' : ''}` : ''}
+              {project.company_rep && project.company_address ? ' · ' : ''}
+              {project.company_address ? `Địa chỉ: ${project.company_address}` : ''}
+            </p>
+          )}
         </Panel>
       )}
 
@@ -486,6 +514,15 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
                     company: projEdit.company,
                     name: projEdit.name,
                     agency: projEdit.agency,
+                    report_number: projEdit.report_number,
+                    company_rep: projEdit.company_rep,
+                    company_rep_title: projEdit.company_rep_title,
+                    company_address: projEdit.company_address,
+                    survey_dates: projEdit.survey_dates,
+                    agency_rep: projEdit.agency_rep,
+                    agency_rep_title: projEdit.agency_rep_title,
+                    agency_address: projEdit.agency_address,
+                    agency_phone: projEdit.agency_phone,
                     meta: {
                       projectCode: projEdit.projectCode,
                       factory: projEdit.factory,
@@ -512,6 +549,15 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
               {pe('name', 'Tên dự án / Kỳ đánh giá *')}
               {pe('agency', 'Đơn vị đánh giá *')}
               {pe('projectCode', 'Mã dự án')}
+              {pe('report_number', 'Số báo cáo (vd: 01/PLLD - BCE)', { placeholder: 'Số: .../PLLD - BCE' })}
+              {pe('survey_dates', 'Ngày thực hiện khảo sát', { placeholder: 'vd: 13/11/2026 hoặc 06/11, 09/11/2026' })}
+              {pe('company_rep', 'Người đại diện doanh nghiệp', { placeholder: 'Ông/Bà ...' })}
+              {pe('company_rep_title', 'Chức vụ đại diện doanh nghiệp', { placeholder: 'Giám đốc' })}
+              {pe('company_address', 'Địa chỉ doanh nghiệp')}
+              {pe('agency_rep', 'Người đại diện đơn vị đánh giá')}
+              {pe('agency_rep_title', 'Chức vụ đơn vị đánh giá')}
+              {pe('agency_address', 'Địa chỉ đơn vị đánh giá')}
+              {pe('agency_phone', 'Điện thoại đơn vị đánh giá')}
               {pe('factory', 'Nhà máy / Cơ sở chính')}
               {pe('lead', 'Trưởng đoàn phụ trách')}
               {pe('startDate', 'Từ ngày', { type: 'date' })}

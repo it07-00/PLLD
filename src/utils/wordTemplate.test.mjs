@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { buildBaoChauWordZip } from './wordTemplate.mjs'
+
+test('buildBaoChauWordZip generates Bao Chau Word report matching template structure', async () => {
+  const zip = await buildBaoChauWordZip({
+    project: {
+      company: 'Công ty TNHH Kim Thành',
+      agency: 'CÔNG TY TNHH DỊCH VỤ VÀ KỸ THUẬT MÔI TRƯỜNG BẢO CHÂU',
+      report_number: '25/PLLD - BCE',
+      company_rep: 'Ông TRẦN TÍN THÂM',
+      company_rep_title: 'Giám đốc',
+      company_address: '107/1, Tỉnh lộ 830, ấp 3, xã Bến Lức, tỉnh Tây Ninh',
+      survey_dates: '13/11/2026',
+      agency_rep: 'Ông NGUYỄN VĂN THÀNH',
+      agency_rep_title: 'Giám đốc',
+      agency_address: '180/40 Nguyễn Hữu Cảnh, TP.HCM',
+      agency_phone: '0915 549 148',
+    },
+    meta: { projectCode: 'PLLD-2026-001' },
+    devices: [{ code: 'TSI-01', name: 'Máy đo vi khí hậu TSI', serial: 'SN-123', validUntil: '2027-01-01' }],
+    jobs: [
+      {
+        job: {
+          id: 1,
+          factory: 'Nhà máy 1',
+          department: 'Bộ phận Tạo sóng',
+          name: 'Công nhân chạy đầu máy tạo sóng',
+          site: 'Chuyền 1',
+          state: 'approved',
+          basis: 'Căn cứ khảo sát',
+          description: '- Chuẩn bị cuộn giấy và vận hành đầu máy tạo sóng.\n- Kiểm tra chất lượng thành phẩm.',
+          characteristics: 'Thao tác lặp lại, đứng vận hành máy trong ca 8 giờ.',
+          rules: {
+            '1.1.1a': { code: '1.1.1a', name: 'Vi khí hậu nóng', type: 'number', unit: '°C' },
+            '12.1': { code: '12.1', name: 'Tần số nhịp tim trung bình', type: 'number', unit: 'nhịp/phút' },
+            '22.2': { code: '22.2', name: 'Thời gian lao động mỗi ca', type: 'number', unit: 'giờ' },
+          },
+        },
+        workers: [{ id: 10, code: 'KT01', name: 'Nguyễn Văn Dững', shift: 'Ca 1', minutes: 480 }],
+        check: {
+          sum: 10,
+          counted: 3,
+          mean: 3.3333,
+          level: 'III',
+          lines: [
+            { code: '1.1.1a', group: 'A', worker: 10, value: 29.5, base: 3, minutes: 480, minus: 0, score: 3, formula: 'Đối chiếu trực tiếp' },
+            { code: '12.1', group: 'B', worker: 10, value: 93.5, base: 5, minutes: 480, minus: 0, score: 5, formula: '93.5 → làm tròn 94' },
+            { code: '22.2', group: 'C', worker: 10, value: 8, base: 2, minutes: 480, minus: 0, score: 2, formula: 'Đối chiếu trực tiếp' },
+          ],
+        },
+      },
+    ],
+  })
+
+  assert.ok(zip.file('[Content_Types].xml'))
+  assert.ok(zip.file('_rels/.rels'))
+  assert.ok(zip.file('word/_rels/document.xml.rels'))
+  assert.ok(zip.file('word/header1.xml'))
+  assert.ok(zip.file('word/footer1.xml'))
+  assert.ok(zip.file('word/document.xml'))
+
+  const docXml = await zip.file('word/document.xml').async('string')
+  const hdrXml = await zip.file('word/header1.xml').async('string')
+  const ftrXml = await zip.file('word/footer1.xml').async('string')
+
+  assert.match(hdrXml, /Thông tư 03\/2025\/TT-BLĐTBXH/)
+  assert.match(ftrXml, /w:instr="PAGE"/)
+  assert.match(docXml, /Times New Roman/)
+  assert.match(docXml, /w:fill="FFFF00"/)
+  assert.match(docXml, /w:pgSz w:w="11906" w:h="16838"/)
+  assert.match(docXml, /25\/PLLD - BCE/)
+  assert.match(docXml, /Ông TRẦN TÍN THÂM/)
+  assert.match(docXml, /1\. Phương pháp đo, lấy mẫu:/)
+  assert.match(docXml, /TSI-01/)
+  assert.match(docXml, /PHIẾU GHI TỔNG HỢP KẾT QUẢ ĐO, ĐÁNH GIÁ ĐIỀU KIỆN LAO ĐỘNG/)
+  assert.match(docXml, /w:gridSpan w:val="2"/)
+  assert.match(docXml, /w:vMerge w:val="restart"/)
+  assert.match(docXml, /A\. Nhóm yếu tố đánh giá về vệ sinh môi trường lao động/)
+  assert.match(docXml, /B\. Nhóm yếu tố đánh giá tác động về tâm sinh lý lao động/)
+  assert.match(docXml, /C\. Nhóm yếu tố đánh giá về Ecgonomic - tổ chức lao động/)
+  assert.match(docXml, /Nguyễn Văn Dững/)
+  assert.match(docXml, /Xếp loại: Loại III/)
+  assert.match(docXml, /BẢNG TỔNG HỢP ĐỀ XUẤT PHÂN LOẠI/)
+  assert.match(docXml, /Người chịu trách nhiệm chuyên môn/)
+  assert.match(docXml, /Lãnh đạo cơ quan đề xuất/)
+})
