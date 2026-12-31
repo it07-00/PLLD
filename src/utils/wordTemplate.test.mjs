@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'
+ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildBaoChauWordZip } from './wordTemplate.mjs'
 
@@ -56,19 +56,24 @@ test('buildBaoChauWordZip generates Bao Chau Word report matching template struc
   assert.ok(zip.file('[Content_Types].xml'))
   assert.ok(zip.file('_rels/.rels'))
   assert.ok(zip.file('word/_rels/document.xml.rels'))
+  assert.ok(zip.file('word/styles.xml'))
   assert.ok(zip.file('word/header1.xml'))
   assert.ok(zip.file('word/footer1.xml'))
   assert.ok(zip.file('word/document.xml'))
 
   const docXml = await zip.file('word/document.xml').async('string')
+  const stylesXml = await zip.file('word/styles.xml').async('string')
   const hdrXml = await zip.file('word/header1.xml').async('string')
   const ftrXml = await zip.file('word/footer1.xml').async('string')
 
+  assert.match(stylesXml, /Times New Roman/)
   assert.match(hdrXml, /Thông tư 03\/2025\/TT-BLĐTBXH/)
-  assert.match(ftrXml, /w:instr="PAGE"/)
+  assert.match(ftrXml, /PAGE \\\* MERGEFORMAT/)
   assert.match(docXml, /Times New Roman/)
-  assert.match(docXml, /w:fill="FFFF00"/)
-  assert.match(docXml, /w:pgSz w:w="11906" w:h="16838"/)
+  assert.doesNotMatch(docXml, /<w:shd\b/)
+  assert.match(docXml, /<m:oMathPara><m:oMath>/)
+  assert.match(docXml, /<m:nary>/)
+  assert.match(docXml, /w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/)
   assert.match(docXml, /25\/PLLD - BCE/)
   assert.match(docXml, /Ông TRẦN TÍN THÂM/)
   assert.match(docXml, /1\. Phương pháp đo, lấy mẫu:/)

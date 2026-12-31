@@ -41,7 +41,7 @@ export default function Reports({job,wid,project,workers,request,run}){
     <div className="oc-line oc-report" style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--surface-2, #f8fafc)', marginBottom: 14 }}>
       <div>
         <h4>Báo cáo Word chuẩn mẫu Bảo Châu (trọn dự án)</h4>
-        <small>Khổ dọc A4, Times New Roman, trang mở đầu, phương pháp & thiết bị, cơ sở khoa học, các phiếu Phụ lục II từng nghề và bảng tổng hợp đề xuất phân loại có khung ký tên.</small>
+        <small>Khổ ngang A4, Times New Roman, trang mở đầu, phương pháp & thiết bị, cơ sở khoa học, các phiếu Phụ lục II từng nghề và bảng tổng hợp đề xuất phân loại có khung ký tên.</small>
         <div style={{ marginTop: 6 }}>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
             <input type="checkbox" checked={approvedOnly} onChange={e=>setApprovedOnly(e.target.checked)}/>
