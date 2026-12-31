@@ -275,4 +275,52 @@ foreach ($r as $code => $rule) {
     }
 }
 expect(answerStatus($r[18], ['value' => 30])['status'] === 'invalid');
+
+// Three-state band matching: VALID, GAP, OVERLAP.
+$validMatch = matchBands($r['12.1'], 85);
+expect($validMatch['status'] === BandMatchStatus::VALID->value && $validMatch['matches'] === [3] && $validMatch['base'] === 3);
+$gapBetween = matchBands($r['6.2'], 1);
+expect($gapBetween['status'] === BandMatchStatus::GAP->value && $gapBetween['matches'] === [] && $gapBetween['base'] === null);
+$gapOutside = matchBands($r['1.1.1a'], 19);
+expect($gapOutside['status'] === BandMatchStatus::GAP->value && $gapOutside['matches'] === [] && $gapOutside['base'] === null);
+$overlap171 = matchBands($r['17.1'], 30);
+expect($overlap171['status'] === BandMatchStatus::OVERLAP->value && $overlap171['matches'] === [4, 5] && $overlap171['base'] === null);
+$overlap192 = matchBands($r['19.2'], 3);
+expect($overlap192['status'] === BandMatchStatus::OVERLAP->value && $overlap192['matches'] === [4, 5] && $overlap192['base'] === null);
+
+$validAnswer = answerStatus($r['16.2'], ['value' => '0,3']);
+expect($validAnswer['status'] === 'ok' && $validAnswer['bandStatus'] === 'VALID' && $validAnswer['matches'] === [4]);
+$gapAnswer = answerStatus($r['6.2'], ['value' => 1]);
+expect($gapAnswer['status'] === 'invalid' && $gapAnswer['bandStatus'] === 'GAP' && $gapAnswer['matches'] === []);
+$overlapAnswer = answerStatus($r['17.1'], ['value' => 30]);
+expect($overlapAnswer['status'] === 'invalid' && $overlapAnswer['bandStatus'] === 'OVERLAP' && $overlapAnswer['matches'] === [4, 5]);
+
+try {
+    scoreAnswer($r['6.2'], ['value' => 1]);
+    throw new Exception('Expected GAP exception');
+} catch (BandMatchException $e) {
+    expect($e->bandStatus === BandMatchStatus::GAP && $e->matches === []);
+}
+try {
+    scoreAnswer($r['17.1'], ['value' => 30]);
+    throw new Exception('Expected OVERLAP exception');
+} catch (BandMatchException $e) {
+    expect($e->bandStatus === BandMatchStatus::OVERLAP && $e->matches === [4, 5]);
+}
+
+$pulseGapRule = ['bands' => ['< 74', '74 - 80', '82 - 85', '86 - 90', '91 - 100', '> 100']] + $r['12.1'];
+try {
+    shiftPulse($pulseGapRule, [['id' => 1, 'payload' => ['answers' => ['12.1' => ['value' => 81, 'individual' => true]]]] + $worker], $worker);
+    throw new Exception('Expected shiftPulse GAP exception');
+} catch (DomainException $e) {
+    expect(str_contains($e->getMessage(), 'GAP'));
+}
+$pulseOverlapRule = ['bands' => ['< 74', '74 - 80', '80 - 85', '86 - 90', '91 - 100', '> 100']] + $r['12.1'];
+try {
+    shiftPulse($pulseOverlapRule, [['id' => 1, 'payload' => ['answers' => ['12.1' => ['value' => 80, 'individual' => true]]]] + $worker], $worker);
+    throw new Exception('Expected shiftPulse OVERLAP exception');
+} catch (DomainException $e) {
+    expect(str_contains($e->getMessage(), 'OVERLAP') && str_contains($e->getMessage(), '2, 3'));
+}
+
 echo 'All catalog codes and selectable levels checked'.PHP_EOL;

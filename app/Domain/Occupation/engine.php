@@ -228,7 +228,14 @@ function shiftPulse(array $rule, array $workers, array $worker): array
     insist($n > 0, 'Thiếu mẫu nhịp tim.');
     $avg = $sum / $n;
     $result = answerStatus($rule, ['value' => $avg, 'note' => 'Bình quân nhóm cùng ca']);
-    insist(isset($result['base']), 'Bình quân '.round($avg, 5).' nhịp/phút chưa có mức điểm duy nhất. Cần đối chiếu chuyên môn.');
+    if (! isset($result['base'])) {
+        $detail = match ($result['bandStatus'] ?? null) {
+            BandMatchStatus::GAP->value => 'nằm ngoài hoặc giữa các khoảng điểm (GAP)',
+            BandMatchStatus::OVERLAP->value => 'thuộc đồng thời nhiều mức điểm ('.implode(', ', $result['matches'] ?? []).' — OVERLAP)',
+            default => 'chưa có mức điểm duy nhất',
+        };
+        insist(false, 'Bình quân '.round($avg, 5).' nhịp/phút '.$detail.'. Cần đối chiếu chuyên môn.');
+    }
     unset($result['status']);
     $rounded = floor($avg) !== $avg ? ' → làm tròn '.(int) round($avg, 0, PHP_ROUND_HALF_UP) : '';
     $result['formula'] = 'Bình quân nhịp tim ca '.$worker['shift']." · $sum / $n".$rounded;

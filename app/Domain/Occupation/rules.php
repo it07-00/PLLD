@@ -131,6 +131,51 @@ function readValue(array $r, $raw): float
 
     return numberOf($raw, $r['min'], $r['max']);
 }
+/**
+ * Classify a value against a rule's six score bands:
+ * - VALID: exactly one band matches.
+ * - GAP: outside all bands or in a gap between bands.
+ * - OVERLAP: belongs to multiple bands simultaneously.
+ *
+ * @return array{status: string, matches: list<int>, base: ?int, band: ?string}
+ */
+function matchBands(array $r, float $v): array
+{
+    $matches = [];
+    if ($r['type'] === 'choice') {
+        $score = (int) $v;
+        if (floor($v) === $v && $score >= 1 && $score <= 6 && trim((string) ($r['bands'][$score - 1] ?? '')) !== '') {
+            $matches[] = $score;
+        }
+    } else {
+        $normalized = (float) sprintf('%.15g', $v);
+        foreach ($r['bands'] as $i => $band) {
+            if ($r['code'] === '1.1.1b' && $i === 4 && trim($band) === '< 0 - 10') {
+                insist($normalized < -10 || $normalized >= 0, 'Vi khí hậu lạnh từ −10 °C đến dưới 0 °C cần đối chiếu khoảng điểm tại Phụ lục I trước khi chấm.');
+
+                continue;
+            } // ký hiệu dưới 0 chưa rõ, không sửa dấu
+            if (inBand($band, $normalized)) {
+                $matches[] = $i + 1;
+            }
+        }
+    }
+
+    $status = match (count($matches)) {
+        1 => BandMatchStatus::VALID,
+        0 => BandMatchStatus::GAP,
+        default => BandMatchStatus::OVERLAP,
+    };
+    $base = $status === BandMatchStatus::VALID ? $matches[0] : null;
+    $band = $base !== null ? $r['bands'][$base - 1] : null;
+
+    return [
+        'status' => $status->value,
+        'matches' => $matches,
+        'base' => $base,
+        'band' => $band,
+    ];
+}
 function scoreAnswer(array $r, array $a): array
 {
     if (! empty($r['options'])) {
@@ -194,29 +239,28 @@ function scoreAnswer(array $r, array $a): array
             $v = 0;
         }
     }
-    $matches = [];
-    if ($type === 'choice') {
-        $matches[] = (int) $v;
-    } else {
-        $matchValue = $v;
-        if ($code === '12.1' && floor($v) !== $v) {
-            $matchValue = round($v, 0, PHP_ROUND_HALF_UP);
-            $formula = $v.' → làm tròn '.(int) $matchValue;
-        }
-        foreach ($r['bands'] as $i => $band) {
-            if ($r['code'] === '1.1.1b' && $i === 4 && trim($band) === '< 0 - 10') {
-                insist($matchValue < -10 || $matchValue >= 0, 'Vi khí hậu lạnh từ −10 °C đến dưới 0 °C cần đối chiếu khoảng điểm tại Phụ lục I trước khi chấm.');
-
-                continue;
-            } // ký hiệu dưới 0 chưa rõ, không sửa dấu
-            if (inBand($band, (float) sprintf('%.15g', $matchValue))) {
-                $matches[] = $i + 1;
-            }
-        }
+    $matchValue = $v;
+    if ($type !== 'choice' && $code === '12.1' && floor($v) !== $v) {
+        $matchValue = round($v, 0, PHP_ROUND_HALF_UP);
+        $formula = $v.' → làm tròn '.(int) $matchValue;
     }
-    insist(count($matches) === 1, 'Không có đúng một mức điểm. Kiểm tra số liệu và khoảng trong Phụ lục I.');
-    $base = $matches[0];
-    $band = $r['bands'][$base - 1];
+    $match = matchBands($r, $matchValue);
+    if ($match['status'] === BandMatchStatus::GAP->value) {
+        throw new BandMatchException(
+            BandMatchStatus::GAP,
+            $match['matches'],
+            'Giá trị nằm ngoài các khoảng điểm hoặc nằm giữa hai khoảng trong Phụ lục I (GAP). Kiểm tra số liệu và khoảng điểm.'
+        );
+    }
+    if ($match['status'] === BandMatchStatus::OVERLAP->value) {
+        throw new BandMatchException(
+            BandMatchStatus::OVERLAP,
+            $match['matches'],
+            'Giá trị thuộc đồng thời nhiều mức điểm ('.implode(', ', $match['matches']).') trong Phụ lục I (OVERLAP). Cần đối chiếu chuyên môn.'
+        );
+    }
+    $base = $match['base'];
+    $band = $match['band'];
     if (in_array($r['code'], ['1.1.1a', '1.1.1b', '1.1.1c', '1.1.2'], true)) {
         $h = numberOf($a['humidity'] ?? null, 0, 100);
         $w = numberOf($a['wind'] ?? null, 0);
@@ -227,7 +271,14 @@ function scoreAnswer(array $r, array $a): array
         }
     }
 
-    return ['value' => $v, 'base' => $base, 'band' => $band, 'formula' => $formula] + (isset($rawChange) ? compact('rawChange') : []);
+    return [
+        'value' => $v,
+        'base' => $base,
+        'band' => $band,
+        'bandStatus' => BandMatchStatus::VALID->value,
+        'matches' => $match['matches'],
+        'formula' => $formula,
+    ] + (isset($rawChange) ? compact('rawChange') : []);
 }
 function answerStatus(array $r, array $a): array
 {
@@ -253,6 +304,13 @@ function answerStatus(array $r, array $a): array
         $x = scoreAnswer($r, $a);
 
         return ['status' => $x['value'] == 0 ? 'zero' : 'ok'] + $x;
+    } catch (BandMatchException $e) {
+        return [
+            'status' => 'invalid',
+            'bandStatus' => $e->bandStatus->value,
+            'matches' => $e->matches,
+            'error' => $e->getMessage(),
+        ];
     } catch (DomainException $e) {
         return ['status' => 'invalid', 'error' => $e->getMessage()];
     }
