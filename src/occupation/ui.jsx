@@ -2,12 +2,10 @@ import { deviceWarning, deviceText } from '../utils/measurement.mjs'
 import React, { useId, useState } from 'react'
 
 export const roles={admin:'Quản trị viên',manager:'Quản lý dự án',surveyor:'Khảo sát viên',technician:'Kỹ thuật viên',reviewer:'Người soát xét',approver:'Người phê duyệt',viewer:'Người xem'}
-export const states={draft:'Đang thu thập',calculated:'Đã tính',confirmed:'Đã xác nhận',approved:'Đã phê duyệt',empty:'Chưa nhập',pending:'Chưa đánh giá',na:'Không áp dụng',invalid:'Không hợp lệ',ok:'Đã đánh giá',sample:'Mẫu cá nhân',zero:'Kết quả bằng 0'}
+import { states } from '../utils/occupationFormat.mjs'
+export { states, jobTitle, fmt, when } from '../utils/occupationFormat.mjs'
 export const types={number:'Số đo trực tiếp',choice:'Chọn đáp án',increase:'Tăng (%)',decrease:'Giảm (%)',difference:'Cuối ca trừ đầu ca'}
-export const jobTitle=j=>[j.factory,j.department,j.name,j.site].join(' / ')
 export const person=w=>w.code+' · '+w.name
-export const fmt=n=>n==null?'—':Number(n).toLocaleString('vi-VN',{maximumFractionDigits:5})
-export const when=t=>t?new Date(t.includes('T')?t:t.replace(' ','T')+'Z').toLocaleString('vi-VN'):'—'
 export const blank=(v)=>v==null||v===''
 export const answered=a=>!blank(a?.value)&&!a?.status
 export function Badge({state,children}) {
@@ -70,7 +68,7 @@ export function Values({r,data,set,measure=false}){
   const pair=['increase','decrease','difference'].includes(r.type)
   return <div className="oc-grid">
     {!!r.options?.length&&f('scope','Điều kiện áp dụng',{options:Object.fromEntries(r.options.map(x=>[x,x]))})}
-    {measure?[0,1,2].map(i=><Field key={i} label={'Kết quả '+(i+1)+' ('+r.unit+')'} value={data.values?.[i]} {...opts} onChange={v=>{
+    {measure?[0,1,2].map(i=><Field key={i} label={'Kết quả '+(i+1)+(r.type==='choice'?'':' ('+r.unit+')')} value={data.values?.[i]} {...opts} onChange={v=>{
       const values=[...(data.values||[])]; values[i]=v; set({...data,values})
     }}/>):<>{f('value',pair?'Đầu ca':'Kết quả ('+r.unit+')',opts)}{pair&&f('end','Cuối ca',opts)}</>}
     {/^1\.1\./.test(r.code)&&<>{f('humidity','1.2 · Độ ẩm (%)')}{f('wind','Tốc độ gió (m/s)')}</>}

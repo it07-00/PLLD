@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { readingText } from '../utils/environment.mjs'
+import { factorCount } from '../utils/observation.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { Panel, Table, Field, bind, Badge, Scale, person, when, fmt } from './ui'
 import { Rules, Audit } from './Projects'
@@ -462,7 +463,7 @@ export function Trace({ job, check }) {
         </>
       ) : (
         <div className="oc-result">
-          Tổng điểm {check.sum} / {check.counted ?? check.lines.length} yếu tố = X: {fmt(check.mean)} · Xếp loại điều kiện lao động: Loại {check.level}
+          Tổng điểm {check.sum} / {factorCount(check)} yếu tố = X: {fmt(check.mean)} · Xếp loại điều kiện lao động: Loại {check.level}
         </div>
       )}
     </Panel>
@@ -695,7 +696,7 @@ export function Calculation(ctx) {
                         <span>
                           <b>#{m.id}</b> · {m.positionName} · {m.measured} ·{' '}
                           <b>
-                            {readingText(modalRule, m.payload)}
+                            {readingText(modalRule, m.payload, {storedOnly:job.state==='approved'})}
                           </b>
                         </span>
                       </label>

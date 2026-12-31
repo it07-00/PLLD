@@ -319,7 +319,7 @@ final class ProjectService
             $rows = $db->rows('SELECT s.worker,s.payload,w.minutes FROM occ_surveys s JOIN occ_workers w ON w.id=s.worker WHERE w.job=? AND w.id>? ORDER BY w.id LIMIT 50', [$jid, $after]);
             foreach ($rows as &$v) {
                 $v['payload'] = unpackOcc($v['payload']);
-                $v['inspection'] = inspectSurvey($job['rules'], $v['payload'], $v['minutes']);
+                $v['inspection'] = $this->surveyInspection($job, $v['worker'], $v['payload'], $v['minutes']);
             }
 
             return compact('rows');
@@ -354,7 +354,7 @@ final class ProjectService
             $w = $db->surveys($jid, $wid)[0] ?? null;
             insist($w, 'Không có người này trong nghề.', 404);
             if ($op === 'survey') {
-                return ['worker' => $w, 'inspection' => inspectSurvey($job['rules'], $w['payload'], $w['minutes'])];
+                return ['worker' => $w, 'inspection' => $this->surveyInspection($job, $wid, $w['payload'], $w['minutes'])];
             }
             if ($op === 'history') {
                 return ['rows' => $db->rows("SELECT a.id,a.created,u.username,a.op FROM occ_audit a JOIN plld_users u ON u.id=a.actor WHERE a.worker=? AND a.op IN ('save','recover') ORDER BY a.id DESC LIMIT 100", [$wid])];
@@ -664,6 +664,9 @@ final class ProjectService
             $jobItem['rules'] = $rulesSubset;
             $jobs[] = [
                 'job' => $jobItem,
+                'identity' => $row['state'] === 'approved'
+                    ? ($row['result']['identity'] ?? $db->setting('occ_report:'.$row['id']))
+                    : null,
                 'check' => $detail['check'],
                 'workers' => array_map(static fn (array $w): array => [
                     'id' => $w['id'],
@@ -729,6 +732,38 @@ final class ProjectService
         return $plan;
     }
 
+    private function surveyInspection(array $job, int $worker, array $form, int $minutes): array
+    {
+        if ($job['state'] !== 'approved') {
+            return inspectSurvey($job['rules'], $form, $minutes);
+        }
+
+        // Only selected answers have a stored score. Never replay a later engine on a locked form.
+        $answers = [];
+        $counts = ['B' => 0, 'C' => 0];
+        foreach ($form['answers'] ?? [] as $code => $answer) {
+            $group = $job['rules'][$code]['group'] ?? null;
+            if (! isset($counts[$group])) {
+                continue;
+            }
+            $status = ($answer['status'] ?? '') ?: 'recorded';
+            $answers[$code] = ['status' => $status];
+            if ($code === '12.1' && ! empty($answer['individual']) && $status === 'recorded') {
+                $answers[$code] = ['status' => 'sample', 'value' => $answer['value'] ?? null];
+            }
+            $counts[$group]++;
+        }
+        foreach ($job['result']['lines'] ?? [] as $line) {
+            $code = $line['code'];
+            if (($line['worker'] ?? null) != $worker || ! empty($line['samples']) || ! isset($answers[$code])) {
+                continue;
+            }
+            $answers[$code] = ['status' => 'ok'] + array_intersect_key($line, array_flip(['base', 'value', 'formula', 'band']));
+        }
+
+        return compact('answers', 'counts') + ['errors' => []];
+    }
+
     private function openJobPayload(OccRepository $db, int $pid, int $jid, ?array $preloadedJob = null): array
     {
         if ($preloadedJob === null) {
@@ -745,9 +780,14 @@ final class ProjectService
             }
         }
         unset($person);
-        $check = $job['state'] === 'approved' && isset($job['result']['lines'], $job['result']['required'], $job['result']['errors'])
-            ? $job['result']
-            : inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $job['result']['plan'] ?? []);
+        if ($job['state'] === 'approved') {
+            $check = $job['result'] + [
+                'lines' => [], 'plan' => [], 'targets' => [], 'mean' => null, 'level' => null,
+                'errors' => ['Thiếu bản tính đã duyệt. Cần đối chiếu hồ sơ gốc.'],
+            ];
+        } else {
+            $check = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $job['result']['plan'] ?? []);
+        }
         foreach ($d['workers'] as &$w) {
             unset($w['payload']);
         }

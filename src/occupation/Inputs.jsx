@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
 import { plannedFirst, selectionRoles } from '../utils/assessmentPlan.mjs'
-import { averageLabel, conversionKind, dustCondition, dustOptions, importReading, importStandard, matchesStandard, readingFields, readingText, representative, resolveStandard, standardLabel } from '../utils/environment.mjs'
+import { averageLabel, conversionKind, dustCondition, dustOptions, importReading, importStandard, matchesStandard, measurementText, readingFields, readingText, representative, resolveStandard, standardLabel } from '../utils/environment.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { DeviceField, Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
 
@@ -187,7 +187,8 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error, standar
         Mẫu mới tự tra giới hạn theo ngày đo và mã ở trang “Tra điều kiện”.
         Tiếng ồn mặc định 8 giờ. Nhập <b>converted</b> nếu số liệu đã quy đổi.
         Khi điều chỉnh TWA, nhập số giờ ở cột T và day hoặc week ở cột U. Chỉ điền cột V nếu kết quả hơi, khí là ppm ở 25 °C và 1 atm.
-        Mẫu cũ 14 cột dùng giá trị đã quy đổi, mẫu 18 cột giữ căn cứ nhập tay.
+        Mẫu cũ 14 cột dùng giá trị đã quy đổi. Mã 3, 4 nhập tỷ số C/G, mã 5 nhập phần vượt dBA.
+        Không nhập trực tiếp nồng độ hoặc mức ồn tuyệt đối vào mẫu này. Mẫu 18 cột giữ căn cứ nhập tay.
       </p>}
       <div className="oc-actions" style={{ height: 'auto', marginBottom: 12 }}>
         <button type="button" onClick={() => run(template)}>
@@ -575,11 +576,11 @@ export function Measures(ctx) {
               m.positionName + ' / ' + m.shift,
               <details>
                 <summary>
-                  {readingText(job.rules[m.code], m.payload)}
+                  {readingText(job.rules[m.code], m.payload, {storedOnly:job.state==='approved'})}
                 </summary>
                 {m.payload.times.map((t, i) => (
                   <div key={t}>
-                    {t} · {m.payload.values[i]}
+                    {t} · {measurementText(job.rules[m.code], m.payload, m.payload.values[i])}
                   </div>
                 ))}
                 {[m.payload.standardRef || m.payload.appliedRef, m.payload.basis].filter(Boolean).join(' · ')}

@@ -8,6 +8,7 @@ use App\Livewire\Workspace;
 use App\Models\User;
 use App\Support\PortalSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -583,6 +584,41 @@ final class ProjectIntegrityTest extends TestCase
         $this->requestProject('savePlan', ['job' => $source, 'revision' => 2, 'planVersion' => 2, 'plan' => [['code' => '5']]])->assertOk();
         $this->requestProject('copyPlan', $copy)->assertConflict();
         $this->requestProject('open', compact('job'))->assertJsonPath('job.revision', 2)->assertJsonPath('check.plan', [['code' => '14.2']]);
+    }
+
+    public function test_approved_reports_preserve_original_measurements_scores_and_identity(): void
+    {
+        $job = $this->createJob();
+        $this->requestProject('workers', compact('job') + ['revision' => 1, 'rows' => $this->roster()])->assertOk();
+        $worker = $this->requestProject('open', compact('job'))->json('workers.0.id');
+        $payload = ['answers' => [
+            '12.1' => ['value' => '73,5', 'note' => 'QA'],
+            '15.2' => ['value' => 5, 'end' => '4,5'],
+        ]];
+        $result = [
+            'identity' => ['project' => ['company' => 'Công ty cũ', 'agency' => 'Cơ quan cũ'], 'projectCode' => 'OLD'],
+            'required' => 2, 'errors' => [], 'sum' => 12, 'mean' => 2, 'level' => 'II',
+            'lines' => array_map(fn ($code) => [
+                'code' => $code, 'worker' => $worker, 'value' => 73.5, 'base' => 2, 'score' => 2,
+            ], ['12.1', '11', '13', '14.1', '21.2', '22.2']),
+        ];
+        $result['lines'][] = ['code' => '4', 'excluded' => true, 'score' => 0];
+        DB::table('occ_surveys')->where('worker', $worker)->update(['payload' => json_encode($payload), 'done' => 1]);
+        DB::table('occ_jobs')->where('id', $job)->update(['state' => 'approved', 'result' => json_encode($result)]);
+
+        $survey = $this->requestProject('survey', compact('job', 'worker'))->assertOk()->json();
+        $this->assertSame($payload, $survey['worker']['payload']);
+        $this->assertSame(2, $survey['inspection']['answers']['12.1']['base']);
+        $page = $this->requestProject('reportPage', compact('job') + ['revision' => 2])->assertOk()->json('rows.0');
+        $this->assertSame(2, $page['inspection']['answers']['12.1']['base']);
+        $this->assertSame('recorded', $page['inspection']['answers']['15.2']['status']);
+        $this->assertSame($payload, $page['payload']);
+        $this->requestProject('home')->assertJsonPath('jobs.0.counted', 6);
+        $this->requestProject('projectReport', ['approvedOnly' => true])->assertOk()
+            ->assertJsonPath('jobs.0.identity.project.company', 'Công ty cũ');
+        $this->requestProject('calculate', compact('job') + ['revision' => 2])->assertConflict();
+        $this->requestProject('open', compact('job'))->assertOk()
+            ->assertJsonPath('job.revision', 2)->assertJsonPath('job.result', $result);
     }
 
     public function test_project_report_fields_and_full_project_word_payload_persist_and_filter(): void

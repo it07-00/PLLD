@@ -21,12 +21,47 @@ export function observationValue(code, answer) {
   return a*60/b
 }
 
-export function verifySummary(result) {
-  if (result.mean == null) return
-  const rows = result.lines?.filter(line => !line.excluded)
-  const n = result.counted ?? rows?.length
-  if (!n || !Number.isFinite(result.sum) || !Number.isFinite(result.mean) ||
-      (rows && (rows.length !== n || rows.reduce((sum,line)=>sum+line.score,0) !== result.sum)) ||
-      Math.abs(result.mean-result.sum/n) > 1e-9)
-    throw Error('Tổng điểm, số yếu tố và điểm trung bình không khớp. Kiểm tra lại bảng tính trước khi xuất.')
+export function factorCount(result) {
+  return result.counted ?? result.lines?.filter(line => !line.excluded).length
+}
+
+function gradeOf(mean) {
+  if (mean <= 1.01) return 'I'
+  if (mean <= 2.22) return 'II'
+  if (mean <= 3.37) return 'III'
+  if (mean <= 4.56) return 'IV'
+  return mean <= 5.32 ? 'V' : 'VI'
+}
+
+export function verifySummary(result, state) {
+  const {mean, sum, level, lines} = result
+  if (mean == null && level == null && !['approved','confirmed','calculated'].includes(state)) return
+  const n = factorCount(result)
+  if (result.errors?.length || !Number.isInteger(n) || n < 6 || n > 23 ||
+      !Number.isInteger(sum) || sum < 0 || sum > 6*n || !Number.isFinite(mean) ||
+      Math.abs(mean-sum/n) > 1e-9 || gradeOf(sum/n) !== level || gradeOf(mean) !== level)
+    throw Error('Kiểm tra tổng điểm, số yếu tố, điểm trung bình và xếp loại trước khi xuất.')
+
+  // The project overview has totals only. Detailed reports also carry the original rows.
+  if (lines == null) return
+  const factors = new Set(), groups = new Set()
+  let total = 0, counted = 0
+  for (const line of lines) {
+    const factor = Number(String(line.code).split('.')[0])
+    const group = factor <= 10 ? 'A' : factor <= 17 ? 'B' : 'C'
+    if (!Number.isInteger(factor) || factor < 1 || factor > 23 || factors.has(factor) ||
+        (line.factor != null && line.factor !== factor) || group !== line.group)
+      throw Error('Trùng yếu tố hoặc sai nhóm chỉ tiêu ' + line.code)
+    factors.add(factor)
+    const {base, minus, score, excluded} = line
+    if (!Number.isInteger(base) || base > 6 || ![0,1].includes(minus) || score !== base-minus ||
+        (excluded ? base !== 0 || minus !== 0 : base < 1))
+      throw Error('Điểm gốc, điểm trừ và điểm sau điều chỉnh không khớp tại ' + line.code)
+    if (excluded) continue
+    groups.add(group)
+    total += score
+    counted++
+  }
+  if (groups.size !== 3 || counted !== n || total !== sum)
+    throw Error('Kiểm tra đủ ba nhóm A, B, C, số yếu tố và tổng điểm trước khi xuất.')
 }

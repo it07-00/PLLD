@@ -56,8 +56,38 @@ foreach ([['5', 119, 1], ['5', 120, 0], ['4', 239, 1], ['4', 240, 0]] as [$c,$t,
     expect(adjustment($r[$c], $t, 480, [])['minus'] === $v);
 }
 expect(adjustment($r[5], 119, 480, ['limit' => 200, 'reference' => 'Q'])['minus'] === 0);
+foreach ($r as $code => $rule) {
+    $short = in_array((string) $code, ['2.1', '2.2', '3', '5', '6.1', '6.2', '7.1', '7.2', '8.1', '8.2', '9', '10.1'], true);
+    foreach ([[], ['limit' => 120, 'reference' => 'QA']] as $settings) {
+        $boundary = $settings ? 60 : ($short ? 120 : 240);
+        foreach ([-1 => 1, 0 => 0, 1 => 0] as $offset => $deduction) {
+            $adjusted = adjustment($rule, $boundary + $offset, 480, $settings);
+            expect($adjusted['minus'] === $deduction, "Exposure $code at $boundary + $offset");
+        }
+    }
+}
 expect(scoreAnswer($r['1.1.1a'], ['value' => 32, 'humidity' => 91, 'wind' => 0])['base'] === 4);
 $times = ['2026-01-01T08:00', '2026-01-01T10:00', '2026-01-01T12:00'];
+$cold = $r['1.1.1b'];
+$cold['bands'][4] = '<0-10';
+expect(answerStatus($cold, ['value' => -11, 'humidity' => 50, 'wind' => 1])['base'] === 6);
+expect(answerStatus($cold, ['value' => -5, 'humidity' => 50, 'wind' => 1])['status'] === 'invalid');
+foreach (['1.1.1c', '1.3', '6.1', '6.2', '12.1', '16.1'] as $code) {
+    $input = ['value' => '0,0', 'humidity' => 80, 'wind' => 1, 'note' => 'QA'];
+    expect(answerStatus($r[$code], $input)['status'] === 'invalid', "Zero not applicable: $code");
+    if ($r[$code]['group'] === 'A') {
+        try {
+            measureResult($r[$code], $input + compact('times') + ['values' => [1, 0, 1], 'pick' => 2, 'basis' => 'QA']);
+            throw new Exception("Accepted zero excess: $code");
+        } catch (DomainException $e) {
+        }
+    }
+}
+expect(answerStatus($r['16.1'], ['value' => 30])['status'] === 'invalid');
+expect(scoreAnswer($r['16.1'], ['value' => 30, 'note' => 'Yêu cầu công nghệ'])['base'] === 1);
+expect(scoreAnswer($r['21.2'], ['value' => 0])['base'] === 1);
+expect(scoreAnswer($r['1.3'], ['value' => 10])['base'] === 3);
+expect(scoreAnswer($r['14.1'], ['value' => 100, 'end' => 110.000000000001])['base'] === 2);
 $catalog = ['rows' => EnvironmentDefaults::rows()];
 $profiles = [];
 expect(count(ChemicalLimits::UNTIL_TT_09_2025) === 70 && count(ChemicalLimits::UNTIL_TT_38_2026) === 80);
@@ -206,13 +236,26 @@ $kt = inspectJob(['rules' => $r, 'population' => 1, 'margin' => 0], [$worker], $
 expect(! $kt['errors'], implode(', ', $kt['errors']));
 expect(array_column($kt['lines'], 'score') === [3, 5, 5, 2, 2, 2, 2, 0]);
 expect($kt['lines'][7]['excluded'] && $kt['sum'] === 21 && $kt['counted'] === 7 && $kt['mean'] == 3 && $kt['level'] === 'III');
+$shortPlan = $plan;
+$shortPlan[3]['minutes'] = 239;
+$zeroWorker = $worker;
+$zeroWorker['payload']['answers']['15.1']['value'] = 1;
+$zero = inspectJob(['rules' => $r, 'population' => 1, 'margin' => 0], [$zeroWorker], $measures, [['position_id' => 1, 'worker' => 1, 'minutes' => 480]], $shortPlan);
+expect($zero['lines'][3]['score'] === 0 && $zero['sum'] === 19 && $zero['counted'] === 7 && $zero['level'] === 'III');
 echo "Kim Thanh: dust 0, 21/7 = 3.00, III\n";
 $worker['payload']['answers']['12.1']['individual'] = true;
 $second = ['id' => 2, 'payload' => ['answers' => ['12.1' => ['value' => 89, 'individual' => true]]]] + $worker;
 expect(answerStatus($r['12.1'], ['value' => 85.5, 'individual' => true, 'note' => 'QA'])['status'] === 'sample');
 $pulse = shiftPulse($r['12.1'], [$worker, $second, ['shift' => 'B'] + $worker], $worker);
 expect($pulse['value'] === 91.25 && $pulse['base'] === 5 && count($pulse['samples']) === 2);
-foreach ([[73.4, 1], [73.5, 2], [80.4, 2], [80.5, 3], [85.4, 3], [85.5, 4], [90.4, 4], [90.5, 5], [100.4, 5], [100.5, 6]] as [$bpm, $expected]) {
+foreach ([[73.4, 1], [73.5, 1], [73.999, 1], [74, 2], [100, 5], [100.001, 6], [100.4, 6], [100.5, 6]] as [$bpm, $expected]) {
+    $scored = scoreAnswer($r['12.1'], ['value' => $bpm, 'note' => 'QA']);
+    expect($scored['value'] === (float) $bpm && $scored['base'] === $expected, "12.1: $bpm");
+    expect(! str_contains($scored['formula'], 'làm tròn'));
+}
+expect(! str_contains($pulse['formula'], 'làm tròn'));
+// Existing internal policy only for gaps, pending sign-off.
+foreach ([[80.4, 2], [80.5, 3], [85.4, 3], [85.5, 4], [90.4, 4], [90.5, 5]] as [$bpm, $expected]) {
     $scored = scoreAnswer($r['12.1'], ['value' => $bpm, 'note' => 'QA']);
     expect($scored['value'] === (float) $bpm && $scored['base'] === $expected);
 }
@@ -221,6 +264,8 @@ $halfUp = shiftPulse($r['12.1'], [
     ['id' => 2, 'payload' => ['answers' => ['12.1' => ['value' => 86, 'individual' => true]]]] + $worker,
 ], $worker);
 expect($halfUp['value'] === 85.5 && $halfUp['base'] === 4);
+expect(str_contains($halfUp['formula'], 'làm tròn 86'));
+expect(scoreAnswer($r['15.2'], ['value' => 4, 'end' => 2, 'shapeCount' => 6])['base'] === 6);
 expect(scoreAnswer($r['15.2'], ['value' => 3, 'end' => 4])['value'] === 0);
 expect(answerStatus($r['15.2'], ['value' => 3.5, 'end' => 2])['status'] === 'invalid');
 expect(answerStatus($r['15.2'], ['value' => 7, 'end' => 2, 'shapeCount' => 6])['status'] === 'invalid');
@@ -249,6 +294,20 @@ $answers['16.3.1']['value'] = 9;
 $checked = inspectSurvey($r, compact('times', 'answers'), 480);
 expect(str_contains($checked['answers']['21.4']['formula'], '25%'));
 expect($checked['answers']['21.6']['status'] === 'invalid');
+foreach ([
+    ['21.6', 5, null, null, 'invalid'], ['21.6', 5, null, 120, 'invalid'],
+    ['21.6', 5, null, '120,001', 'ok'], ['21.6', 5, null, 481, 'invalid'],
+    ['21.4', 6, 1, 1, 'invalid'], ['21.4', 6, 90, 240, 'invalid'],
+    ['21.4', 6, 90, 241, 'ok'], ['21.4', 5, 90, 241, 'invalid'],
+    ['21.4', 1, 0, 0, 'ok'], ['21.4', 1, 30, 120, 'invalid'],
+    ['21.4', 2, 30, 240, 'invalid'], ['21.4', 3, 30, 240, 'ok'],
+    ['21.4', 4, 90, 120, 'ok'], ['21.4', 4, 90, 121, 'invalid'],
+    ['17.2', 50, null, 240.000001, 'invalid'],
+] as [$code, $value, $angle, $observedMinutes, $expected]) {
+    $answer = compact('value', 'angle', 'observedMinutes') + ['observations' => 'QA'];
+    $result = inspectSurvey([$code => $r[$code]], ['times' => $times, 'answers' => [$code => $answer]], 480);
+    expect($result['answers'][$code]['status'] === $expected, "$code: $value, $angle, $observedMinutes");
+}
 expect($checked['answers']['16.3.1']['status'] === 'invalid');
 echo "54 rules · sampling, adjustments, weighted inputs, intervals, grades OK\n";
 
@@ -324,3 +383,5 @@ try {
 }
 
 echo 'All catalog codes and selectable levels checked'.PHP_EOL;
+
+require __DIR__.'/occupation_boundaries.php';

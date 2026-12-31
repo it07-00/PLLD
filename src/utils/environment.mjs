@@ -181,8 +181,14 @@ export function representative(data) {
   return Number(mean.toPrecision(14))
 }
 
-export function readingText(rule, data) {
+export function measurementText(rule, data, value) {
+  if (rule.type === 'choice') return rule.bands[Number(value) - 1] || 'Chưa có lựa chọn hợp lệ'
+  return [value, data.readingUnit || rule.unit].join(' ')
+}
+
+export function readingText(rule, data, { storedOnly = false } = {}) {
   const input = representative(data)
+  if (rule.type === 'choice' || storedOnly) return measurementText(rule, data, input)
   const ratio = conversionKind(rule.code) === 'ratio'
   const converted = data.readingMode !== 'raw'
   if (data.pick === 'avg' && input == null) return 'Cần ba số đo hợp lệ. Không lấy trung bình với KPH.'

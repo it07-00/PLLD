@@ -34,7 +34,7 @@ function field(array $data, string $key, int $max = 1000, bool $required = true)
 function numberOf($v, $min = null, $max = null): float
 {
     insist(is_int($v) || is_float($v) || (is_string($v) && preg_match('/^-?\d+(?:[.,]\d+)?$/D', trim($v))), 'Cần nhập số hợp lệ.');
-    $n = (float) str_replace(',', '.', (string) $v);
+    $n = is_string($v) ? (float) str_replace(',', '.', $v) : (float) $v;
     insist(is_finite($n) && ($min === null || $n >= $min) && ($max === null || $n <= $max), 'Giá trị ngoài miền cho phép.');
 
     return $n;
@@ -150,7 +150,7 @@ function matchBands(array $r, float $v): array
     } else {
         $normalized = (float) sprintf('%.15g', $v);
         foreach ($r['bands'] as $i => $band) {
-            if ($r['code'] === '1.1.1b' && $i === 4 && trim($band) === '< 0 - 10') {
+            if ($r['code'] === '1.1.1b' && $i === 4 && preg_replace('/\s+/u', '', $band) === '<0-10') {
                 insist($normalized < -10 || $normalized >= 0, 'Vi khí hậu lạnh từ −10 °C đến dưới 0 °C cần đối chiếu khoảng điểm tại Phụ lục I trước khi chấm.');
 
                 continue;
@@ -188,6 +188,16 @@ function scoreAnswer(array $r, array $a): array
     $v = readValue($r, $a['value'] ?? null);
     $formula = 'Đối chiếu trực tiếp';
     $code = (string) $r['code'];
+    if (in_array($code, ['1.1.1c', '1.3', '6.1', '6.2'], true)) {
+        insist($v > 0, 'Chỉ đánh giá khi có chênh lệch dương hoặc vượt giới hạn.');
+    }
+    if ($code === '12.1') {
+        insist($v > 0, 'Nhịp tim trung bình phải dương.');
+    }
+    if ($code === '16.1') {
+        insist($v > 0, 'Chỉ đánh giá khi độ rọi thấp hơn giới hạn cho phép.');
+        insist(field($a, 'note', 1000, false) !== '', 'Ghi căn cứ thiếu sáng do yêu cầu công nghệ hoặc điều kiện kỹ thuật không thể khắc phục.');
+    }
     if (in_array($code, ['17.1', '19.2'], true)) {
         insist(floor($v) === $v, 'Số lượng phải là số nguyên.');
     }
@@ -212,7 +222,7 @@ function scoreAnswer(array $r, array $a): array
         $required = numberOf($a['requiredLux'] ?? null, 0);
         $measured = numberOf($a['measuredLux'] ?? null, 0);
         insist($required > $measured && abs($v - ($required - $measured)) < 0.000001, 'Kiểm tra mức thiếu sáng và hai giá trị lux.');
-        field($a, 'note');
+        $v = $required - $measured;
         $formula = "$required − $measured lux";
     }
     if (in_array($type, ['increase', 'decrease', 'difference'], true)) {
@@ -239,12 +249,13 @@ function scoreAnswer(array $r, array $a): array
             $v = 0;
         }
     }
-    $matchValue = $v;
-    if ($type !== 'choice' && $code === '12.1' && floor($v) !== $v) {
+    $match = matchBands($r, $v);
+    // Keep the existing internal fallback only where the printed table has a gap.
+    if ($code === '12.1' && $type !== 'choice' && $match['status'] === BandMatchStatus::GAP->value && floor($v) !== $v) {
         $matchValue = round($v, 0, PHP_ROUND_HALF_UP);
-        $formula = $v.' → làm tròn '.(int) $matchValue;
+        $match = matchBands($r, $matchValue);
+        $formula = $v.' → làm tròn '.(int) $matchValue.' (quy ước nội bộ)';
     }
-    $match = matchBands($r, $matchValue);
     if ($match['status'] === BandMatchStatus::GAP->value) {
         throw new BandMatchException(
             BandMatchStatus::GAP,
@@ -278,7 +289,7 @@ function scoreAnswer(array $r, array $a): array
         'bandStatus' => BandMatchStatus::VALID->value,
         'matches' => $match['matches'],
         'formula' => $formula,
-    ] + (isset($rawChange) ? compact('rawChange') : []);
+    ] + (isset($rawChange) ? compact('rawChange') : []) + (isset($matchValue) ? compact('matchValue') : []);
 }
 function answerStatus(array $r, array $a): array
 {

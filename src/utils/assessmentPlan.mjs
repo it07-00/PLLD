@@ -25,7 +25,7 @@ export function changedPlanCodes(plan, before, after) {
 }
 
 export function missingAnswer(inspection, answer) {
-  if (inspection?.status === 'na') return false
+  if (['na', 'recorded'].includes(inspection?.status)) return false
   return !['ok', 'zero', 'sample'].includes(inspection?.status) || !answer?.observations?.trim()
 }
 

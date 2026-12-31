@@ -128,7 +128,6 @@ const Answer = React.memo(function Answer({
                   onChange={v => inputObservation(method[i],v)}/>)}
               </div>
               <p>{a.value === '' ? 'Kiểm tra đủ hai số liệu hợp lệ.' : 'Kết quả '+fmt(a.value)+' '+r.unit}</p>
-              {r.code === '16.1' && <p>Ghi căn cứ độ rọi và lý do kỹ thuật không thể khắc phục trong ghi chú. Chỉ tính khi có thiếu sáng.</p>}
             </> : <Values
               r={r}
               data={a}
@@ -138,6 +137,7 @@ const Answer = React.memo(function Answer({
                 set(v)
               }}
             />}
+            {r.code === '16.1' && <p>Ghi căn cứ độ rọi và lý do công nghệ hoặc kỹ thuật không thể khắc phục. Chỉ tính khi có thiếu sáng.</p>}
             {r.code === '15.2' && f('shapeCount','Số hình của bài thử thủ công (nếu có)',{inputMode:'numeric'})}
             {r.code === '12.1' && <>
               <label className="oc-check-inline"><input type="checkbox" checked={!!a.individual}
@@ -157,6 +157,7 @@ const Answer = React.memo(function Answer({
               </div>
               {a.observedMinutes && <p>{fmt(100*Number(String(a.observedMinutes).replace(',','.'))/shiftMinutes)}% ca · {shiftMinutes} phút/ca</p>}
               {r.code === '21.4' && <p>Đối chiếu góc cúi và tỷ lệ thời gian với thang điểm trước khi chọn mức tư thế.</p>}
+              {r.code === '21.6' && <p>Phải ghi số phút thao tác trên 25% ca (trên {fmt(shiftMinutes / 4)} phút).</p>}
             </>}
             {['value', 'end'].some(k => {
               const trial = a[k + 'Test']

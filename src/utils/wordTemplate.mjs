@@ -1,3 +1,6 @@
+import { factorCount, verifySummary } from './observation.mjs'
+import { fmt } from './occupationFormat.mjs'
+
 const JOB_STATES = {
   draft: 'Đang thu thập',
   calculated: 'Đã tính',
@@ -5,11 +8,7 @@ const JOB_STATES = {
   approved: 'Đã phê duyệt',
 }
 
-const DEFAULT_AGENCY = 'CÔNG TY TNHH DỊCH VỤ VÀ KỸ THUẬT MÔI TRƯỜNG BẢO CHÂU'
-const DEFAULT_AGENCY_REP = 'Ông NGUYỄN VĂN THÀNH'
-const DEFAULT_AGENCY_TITLE = 'Giám đốc'
-const DEFAULT_AGENCY_ADDRESS = '180/40 Nguyễn Hữu Cảnh, Phường Thạnh Mỹ Tây, Thành phố Hồ Chí Minh, Việt Nam.'
-const DEFAULT_AGENCY_PHONE = '0915 549 148'
+const DEFAULT_AGENCY = '—'
 
 const GROUP_TITLES = {
   A: 'A. Nhóm yếu tố đánh giá về vệ sinh môi trường lao động',
@@ -127,14 +126,9 @@ function cell(content, width, { align = 'left', bold = false, italic = false, si
   return `<w:tc><w:tcPr>${tcPr}</w:tcPr>${inner}</w:tc>`
 }
 
-function fmtVi(n, decimals = 2) {
-  if (n == null || Number.isNaN(Number(n))) return '—'
-  return Number(n).toLocaleString('vi-VN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
-}
-
 function fmtNum(n) {
   if (n == null || Number.isNaN(Number(n))) return '—'
-  return Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 4 })
+  return fmt(n)
 }
 
 function fmtDuration(minutes) {
@@ -181,10 +175,10 @@ function nationalHeaderBlock(agency, reportNumber, dateLine) {
 
 function buildIntroSection(project, meta, devices) {
   const agency = (project.agency || DEFAULT_AGENCY).trim()
-  const agencyRep = (project.agency_rep || DEFAULT_AGENCY_REP).trim()
-  const agencyTitle = (project.agency_rep_title || DEFAULT_AGENCY_TITLE).trim()
-  const agencyAddress = (project.agency_address || DEFAULT_AGENCY_ADDRESS).trim()
-  const agencyPhone = (project.agency_phone || DEFAULT_AGENCY_PHONE).trim()
+  const agencyRep = (project.agency_rep || '—').trim()
+  const agencyTitle = (project.agency_rep_title || '—').trim()
+  const agencyAddress = (project.agency_address || '—').trim()
+  const agencyPhone = (project.agency_phone || '—').trim()
   const now = new Date()
   const dateLine = `Thành phố Hồ Chí Minh, ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}`
 
@@ -251,6 +245,7 @@ function buildIntroSection(project, meta, devices) {
     para('Bước 1: Xác định các yếu tố có tác động sinh học đến người lao động trong hệ thống chỉ tiêu về điều kiện lao động quy định tại Phụ lục I ban hành kèm theo Thông tư 03/2025/TT-BLĐTBXH.', { align: 'both' }),
     para('Bước 2: Lựa chọn ít nhất 06 (sáu) yếu tố đặc trưng tương ứng với mỗi nghề, công việc. Các yếu tố này phải bảo đảm phản ánh đủ 3 nhóm yếu tố trong hệ thống chỉ tiêu về điều kiện lao động quy định tại Phụ lục I.', { align: 'both' }),
     para('Bước 3: Chọn 01 (một) chỉ tiêu đối với mỗi yếu tố đặc trưng đã chọn để tiến hành đánh giá và cho điểm theo thang điểm 6. Thời gian tiếp xúc dưới 50% thời gian ca làm việc thì hạ xuống 01 điểm (đối với hóa chất độc, điện từ trường, rung, ồn, bức xạ ion hóa, thay đổi áp suất, yếu tố gây bệnh truyền nhiễm thì hạ 01 điểm khi dưới 25% thời gian ca).', { align: 'both' }),
+    para('Với yếu tố có quy định thời gian tiếp xúc cho phép, giảm 01 điểm khi thời gian tiếp xúc thực tế dưới 50% thời gian tiếp xúc cho phép.', { align: 'both' }),
     para('Bước 4: Tính điểm trung bình các yếu tố theo công thức:', { align: 'both', keepNext: true }),
     para(ommlMeanFormula(), { align: 'center', raw: true }),
     para('Trong đó:'),
@@ -291,6 +286,8 @@ function buildJobSheet(item, index, project) {
   out += para('PHIẾU GHI TỔNG HỢP KẾT QUẢ ĐO, ĐÁNH GIÁ ĐIỀU KIỆN LAO ĐỘNG', { align: 'center', bold: true, size: 30, before: 60, after: 60, line: 288 })
   if (job.state !== 'approved') {
     out += para(`(Trạng thái: ${JOB_STATES[job.state] || job.state} · CHƯA PHÊ DUYỆT)`, { align: 'center', italic: true, size: 24, before: 0, after: 40 })
+  } else if (!job.result?.identity) {
+    out += para('Hồ sơ cũ chưa lưu thông tin đơn vị tại thời điểm duyệt. Đối chiếu với bản đã phát hành.', { italic: true })
   }
 
   out += para(run(`${index + 1}. Tên nghề, công việc được đánh giá: `, { bold: true, italic: true }) + run(job.name, { bold: true }), { raw: true, before: 40, after: 40, line: 288 })
@@ -340,7 +337,7 @@ function buildJobSheet(item, index, project) {
       groupLines.forEach((line, idx) => {
         const rule = rules[line.code]
         const indicatorTitle = rule ? `${line.code}. ${rule.name}` : line.code
-        const noteText = line.excluded ? '' : '(*)'
+        const noteText = line.excluded ? 'Không tính vào n' : '(*)'
         rowsXml +=
           '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
           cell(String(idx + 1), cols[0], { align: 'center' }) +
@@ -359,8 +356,8 @@ function buildJobSheet(item, index, project) {
   out += `<w:tbl><w:tblPr><w:tblW w:w="${totalW}" w:type="dxa"/><w:tblLayout w:type="fixed"/>${BORDERS}${CELL_MAR}</w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rowsXml}</w:tbl>`
 
   const sum = check?.sum ?? '—'
-  const counted = check?.counted ?? lines.filter(l => !l.excluded).length
-  const meanText = check?.mean != null ? fmtVi(check.mean, 2) : '—'
+  const counted = factorCount(check)
+  const meanText = fmtNum(check.mean)
   const levelText = check?.level ? `Loại ${check.level}` : 'Chưa đủ điều kiện phân loại'
 
   out += para(
@@ -406,12 +403,12 @@ function buildSummarySection(jobs, project) {
     const repNames = [...new Set((check?.lines || []).map(l => workerMap.get(Number(l.worker))?.name).filter(Boolean))]
     const who = [job.department, repNames.join(', ')].filter(Boolean).join('\n')
     const chars = (job.characteristics || job.description || job.basis || '—').trim()
-    const scoreText = check?.mean != null ? fmtVi(check.mean, 2) : '—'
+    const scoreText = fmtNum(check.mean)
     const levelText = check?.level || JOB_STATES[job.state] || '—'
     rowsXml +=
       '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
       cell(String(idx + 1), cols[0], { align: 'center' }) +
-      cell(job.name, cols[1], { bold: true }) +
+      cell([job.name, item.reportProject?.company, job.site].filter(Boolean).join('\n'), cols[1], { bold: true }) +
       cell(who || '—', cols[2]) +
       cell(chars, cols[3]) +
       cell(scoreText, cols[4], { align: 'center', bold: true }) +
@@ -485,7 +482,16 @@ function buildFooterXml(agency) {
 }
 
 export async function buildBaoChauWordZip(data) {
-  const { project = {}, meta = {}, devices = [], jobs = [] } = data || {}
+  const { project: current = {}, meta = {}, devices = [] } = data || {}
+  const jobs = (data?.jobs || []).map(item => {
+    verifySummary(item.check, item.job.state)
+    const saved = item.job.state === 'approved' && (item.job.result?.identity || item.identity)
+    return {...item, reportProject: saved?.project || current}
+  })
+  const first = jobs[0]?.reportProject || current
+  const mixed = jobs.some(item => ['agency','company','report_number','survey_dates','agency_rep','agency_rep_title',
+    'agency_address','agency_phone','company_rep','company_rep_title','company_address'].some(key => item.reportProject[key] !== first[key]))
+  const project = mixed ? {agency:'Theo từng phiếu',company:'Theo từng phiếu'} : first
   const agency = (project.agency || DEFAULT_AGENCY).trim()
   const { default: JSZip } = await import('jszip')
   const z = new JSZip()
@@ -522,9 +528,9 @@ export async function buildBaoChauWordZip(data) {
   z.file('word/header1.xml', buildHeaderXml())
   z.file('word/footer1.xml', buildFooterXml(agency))
 
-  let body = buildIntroSection(project, meta, devices)
+  let body = buildIntroSection(project, project === current ? meta : {}, devices)
   jobs.forEach((item, index) => {
-    body += buildJobSheet(item, index, project)
+    body += buildJobSheet(item, index, item.reportProject)
   })
   body += buildSummarySection(jobs, project)
 

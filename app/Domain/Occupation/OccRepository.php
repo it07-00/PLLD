@@ -307,7 +307,7 @@ final class OccRepository
             $j['level'] = $x['level'] ?? null;
             $j['mean'] = $x['mean'] ?? null;
             $j['sum'] = $x['sum'] ?? null;
-            $j['counted'] = $x['counted'] ?? (isset($x['lines']) ? count($x['lines']) : null);
+            $j['counted'] = $x['counted'] ?? (isset($x['lines']) ? count(array_filter($x['lines'], fn ($line) => empty($line['excluded']))) : null);
             $j['ready'] = isset($x['level']) || ! empty($x['ready']);
             $j['planCount'] = count(array_unique(array_map('intval', array_column($x['plan'] ?? [], 'code'))));
             $j['required'] = sampleSize($j['population'], (float) $j['margin']);

@@ -39,13 +39,17 @@ test('buildBaoChauWordZip generates Bao Chau Word report matching template struc
         },
         workers: [{ id: 10, code: 'KT01', name: 'Nguyễn Văn Dững', shift: 'Ca 1', minutes: 480 }],
         check: {
-          sum: 10,
-          counted: 3,
-          mean: 3.3333,
+          sum: 20,
+          mean: 20/9,
           level: 'III',
           lines: [
             { code: '1.1.1a', group: 'A', worker: 10, value: 29.5, base: 3, minutes: 480, minus: 0, score: 3, formula: 'Đối chiếu trực tiếp' },
-            { code: '12.1', group: 'B', worker: 10, value: 93.5, base: 5, minutes: 480, minus: 0, score: 5, formula: '93.5 → làm tròn 94' },
+            { code: '12.1', group: 'B', worker: 10, value: 93.5, base: 5, minutes: 480, minus: 0, score: 5, formula: 'Đối chiếu trực tiếp' },
+            { code: '4', group: 'A', value: 0, base: 0, excluded: true, minutes: 480, minus: 0, score: 0 },
+            ...['11','13','14.1','15.2','17.2','21.2'].map((code,i) => ({
+              code, group: i===5 ? 'C' : 'B', value:[800,10,15,10,30,5][i],
+              minutes:480, minus:0, base:i<2 ? 1 : 2, score:i<2 ? 1 : 2,
+            })),
             { code: '22.2', group: 'C', worker: 10, value: 8, base: 2, minutes: 480, minus: 0, score: 2, formula: 'Đối chiếu trực tiếp' },
           ],
         },
@@ -86,7 +90,29 @@ test('buildBaoChauWordZip generates Bao Chau Word report matching template struc
   assert.match(docXml, /C\. Nhóm yếu tố đánh giá về Ecgonomic - tổ chức lao động/)
   assert.match(docXml, /Nguyễn Văn Dững/)
   assert.match(docXml, /Xếp loại: Loại III/)
+  assert.match(docXml, /n = 9/)
+  assert.equal(docXml.match(/2,22222/g)?.length,2)
+  assert.match(docXml, /Không tính vào n/)
+  assert.match(docXml, /50% thời gian tiếp xúc cho phép/)
   assert.match(docXml, /BẢNG TỔNG HỢP ĐỀ XUẤT PHÂN LOẠI/)
   assert.match(docXml, /Người chịu trách nhiệm chuyên môn/)
   assert.match(docXml, /Lãnh đạo cơ quan đề xuất/)
+})
+
+test('Word checks final summaries before rendering and uses the approved employer', async () => {
+  const project = {company:'NEWQA',agency:'New Agency'}
+  const identity = {project:{company:'OLDQA',agency:'Old Agency'}}
+  const job = {state:'approved', name:'QA', result:{identity}}
+  const lines = ['1.1.1a','5','11','12.1','15.2','22.2'].map((code,i)=>({
+    code, group:i<2?'A':i<5?'B':'C', base:3,minus:0,score:3,
+  }))
+  const check={lines,mean:3,sum:18,level:'III'}
+  const render = c=>buildBaoChauWordZip({project,jobs:[{job,check:c}]})
+  await assert.rejects(render({...check,level:'II'}))
+  await assert.rejects(render({...check,lines:lines.slice(0,3),sum:9}))
+  const zip=await render(check)
+  const doc=await zip.file('word/document.xml').async('string')
+  assert.match(doc,/OLDQA/)
+  assert.doesNotMatch(doc,/NEWQA/)
+  assert.doesNotMatch(doc,/NGUYỄN VĂN THÀNH/)
 })

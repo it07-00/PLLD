@@ -6,6 +6,26 @@ namespace App\Domain\Occupation;
 
 use DomainException;
 
+// Check the selected description only. Several descriptions can cover the same observation.
+function postureMatches(int $level, float $angle, float $percent): bool
+{
+    if ($level === 1) {
+        return $angle === 0.0 && $percent === 0.0;
+    }
+    if ($angle <= 0 || $percent <= 0) {
+        return false;
+    }
+
+    return match ($level) {
+        2 => ($angle <= 30 && $percent < 50) || ($angle <= 60 && $percent < 25),
+        3 => ($angle <= 30 && $percent <= 50) || ($angle <= 60 && $percent <= 25),
+        4 => ($angle <= 30 && $percent > 50) || ($angle <= 60 && $percent <= 50) || ($angle === 90.0 && $percent <= 25),
+        5 => ($angle <= 60 && $percent > 50) || ($angle === 90.0 && $percent <= 50),
+        6 => $angle === 90.0 && $percent > 50,
+        default => false,
+    };
+}
+
 function inspectSurvey(array $rules, array $form, int $minutes): array
 {
     $errors = [];
@@ -22,17 +42,27 @@ function inspectSurvey(array $rules, array $form, int $minutes): array
         }
         $a = $form['answers'][$key] ?? [];
         $x = answerStatus($r, $a);
+        if ($key === '21.6' && isset($x['base']) && ($a['observedMinutes'] ?? '') === '') {
+            $x = ['status' => 'invalid', 'error' => 'Cần số phút thao tác để xác minh điều kiện trên 25% ca.'];
+        }
         if (isset($x['base']) && in_array($key, ['17.2', '21.4', '21.6'], true) && ($a['observedMinutes'] ?? '') !== '') {
             try {
                 $duration = numberOf($a['observedMinutes'], 0, $minutes);
                 $percent = 100 * $duration / $minutes;
                 if ($key === '17.2') {
                     insist(abs($percent - $x['value']) < 0.000001, 'Tỷ lệ tập trung chưa khớp số phút trong ca.');
+                    $x = answerStatus($r, ['value' => $percent] + $a);
+                    insist(isset($x['base']), $x['error'] ?? 'Tỷ lệ tập trung chưa có mức điểm.');
                 }
                 if ($key === '21.6') {
                     insist($percent > 25, 'Chỉ tiêu 21.6 cần thời gian thao tác trên 25% ca.');
                 }
-                $angle = $key === '21.4' ? numberOf($a['angle'] ?? null, 0, 180).'° · ' : '';
+                $angle = '';
+                if ($key === '21.4') {
+                    $degrees = numberOf($a['angle'] ?? null, 0, 180);
+                    insist(postureMatches($x['base'], $degrees, $percent), 'Mức tư thế đã chọn không khớp góc cúi và thời gian duy trì.');
+                    $angle = $degrees.'° · ';
+                }
                 $x['formula'] = $angle."$duration / $minutes phút · ".round($percent, 4).'% ca';
             } catch (DomainException $e) {
                 $x = ['status' => 'invalid', 'error' => $e->getMessage()];
@@ -237,8 +267,8 @@ function shiftPulse(array $rule, array $workers, array $worker): array
         insist(false, 'Bình quân '.round($avg, 5).' nhịp/phút '.$detail.'. Cần đối chiếu chuyên môn.');
     }
     unset($result['status']);
-    $rounded = floor($avg) !== $avg ? ' → làm tròn '.(int) round($avg, 0, PHP_ROUND_HALF_UP) : '';
-    $result['formula'] = 'Bình quân nhịp tim ca '.$worker['shift']." · $sum / $n".$rounded;
+    $detail = isset($result['matchValue']) ? $result['formula'] : (string) $avg;
+    $result['formula'] = 'Bình quân nhịp tim ca '.$worker['shift']." · $sum / $n = ".$detail;
     $result['samples'] = $samples;
 
     return $result;
