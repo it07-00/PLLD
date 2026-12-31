@@ -14,13 +14,12 @@
         text-decoration: none;
     }
     .plld-fi-brand-logo {
-        width: 35px;
-        height: 35px;
-        border-radius: 8px;
+        width: 34px;
+        height: 34px;
         object-fit: contain;
-        background: #ffffff;
-        padding: 2px;
-        border: 1px solid #eceef3;
+        background: transparent;
+        padding: 0;
+        border: none;
         flex-shrink: 0;
     }
     .plld-fi-brand-meta {

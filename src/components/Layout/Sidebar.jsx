@@ -229,10 +229,10 @@ export default function Sidebar({
       <aside className={`${styles.sidebar} ${!isOpen ? styles.sidebarCollapsed : ''}`}>
         <div className={styles.sidebarHeader}>
           <div className={styles.brandGroup}>
-            <img src={`data:image/png;base64,${LOGO_BASE64}`} alt="Bảo Châu" className={styles.logoImg} />
+            <img src={`data:image/png;base64,${LOGO_BASE64}`} alt="Môi Trường Bảo Châu" className={styles.logoImg} />
             <div className={styles.logoText}>
-              <span className={styles.logoTitle}>BẢO CHÂU PLLĐ</span>
-              <span className={styles.logoSub}>Hệ thống quản lý phân loại LĐ</span>
+              <span className={styles.logoTitle}>MÔI TRƯỜNG BẢO CHÂU</span>
+              <span className={styles.logoSub}>Phần mềm phân loại lao động</span>
             </div>
           </div>
           {onToggle && (
