@@ -2,7 +2,7 @@ import { deviceWarning, deviceText } from '../utils/measurement.mjs'
 import React, { useId, useState } from 'react'
 
 export const roles={admin:'Quản trị viên',manager:'Quản lý dự án',surveyor:'Khảo sát viên',technician:'Kỹ thuật viên',reviewer:'Người soát xét',approver:'Người phê duyệt',viewer:'Người xem'}
-export const states={draft:'Đang thu thập',calculated:'Đã tính',confirmed:'Đã xác nhận',approved:'Đã phê duyệt',empty:'Chưa nhập',pending:'Chưa đánh giá',na:'Không áp dụng',invalid:'Không hợp lệ',ok:'Đã đánh giá',zero:'Kết quả bằng 0'}
+export const states={draft:'Đang thu thập',calculated:'Đã tính',confirmed:'Đã xác nhận',approved:'Đã phê duyệt',empty:'Chưa nhập',pending:'Chưa đánh giá',na:'Không áp dụng',invalid:'Không hợp lệ',ok:'Đã đánh giá',sample:'Mẫu cá nhân',zero:'Kết quả bằng 0'}
 export const types={number:'Số đo trực tiếp',choice:'Chọn đáp án',increase:'Tăng (%)',decrease:'Giảm (%)',difference:'Cuối ca trừ đầu ca'}
 export const jobTitle=j=>[j.factory,j.department,j.name,j.site].join(' / ')
 export const person=w=>w.code+' · '+w.name
@@ -65,7 +65,8 @@ export const Scale = React.memo(function Scale({r}){
 })
 export function Values({r,data,set,measure=false}){
   const f=bind(data,set)
-  const opts=r.type==='choice'?{options:choices(r)}:{inputMode:'decimal'}
+  const opts=r.type==='choice'?{options:choices(r)}:measure && ['3','4'].includes(String(r.code)) && data.readingMode==='raw'
+    ? {inputMode:'text',placeholder:'Số đo hoặc KPH'} : {inputMode:'decimal'}
   const pair=['increase','decrease','difference'].includes(r.type)
   return <div className="oc-grid">
     {!!r.options?.length&&f('scope','Điều kiện áp dụng',{options:Object.fromEntries(r.options.map(x=>[x,x]))})}

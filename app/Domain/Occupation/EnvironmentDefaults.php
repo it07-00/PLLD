@@ -22,71 +22,44 @@ final class EnvironmentDefaults
             $add('1.3', 'heat-'.$limit, $label.' diện tích cơ thể tiếp xúc', 'QCVN 26:2016/BYT · Bảng 1', $limit);
         }
         $add('2.1', 'atm', 'Áp suất tuyệt đối so với khí quyển chuẩn', $tt.' · 2.1', 1);
-        // QCVN 03:2019/BYT, Table 1. A missing STEL is not a zero or a TWA fallback.
-        $chemicals = [
-            ['Aceton', 200, 1000],
-            ['Acid acetic', 25, 35],
-            ['Acid hydrochloric', 5, 7.5],
-            ['Acid sulfuric', 1, 2],
-            ['Amonia', 17, 25],
-            ['Anilin', 4, null],
-            ['Arsenic và hợp chất', 0.01, null],
-            ['Arsin', 0.05, null],
-            ['Benzen', 5, 15],
-            ['n-Butanol', 150, null],
-            ['Cadmi và hợp chất', 0.005, null],
-            ['Carbon dioxide', 9000, 18000],
-            ['Carbon disulfide', 15, 25],
-            ['Carbon monoxide', 20, 40],
-            ['Carbon tetrachloride', 10, 20],
-            ['Chlor', 1.5, 3],
-            ['Chloroform', 10, 20],
-            ['Chromi (III) (dạng hợp chất)', 0.5, null],
-            ['Chromi (VI) (dạng hòa tan trong nước)', 0.01, null],
-            ['Chromi (VI) oxide', 0.05, null],
-            ['Cobalt và hợp chất', 0.05, null],
-            ['Dichloromethan', 50, null],
-            ['Đồng và hợp chất (dạng bụi)', 0.5, null],
-            ['Đồng và hợp chất (dạng hơi, khói)', 0.1, null],
-            ['Ethanol', 1000, 3000],
-            ['Fluor', 0.2, 0.4],
-            ['Fluoride', 1, null],
-            ['Formaldehyde', 0.5, 1],
-            ['n-Hexan', 90, null],
-            ['Hydro cyanide', 0.3, 0.6],
-            ['Hydro sulfide', 10, 15],
-            ['Kẽm oxide (dạng khói, bụi)', 5, null],
-            ['Mangan và các hợp chất', 0.3, null],
-            ['Methanol', 50, 100],
-            ['Methyl acetat', 100, 250],
-            ['Nhôm và các hợp chất', 2, null],
-            ['Nicotin', 0.5, null],
-            ['Nitơ dioxide', 5, 10],
-            ['Nitơ monoxide', 10, null],
-            ['Nitro benzen', 3, null],
-            ['Nitro toluen', 11, null],
-            ['Phenol', 4, null],
-            ['Selen dioxide', 0.1, null],
-            ['Selen và các hợp chất', 0.1, null],
-            ['Sulfur dioxide', 5, 10],
-            ['Toluen', 100, 300],
-            ['2,4,6 - Trinitrotoluen (TNT)', 0.1, null],
-            ['Vinyl chloride', 1, null],
-            ['Xăng', 300, null],
-            ['Xylen', 100, 300],
-        ];
-        foreach ($chemicals as $i => [$name, $twa, $stel]) {
-            foreach (['TWA' => $twa, 'STEL' => $stel] as $period => $limit) {
-                if ($limit !== null) {
-                    $add('3', 'chem-'.($i + 1).'-'.$period, $name.' · '.$period, 'QCVN 03:2019/BYT · STT '.($i + 1), $limit);
+        foreach ([
+            ['chem', 'QCVN 03:2019/BYT', '2025-04-01', ChemicalLimits::QCVN_03],
+            ['q01', 'QCVN 01:2025/BYT', '2025-10-01', ChemicalLimits::QCVN_01],
+            ['q31', 'QCVN 31:2026/BYT', '2027-04-09', ChemicalLimits::QCVN_31],
+            ['qd', 'QĐ 3733/2002/QĐ-BYT', '2025-04-01', ChemicalLimits::QD_3733],
+        ] as [$prefix, $source, $from, $table]) {
+            foreach ($table as $i => [$name, $twa, $stel, $cas]) {
+                $legacy = $prefix === 'qd';
+                $sodium = ($legacy && $i === 188) || ($prefix === 'q31' && $i === 27);
+                $until = match (true) {
+                    ! $legacy => null,
+                    in_array($i, ChemicalLimits::UNTIL_TT_09_2025, true) => '2025-10-01',
+                    in_array($i, ChemicalLimits::UNTIL_TT_38_2026, true) => '2027-04-09',
+                    default => null,
+                };
+                if ($sodium) {
+                    $cas = '1310-73-2';
+                    $name = 'NaOH · Hydroxide kiềm';
+                }
+                foreach (['TWA' => $twa, 'STEL' => $stel] as $period => $limit) {
+                    if ($limit === null) {
+                        continue;
+                    }
+                    $id = $sodium ? ($period === 'TWA' ? 'naoh' : 'naoh-short') : "$prefix-$i-$period";
+                    $add('3', $id, "$name · $period", "$source · STT $i", $limit, $from);
+                    $key = array_key_last($rows);
+                    $rows[$key] += ['period' => $period, 'cas' => $cas, 'adjustable' => ! $legacy && $period === 'TWA'];
+                    $rows[$key]['allowPpm'] = in_array($i, ChemicalLimits::VAPOUR_OR_GAS[$prefix] ?? [], true);
+                    if ($until) {
+                        $rows[$key]['until'] = $until;
+                    }
+                    // Conflicting names, duplicate substances or overlapping scopes require a verified basis.
+                    if ($legacy && in_array($i, [57, 96, 109, 140, 159, 184, 211, 285, 308, 325], true)) {
+                        $rows[$key]['review'] = 'Cần xác nhận định danh và phạm vi áp dụng trước khi dùng mức cũ của Quyết định 3733.';
+                    }
                 }
             }
         }
-        $alkali = 'QĐ 3733/2002/QĐ-BYT · STT 188';
-        $add('3', 'naoh', 'NaOH · Hydroxyt kiềm · TWA 8 giờ', $alkali, 0.5);
-        $add('3', 'naoh-short', 'NaOH · Hydroxyt kiềm · STEL', $alkali, 1);
-        $add('3', 'naoh', 'NaOH · TWA', 'QCVN 31:2026/BYT · STT 27', 2, '2027-04-09');
-        $add('3', 'naoh-short', 'NaOH · ngừng áp dụng mức từng lần', 'TT 38/2026/TT-BYT · Điều 2', 1, '2027-04-09', true);
         $dust = 'QCVN 02:2019/BYT · TWA · Bảng ';
         foreach (['toàn phần', 'hô hấp'] as $i => $kind) {
             $add('4', 'silica-'.$i, 'Silic tự do trong bụi '.$kind, $dust.'2', [0.3, 0.1][$i]);
@@ -96,6 +69,20 @@ final class EnvironmentDefaults
             $add('4', 'coal-'.$i, 'Bụi than ≤ 5% silic tự do · '.$kind, $dust.'5', [3, 2][$i]);
         }
         $add('4', 'cotton', 'Bụi bông', $dust.'4', 1);
+        $add('4', 'chrysotile', 'Amiăng serpentine · chrysotile', $dust.'1', 0.1);
+        $add('4', 'amphibole', 'Amiăng amphibole', $dust.'1', 0);
+        foreach ($rows as $key => $row) {
+            if ($row['code'] !== '4') {
+                continue;
+            }
+            $rows[$key] += ['period' => 'TWA', 'adjustable' => $row['limit'] > 0];
+            if (in_array($row['id'], ['chrysotile', 'amphibole'], true)) {
+                $rows[$key]['unit'] = 'sợi/mL';
+            }
+            if ($row['id'] === 'amphibole') {
+                $rows[$key]['review'] = 'Giới hạn 0 sợi/mL. Không thể tính tỷ số. Chuyển người phụ trách chuyên môn đánh giá.';
+            }
+        }
         foreach (['8 giờ', '4 giờ', '2 giờ', '1 giờ', '30 phút', '15 phút', '7 phút', '3 phút', '2 phút', '1 phút', '30 giây'] as $i => $duration) {
             $add('5', 'noise-'.$i, 'LAeq · '.$duration.' tiếp xúc', 'QCVN 24:2016/BYT · Bảng 1', 85 + 3 * $i);
         }

@@ -6,6 +6,7 @@ import { Picker } from './Inputs'
 import { foldText, plannedFirst, selectionRoles, missingAnswer } from '../utils/assessmentPlan.mjs'
 import { DeviceField } from './ui'
 import { measuredValue } from '../utils/measurement.mjs'
+import { observations, observationValue } from '../utils/observation.mjs'
 import TestRunner from '../components/NewTest/TestRunner'
 
 const EMPTY_ANSWER = {}
@@ -73,6 +74,7 @@ const Answer = React.memo(function Answer({
   onUpload,
   disabled,
   bDevices,
+  shiftMinutes,
   surveyTimes,
 }) {
   const [test, start] = useState('')
@@ -80,6 +82,12 @@ const Answer = React.memo(function Answer({
   const set = useCallback(next => onAnswerChange(r.code, next), [onAnswerChange, r.code])
   const f = bind(a, set)
   const testName = tests[r.code]
+  const method = observations[r.code]
+  const derived = method && (a[method[0]] != null || a[method[2]] != null || a.derive)
+  const inputObservation = (key, value) => {
+    const next = {...a, [key]:value}
+    set({...next, value:observationValue(r.code,next)})
+  }
 
   return (
     <div className="oc-item">
@@ -107,7 +115,21 @@ const Answer = React.memo(function Answer({
         )}
         {!a.status && (
           <>
-            <Values
+            {method && <label className="oc-check-inline"><input type="checkbox" checked={!!derived} onChange={e => {
+              const next = {...a, derive:e.target.checked, value:''}
+              delete next[method[0]]
+              delete next[method[2]]
+              set(next)
+            }}/> Tính từ số liệu quan sát</label>}
+            {derived ? <>
+              <div className="oc-grid">
+                {!!r.options?.length && f('scope','Điều kiện áp dụng',{options:Object.fromEntries(r.options.map(v=>[v,v]))})}
+                {[0,2].map(i => <Field key={method[i]} label={method[i+1]} value={a[method[i]] ?? ''} inputMode="decimal"
+                  onChange={v => inputObservation(method[i],v)}/>)}
+              </div>
+              <p>{a.value === '' ? 'Kiểm tra đủ hai số liệu hợp lệ.' : 'Kết quả '+fmt(a.value)+' '+r.unit}</p>
+              {r.code === '16.1' && <p>Ghi căn cứ độ rọi và lý do kỹ thuật không thể khắc phục trong ghi chú. Chỉ tính khi có thiếu sáng.</p>}
+            </> : <Values
               r={r}
               data={a}
               set={v => {
@@ -115,7 +137,27 @@ const Answer = React.memo(function Answer({
                 if (v.end !== a.end) delete v.endTest
                 set(v)
               }}
-            />
+            />}
+            {r.code === '15.2' && f('shapeCount','Số hình của bài thử thủ công (nếu có)',{inputMode:'numeric'})}
+            {r.code === '12.1' && <>
+              <label className="oc-check-inline"><input type="checkbox" checked={!!a.individual}
+                onChange={e => set({...a, individual:e.target.checked})}/> Số đo cá nhân để tính bình quân cùng ca</label>
+              <p>{a.individual ? 'Lưu số đo gốc và nguồn đo. Chấm điểm sau khi tính bình quân nhóm.' : 'Nhập bình quân nhóm đã xác định trong biên bản.'}</p>
+            </>}
+            {r.code === '22.1' && <p>Chọn theo chế độ luân ca và làm đêm. Số giờ của một ca ghi tại 22.2.</p>}
+            {r.code === '22.2' && <button type="button" onClick={() => set({...a,value:shiftMinutes/60})}>Dùng thời lượng ca đã khai báo · {shiftMinutes} phút</button>}
+            {['17.2','21.4','21.6'].includes(r.code) && <>
+              <div className="oc-grid">
+                {r.code === '21.4' && f('angle','Góc cúi (độ)',{inputMode:'decimal'})}
+                <Field label={r.code === '21.4' ? 'Phút duy trì góc cúi' : r.code === '21.6' ? 'Phút thao tác trong ca' : 'Phút tập trung trong ca'}
+                  inputMode="decimal" value={a.observedMinutes ?? ''} onChange={v=>{
+                    const n=Number(v.replace(',','.'))
+                    set({...a,observedMinutes:v,...(r.code==='17.2'?{value:v.trim() && Number.isFinite(n)?100*n/shiftMinutes:''}:{})})
+                  }}/>
+              </div>
+              {a.observedMinutes && <p>{fmt(100*Number(String(a.observedMinutes).replace(',','.'))/shiftMinutes)}% ca · {shiftMinutes} phút/ca</p>}
+              {r.code === '21.4' && <p>Đối chiếu góc cúi và tỷ lệ thời gian với thang điểm trước khi chọn mức tư thế.</p>}
+            </>}
             {['value', 'end'].some(k => {
               const trial = a[k + 'Test']
               if (!trial) return false
@@ -734,6 +776,7 @@ export default function Survey(ctx) {
             disabled={!edit}
             bDevices={bDevices}
             surveyTimes={form.times}
+            shiftMinutes={data.minutes}
             a={form.answers[r.code] || EMPTY_ANSWER}
             x={resolvedCheckAnswers[r.code]}
             onAnswerChange={handleAnswerChange}

@@ -181,6 +181,29 @@ final class ProjectIntegrityTest extends TestCase
         });
     }
 
+    public function test_shift_pulse_uses_all_individual_records_without_exposing_questionnaires(): void
+    {
+        $job = $this->createJob();
+        $this->requestProject('workers', compact('job') + ['revision' => 1, 'rows' => $this->roster()])->assertOk();
+        $detail = $this->requestProject('open', compact('job'))->json();
+        $answers = [];
+        foreach ($detail['job']['rules'] as $rule) {
+            if ($rule['group'] !== 'A') {
+                $answers[$rule['code']] = ['status' => 'na', 'note' => 'QA'];
+            }
+        }
+        foreach ($detail['workers'] as $i => $person) {
+            $answers['12.1'] = ['value' => [85.5, 82.5][$i], 'individual' => true, 'observations' => 'QA', 'note' => 'QA'];
+            $form = ['times' => ['2026-12-01T07:00', '2026-12-01T11:00', '2026-12-01T14:00'], 'answers' => $answers];
+            $this->requestProject('save', compact('job', 'form') + ['worker' => $person['id'], 'done' => true, 'revision' => 0])->assertOk();
+        }
+        $plan = [['code' => '12.1', 'pulseMode' => 'shift', 'worker' => $detail['workers'][0]['id'], 'minutes' => 480, 'reason' => 'QA']];
+        $revision = $this->requestProject('open', compact('job'))->json('job.revision');
+        $this->requestProject('savePlan', compact('job', 'plan', 'revision'))->assertOk();
+        $this->requestProject('open', compact('job'))->assertOk()->assertJsonMissingPath('workers.1.payload')
+            ->assertJsonPath('check.lines.0.value', 84)->assertJsonPath('check.lines.0.base', 3)->assertJsonCount(2, 'check.lines.0.samples');
+    }
+
     private function assertSingleQueryFor(string $table, callable $request): void
     {
         $db = app('db')->connection();
@@ -247,6 +270,42 @@ final class ProjectIntegrityTest extends TestCase
         $byPosition = collect($this->requestProject('open', compact('job'))->json('measures'))->keyBy('positionName');
         $this->assertSame(85, $byPosition['Máy A']['payload']['standardLimit']);
         $this->assertSame(84, $byPosition['Máy B']['payload']['standardLimit']);
+    }
+
+    public function test_chemical_corrections_are_recomputed_on_edit_and_preserved_in_storage(): void
+    {
+        $job = $this->createJob();
+        $row = ['code' => '3', 'position' => 'Máy A', 'shift' => '1', 'standardId' => 'chem-1-TWA',
+            'times' => ['2026-04-01T08:00', '2026-04-01T10:00', '2026-04-01T12:00'],
+            'values' => [80, 90, 100], 'pick' => 2, 'basis' => 'Test', 'standardLimit' => 1,
+            'twaBasis' => 'day', 'standardParameter' => '10', 'ppmWeight' => '58,08'];
+        $this->requestProject('measures', ['job' => $job, 'revision' => 1, 'rows' => [$row]])->assertOk();
+        $measure = $this->requestProject('open', compact('job'))->assertJsonPath('measures.0.payload.readingUnit', 'ppm')->json('measures.0');
+        $saved = $measure['payload'];
+        $this->assertEqualsWithDelta(140 * 24.45 / 58.08, $saved['standardLimit'], 1e-10);
+        $saved['twaBasis'] = 'week';
+        $saved['standardParameter'] = '48';
+        $saved['standardLimit'] = 1;
+        $this->requestProject('editMeasure', ['job' => $job, 'revision' => 2, 'id' => $measure['id'], 'row' => $saved])->assertOk();
+        $updated = $this->requestProject('open', compact('job'))->assertJsonPath('measures.0.payload.twaBasis', 'week')
+            ->assertJsonPath('measures.0.payload.ppmWeight', '58,08')->json('measures.0.payload');
+        $this->assertEqualsWithDelta(156.25 * 24.45 / 58.08, $updated['standardLimit'], 1e-10);
+        $this->assertStringContainsString('48 giờ/tuần', $updated['standardRef']);
+    }
+
+    public function test_admin_cannot_change_a_chemical_period_or_extend_a_retired_limit(): void
+    {
+        $input = ['sub' => 'standards', 'revision' => 0, 'standard' => [
+            'code' => '3', 'id' => 'qd-1-STEL', 'from' => '2025-10-01', 'label' => 'Acrolein', 'ref' => 'QA',
+            'unit' => 'mg/m³', 'limit' => '0.5', 'period' => 'STEL',
+        ]];
+        $this->requestProject('sharedCatalog', $input)->assertUnprocessable();
+        $input['standard']['from'] = '2025-09-01';
+        $input['standard']['period'] = 'TWA';
+        $this->requestProject('sharedCatalog', $input)->assertUnprocessable();
+        $input['standard']['period'] = 'STEL';
+        $rows = $this->requestProject('sharedCatalog', $input)->assertOk()->json('standards.rows');
+        $this->assertSame('2025-10-01', end($rows)['until']);
     }
 
     public function test_only_admin_can_change_environment_limits_and_invalid_profiles_are_rejected(): void

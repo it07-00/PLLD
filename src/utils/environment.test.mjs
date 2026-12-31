@@ -1,6 +1,55 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readingFields, readingText, importReading, resolveStandard, importStandard } from './environment.mjs'
+import { readingFields, readingText, importReading, resolveStandard, importStandard, activeStandards, matchesStandard, dustCondition, dustOptions } from './environment.mjs'
+
+test('dust limits require the composition group and measured fraction, including when only one option remains', () => {
+  const rows = [1,2,3,4].flatMap(g => [0,1].map(f => ({
+    code:'4', id:'dust-' + g + '-' + f, label:'Nhóm ' + g, limit:g*(2-f), unit:'mg/m³', from:'2025-04-01', ref:'Bảng 3'
+  })))
+  const times = ['2026-12-25']
+  assert.deepEqual(dustOptions(rows, 'dust', '').limits, {})
+  assert.throws(() => importStandard(rows.slice(-2,-1), '4', times, [], 2))
+  for (const g of ['1','2','3','4']) {
+    const options = dustOptions(rows, 'dust', g)
+    assert.deepEqual(Object.keys(options.limits), ['dust-'+g+'-0','dust-'+g+'-1'])
+  }
+  assert.deepEqual(dustCondition('dust-4-0'), {type:'dust', group:'4', fraction:'0'})
+  const data = importStandard(rows, '4', times, ['raw','','','','dust-4-0'], 2)
+  assert.equal(data.standardLimit, 8)
+  assert.equal(0.454/data.standardLimit, 0.05675)
+  assert.equal(importStandard(rows,'4',times,['raw','','','','dust-4-1'],2).standardLimit,4)
+  const amended = {...rows[6],limit:7}
+  assert.match(dustOptions([amended],'dust','4').limits[amended.id], /7 mg/)
+  assert.equal(dustOptions([{...amended,id:'other'}],'custom').limits.other,'Nhóm 4 · 7 mg/m³')
+})
+
+const acetone = {code:'3', id:'chem-1-TWA', label:'Aceton', cas:'67-64-1', ref:'QCVN 03', period:'TWA', adjustable:true, allowPpm:true, from:'2025-04-01', limit:200, unit:'mg/m³'}
+test('chemical lookup searches by CAS, period, code and accentless terms without guessing a substance', () => {
+  assert.ok(matchesStandard(acetone, '67-64-1 twa'))
+  assert.ok(matchesStandard({...acetone, label:'Đồng và hợp chất'}, 'dong hop'))
+  assert.ok(matchesStandard(acetone, 'chem-1'))
+  assert.ok(!matchesStandard(acetone, 'STEL'))
+  assert.ok(resolveStandard([acetone], {...readingFields('3'), times:['2026-01-01']}).error)
+  const rows = [{...acetone, until:'2025-10-01'}, {...acetone, from:'2025-10-01', id:'new'}]
+  assert.deepEqual(activeStandards(rows, '3', '2025-10-01'), [rows[1]])
+  assert.throws(() => importStandard(rows,'3',['2025-09-30','2025-10-01'],['','','','',acetone.id],3), /phiên bản/)
+  assert.throws(() => importStandard([{...acetone, review:'Chỉ tra cứu'}],'3',['2026-01-01'],['','','','',acetone.id],3), /Chỉ tra cứu/)
+})
+test('chemical import applies one TWA correction and converts the limit only for documented gas measurements', () => {
+  const load = (columns, profile = acetone) => importStandard([profile], '3', ['2026-01-01'], ['raw','','','',profile.id,...columns], 8)
+  assert.equal(load([]).standardLimit, 200)
+  assert.equal(load(['10','day']).standardLimit, 140)
+  assert.equal(load(['48','week']).standardLimit, 156.25)
+  const ppm = load(['10','day','58,08'])
+  assert.equal(ppm.readingUnit, 'ppm')
+  assert.ok(Math.abs(ppm.standardLimit - 140 * 24.45 / 58.08) < 1e-10)
+  assert.match(ppm.standardRef, /TWA.*10 giờ.*24,45/)
+  for (const input of [['8','day'], ['24','day'], ['40','week'], ['48'], ['12','both'], ['','','0']])
+    assert.throws(() => load(input), /Dòng 8/)
+  assert.throws(() => load(['10','day'], {...acetone,period:'STEL',adjustable:false}))
+  assert.throws(() => load(['','','58'], {...acetone,allowPpm:false}), /ppm/)
+  assert.throws(() => importStandard([acetone],'3',['2026-01-01'],['converted','','','','','','','58'],3))
+})
 
 const noise = { code: '5', unit: 'dBA', bands: ['', '', '1 - 5', '>5 - 10', '>10 - 15', '>15'] }
 const limits = [
@@ -42,5 +91,17 @@ test('legacy templates keep converted data and new imports require explicit mode
   assert.throws(() => importReading('4', ['raw', '1', 'QA'], false, 2))
   const dust = importReading('4', ['raw', '0,227', 'QA', 'mg/m³'], false, 2)
   assert.match(readingText({code: '4', unit: 'lần', bands: ['', '<1', '1 - 2']},
-    {...dust, pick: 1, values: ['0,454']}), /2 lần · 3 điểm/)
+    {...dust, pick: 1, values: ['0,454']}), /Vượt 1 lần · 3 điểm/)
+})
+
+test('concentration scores exclude ratios up to one and score only the excess', () => {
+  for (const code of ['3','4']) {
+    const rule = {code, unit:'lần', bands:['','<1','1 - 1,5']}
+    const data = {readingMode:'raw', standardLimit:8, readingUnit:'mg/m³', pick:1}
+    for (const value of [0,'0,454',8])
+      assert.match(readingText(rule,{...data,values:[value]}), /0 điểm · Không tính vào trung bình/)
+    assert.match(readingText(rule,{...data,values:[12]}), /Vượt 0,5 lần · 2 điểm/)
+    assert.match(readingText(rule,{pick:1,values:[1]}), /0 điểm/)
+    assert.match(readingText(rule,{pick:1,values:[2]}), /Vượt 1 lần · 3 điểm/)
+  }
 })

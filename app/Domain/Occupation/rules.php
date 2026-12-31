@@ -142,8 +142,45 @@ function scoreAnswer(array $r, array $a): array
     $type = $r['type'];
     $v = readValue($r, $a['value'] ?? null);
     $formula = 'Đối chiếu trực tiếp';
+    $code = (string) $r['code'];
+    if (in_array($code, ['17.1', '19.2'], true)) {
+        insist(floor($v) === $v, 'Số lượng phải là số nguyên.');
+    }
+    if (in_array($code, ['18', '19.1', '20.1', '20.2'], true) && (($a['events'] ?? '') !== '' || ($a['elapsed'] ?? '') !== '')) {
+        $events = whole($a['events'] ?? null, $code === '19.1' ? 1 : 0);
+        $elapsed = numberOf($a['elapsed'] ?? null, 0);
+        insist($elapsed > 0, 'Thời lượng quan sát phải dương.');
+        $result = $code === '19.1' ? $elapsed / $events : $events * 60 / $elapsed;
+        insist(abs($result - $v) < 0.000001, 'Kết quả không khớp số lần và thời lượng quan sát.');
+        $v = $result;
+        $formula = $code === '19.1' ? "$elapsed giây / $events chu kỳ" : "$events × 60 / $elapsed phút";
+    }
+    if (in_array($code, ['14.3', '14.4'], true) && (($a['affected'] ?? '') !== '' || ($a['sample'] ?? '') !== '')) {
+        $sample = whole($a['sample'] ?? null);
+        $affected = whole($a['affected'] ?? null, 0, $sample);
+        $percent = 100 * $affected / $sample;
+        insist(abs($percent - $v) < 0.000001, 'Tỷ lệ không khớp số người trong mẫu.');
+        $v = $percent;
+        $formula = "$affected / $sample × 100";
+    }
+    if ($code === '16.1' && (($a['requiredLux'] ?? '') !== '' || ($a['measuredLux'] ?? '') !== '')) {
+        $required = numberOf($a['requiredLux'] ?? null, 0);
+        $measured = numberOf($a['measuredLux'] ?? null, 0);
+        insist($required > $measured && abs($v - ($required - $measured)) < 0.000001, 'Kiểm tra mức thiếu sáng và hai giá trị lux.');
+        field($a, 'note');
+        $formula = "$required − $measured lux";
+    }
     if (in_array($type, ['increase', 'decrease', 'difference'], true)) {
         $end = readValue($r, $a['end'] ?? null);
+        if ($code === '15.2') {
+            $max = ($a['shapeCount'] ?? '') !== '' ? whole($a['shapeCount']) : null;
+            foreach (['value' => $v, 'end' => $end] as $key => $count) {
+                insist(floor($count) === $count && ($max === null || $count <= $max), 'Số hình đúng phải nguyên và không vượt số hình của bài thử.');
+                if (isset($a[$key.'Test'])) {
+                    insist(($max === null || $max === 6) && $count === (float) whole($a[$key.'Test']['score'] ?? null, 0, 6), 'Kết quả không khớp bài thử trí nhớ 6 hình.');
+                }
+            }
+        }
         insist($type === 'difference' || $v > 0, 'Giá trị đầu ca phải lớn hơn 0 để tính tỷ lệ.');
         $formula = match ($type) {
             'increase' => "($end − $v) × 100 / $v",
@@ -151,6 +188,11 @@ function scoreAnswer(array $r, array $a): array
             'difference' => "$end − $v"
         };
         $v = $type === 'difference' ? $end - $v : ($type === 'increase' ? 1 : -1) * ($end - $v) * 100 / $v;
+        if (in_array($code, ['14.1', '14.2', '15.2', '17.3'], true) && $v < 0) {
+            $rawChange = $v;
+            $formula .= ' = '.round($v, 4).'% · Cải thiện, tính mức bất lợi 0%';
+            $v = 0;
+        }
     }
     $matches = [];
     if ($type === 'choice') {
@@ -180,7 +222,7 @@ function scoreAnswer(array $r, array $a): array
         }
     }
 
-    return ['value' => $v, 'base' => $base, 'band' => $band, 'formula' => $formula];
+    return ['value' => $v, 'base' => $base, 'band' => $band, 'formula' => $formula] + (isset($rawChange) ? compact('rawChange') : []);
 }
 function answerStatus(array $r, array $a): array
 {
@@ -195,6 +237,13 @@ function answerStatus(array $r, array $a): array
         }
         if (($a['value'] ?? '') === '') {
             return ['status' => 'empty'];
+        }
+        if ($r['code'] === '12.1' && ($a['individual'] ?? false) === true) {
+            $pulse = readValue($r, $a['value']);
+            insist($pulse > 0, 'Nhịp tim cá nhân phải dương.');
+            field($a, 'note');
+
+            return ['status' => 'sample', 'value' => $pulse];
         }
         $x = scoreAnswer($r, $a);
 

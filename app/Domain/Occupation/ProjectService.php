@@ -448,6 +448,9 @@ final class ProjectService
                 $cleanPlan = [];
                 foreach ($plan as $row) {
                     $entry = ['code' => $row['code']];
+                    if (isset($row['pulseMode'])) {
+                        $entry['pulseMode'] = $row['pulseMode'];
+                    }
                     if (array_key_exists('supplementaryCodes', $row)) {
                         $entry['supplementaryCodes'] = $row['supplementaryCodes'];
                     }
@@ -568,6 +571,9 @@ final class ProjectService
         $workers = $measures = [];
         foreach ($plan as &$row) {
             insist(is_array($row), 'Dòng phương án không hợp lệ.');
+            if (isset($row['pulseMode'])) {
+                insist(($row['code'] ?? null) === '12.1' && in_array($row['pulseMode'], ['record', 'shift'], true), 'Cách tổng hợp nhịp tim không hợp lệ.');
+            }
             if (isset($row['worker']) && $row['worker'] !== '') {
                 $row['worker'] = whole($row['worker']);
                 $workers[$row['worker']] = true;
@@ -711,7 +717,7 @@ final class ProjectService
                 'pick' => $row['pick'],
                 'basis' => field($row, 'basis'),
             ];
-            foreach (['humidity', 'wind', 'scope', 'readingMode', 'standardLimit', 'standardRef', 'readingUnit', 'standardId', 'standardVersion', 'standardParameter', 'appliedRef'] as $optKey) {
+            foreach (['humidity', 'wind', 'scope', 'readingMode', 'standardLimit', 'standardRef', 'readingUnit', 'standardId', 'standardVersion', 'standardParameter', 'twaBasis', 'ppmWeight', 'appliedRef'] as $optKey) {
                 if (($row[$optKey] ?? '') !== '') {
                     $payloadData[$optKey] = $row[$optKey];
                 }

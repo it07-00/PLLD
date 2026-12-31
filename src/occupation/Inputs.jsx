@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
 import { plannedFirst, selectionRoles } from '../utils/assessmentPlan.mjs'
-import { conversionKind, importReading, importStandard, readingFields, readingText, resolveStandard } from '../utils/environment.mjs'
+import { averageLabel, conversionKind, dustCondition, dustOptions, importReading, importStandard, matchesStandard, readingFields, readingText, representative, resolveStandard, standardLabel } from '../utils/environment.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { DeviceField, Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
 
@@ -26,7 +26,9 @@ const headers = {
     'Căn cứ giới hạn',
     'Đơn vị nồng độ',
     'Mã điều kiện',
-    'Tần số MHz hoặc số phút',
+    'Tham số (MHz, phút hoặc giờ)',
+    'Điều chỉnh TWA (day/week)',
+    'Phân tử lượng nếu đo ppm',
   ],
 }
 
@@ -56,18 +58,24 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error, standar
     sheet.views = [{ state: 'frozen', ySplit: 1 }]
     if (op === 'measures') {
       for (const n of [16, 17, 18]) sheet.getColumn(n).hidden = true
+      sheet.getCell('J1').note = 'Chọn 1, 2, 3 hoặc avg cho nhiệt độ, nồng độ và LAeq khi ba khoảng đo tương đương. KPH chỉ dùng cho nồng độ thực đo, không lấy trung bình.'
+      sheet.getCell('S1').note = 'Với chỉ tiêu 4, tra đúng loại bụi, nhóm và phân đoạn ở trang Tra điều kiện. Không suy ra nhóm bụi từ tên “bụi toàn phần”.'
+      sheet.getCell('T1').note = 'Với TWA, nhập giờ tiếp xúc khi chọn day hoặc week ở cột U. Với điện từ trường, nhập MHz hoặc phút như trang Tra điều kiện.'
+      sheet.getCell('V1').note = 'Chỉ điền khi số đo hơi hoặc khí ở đơn vị ppm, điều kiện 25 °C và 1 atm. Đơn vị phân tử lượng g/mol.'
       const guide = wb.addWorksheet('Tra điều kiện')
-      styleHeader(guide.addRow(['Chỉ tiêu', 'Mã điều kiện', 'Điều kiện', 'Căn cứ', 'Từ ngày', 'Tham số', 'Trạng thái']))
+      styleHeader(guide.addRow(['Chỉ tiêu', 'Mã điều kiện', 'Điều kiện', 'Căn cứ', 'Từ ngày', 'Tham số', 'Trạng thái',
+        'Ngừng từ', 'Giới hạn / hệ số', 'Đơn vị đo', 'CAS', 'Kỳ đo', 'Cho phép đổi ppm']))
       for (const s of standards.rows) {
         const gRow = guide.addRow([s.code, s.id, s.label, s.ref, s.from,
-          s.formula === 'frequency' ? 'MHz' : s.formula === 'hours' ? 'Phút' : '', s.disabled ? 'Ngừng' : 'Áp dụng'])
+          s.formula === 'frequency' ? 'MHz' : s.formula === 'hours' ? 'Phút' : s.adjustable ? 'Giờ nếu chọn day/week' : '',
+          s.disabled ? 'Ngừng' : s.review ? 'Cần soát xét' : 'Theo ngày đo', s.until || '', s.limit, s.unit, s.cas, s.period, s.allowPpm ? 'Hơi, khí' : ''])
         gRow.height = 24
         gRow.font = { name: 'Times New Roman', size: 11, color: { argb: 'FF000000' } }
         gRow.alignment = { vertical: 'middle', wrapText: true }
       }
-      guide.columns.forEach((c, i) => { c.width = [14, 22, 60, 54, 18, 16, 18][i] })
+      guide.columns.forEach((c, i) => { c.width = [14, 22, 60, 54, 18, 26, 18, 18, 18, 14, 40, 12, 20][i] })
       guide.views = [{state: 'frozen', ySplit: 1}]
-      guide.autoFilter = 'A1:G1'
+      guide.autoFilter = 'A1:M1'
     }
     saveAs(new Blob([await wb.xlsx.writeBuffer()]), 'Mau-' + op + '.xlsx')
   }
@@ -82,7 +90,10 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error, standar
     const seen = new Set()
     const legacy = op === 'measures' && sheet && sheet.columnCount === 14
     const manual = op === 'measures' && sheet && sheet.columnCount === 18
-    if (!sheet || (legacy || manual ? cols.slice(0, sheet.columnCount) : cols).some((c, i) => sheet.getCell(1, i + 1).text.trim() !== c))
+    const originalAuto = op === 'measures' && sheet && sheet.columnCount === 20
+    const expected = legacy || manual || originalAuto ? cols.slice(0, sheet.columnCount) : cols
+    if (originalAuto) expected[19] = 'Tần số MHz hoặc số phút'
+    if (!sheet || expected.some((c, i) => sheet.getCell(1, i + 1).text.trim() !== c))
       throw Error('Tiêu đề không khớp. Hãy dùng tệp mẫu.')
     sheet.eachRow((row, i) => {
       if (i === 1) return
@@ -93,7 +104,9 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error, standar
       })
       if (!data.some(Boolean)) return
       const [code, name, shift, v] = data
-      const key = (op === 'workers' ? code : data.slice(0, 4).join('|')).toLowerCase()
+      const key = (op === 'workers' ? code : [...data.slice(0, 4), data[18]].join('|')).toLowerCase()
+      if (op === 'measures' && data[9] === 'avg' && (!averageLabel(code, data[14] || (legacy ? 'converted' : 'raw')) || data.slice(6,9).includes('KPH')))
+        throw Error('Dòng ' + i + ' không thể lấy trung bình ba lần.')
       if (!code || seen.has(key)) throw Error('Dòng ' + i + ' thiếu hoặc trùng mã / bộ đo.')
       seen.add(key)
       list.push(
@@ -173,6 +186,7 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error, standar
       {op === 'measures' && <p>
         Mẫu mới tự tra giới hạn theo ngày đo và mã ở trang “Tra điều kiện”.
         Tiếng ồn mặc định 8 giờ. Nhập <b>converted</b> nếu số liệu đã quy đổi.
+        Khi điều chỉnh TWA, nhập số giờ ở cột T và day hoặc week ở cột U. Chỉ điền cột V nếu kết quả hơi, khí là ppm ở 25 °C và 1 atm.
         Mẫu cũ 14 cột dùng giá trị đã quy đổi, mẫu 18 cột giữ căn cứ nhập tay.
       </p>}
       <div className="oc-actions" style={{ height: 'auto', marginBottom: 12 }}>
@@ -194,7 +208,7 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error, standar
         <Table
           heads={op === 'workers' ? cols : [...cols.slice(0, 4), 'Giá trị đại diện', 'Cách nhập']}
           rows={rows.map(r => () => [r.code, r.name || r.position, r.shift, r.minutes || r.times[0],
-            ...(op === 'workers' ? [] : [r.values[r.pick - 1], r.readingMode === 'raw' ? 'Đo thực tế · GH ' + r.standardLimit : conversionKind(r.code) ? 'Đã quy đổi' : 'Trực tiếp'])])}
+            ...(op === 'workers' ? [] : [representative(r), r.readingMode === 'raw' ? 'Đo thực tế · GH ' + r.standardLimit : conversionKind(r.code) ? 'Đã quy đổi' : 'Trực tiếp'])])}
           size={5}
         />
       )}
@@ -403,6 +417,64 @@ export function Workers(ctx) {
   )
 }
 
+function DustSelection({items, item, change}) {
+  const [selection, select] = useState(() => dustCondition(item?.id))
+  const {type, group} = selection
+  const {types, groups, limits} = dustOptions(items, type, group)
+  const reset = next => {
+    select(next)
+    change('')
+  }
+  const fraction = ['dust','silica','coal'].includes(type)
+  return <>
+    <Field label="Loại bụi *" options={types} value={type} onChange={type => reset({type})}/>
+    {type === 'dust' && <Field label="Nhóm bụi theo thành phần *" options={groups} value={group || ''}
+      onChange={group => reset({type, group})}/>}
+    {type && (type !== 'dust' || group) && <Field label={fraction ? 'Phân đoạn và giới hạn gốc *' : 'Điều kiện và giới hạn gốc *'}
+      options={limits} value={item?.id || ''} onChange={change}/>}
+  </>
+}
+
+function StandardSelection({lookup, data, set}) {
+  const [query, search] = useState('')
+  const {item, items, data: reading} = lookup
+  const chemical = String(data.code) === '3'
+  const dust = String(data.code) === '4'
+  const visible = chemical ? items.filter(s => s === item || matchesStandard(s, query)).sort((a,b) => a.label.localeCompare(b.label,'vi')) : items
+  const change = id => set({...data, standardId: id, standardParameter: '', standardVersion: undefined,
+    twaBasis: '', ppmWeight: '', values: conversionKind(data.code) === 'ratio' && data.standardId ? [] : data.values})
+  const f = bind(data, set)
+  return <>
+    <div className="oc-grid">
+      {chemical && <Field label="Tìm hóa chất, CAS hoặc mã điều kiện" value={query} placeholder="Ví dụ NaOH, 67-64-1, STEL"
+        onChange={search} />}
+      {dust ? <DustSelection items={items} item={item} change={change}/> :
+      <Field label={chemical ? 'Hóa chất và kỳ đo *' : 'Điều kiện áp dụng *'} value={reading.standardId}
+        empty={chemical ? (visible.length ? 'Chọn trong ' + visible.length + ' kết quả' : 'Không có kết quả') : 'Chọn…'}
+        options={Object.fromEntries(visible.map(s => [s.id, standardLabel(s) + (chemical ? ' · ' + s.ref.split(' · ')[0] : '') + (s.review ? ' · chỉ tra cứu' : '')]))}
+        onChange={change} />}
+      {item?.formula && f('standardParameter', item.formula === 'hours'
+        ? 'Thời gian tiếp xúc (phút) *' : 'Tần số (MHz) *', {inputMode: 'decimal'})}
+      {item?.adjustable && <Field label="Giới hạn tiếp xúc ca (TWA)" empty={null} value={data.twaBasis || 'normal'}
+        options={{normal:'Theo bảng',day:'Trên 8 giờ/ngày',week:'Trên 40 giờ/tuần'}}
+        onChange={v => set({...data, twaBasis: v === 'normal' ? '' : v, standardParameter:''})}/>}
+      {item?.adjustable && data.twaBasis && f('standardParameter', data.twaBasis === 'day' ? 'Giờ tiếp xúc trong ngày *' : 'Giờ tiếp xúc trong tuần *', {inputMode:'decimal'})}
+      {chemical && item?.allowPpm && item.unit === 'mg/m³' && !item.review && <Field label="Đơn vị kết quả đo" empty={null}
+        options={{mass:'mg/m³', ppm:'ppm · chỉ hơi, khí ở 25 °C, 1 atm'}} value={data.ppmWeight ? 'ppm' : 'mass'}
+        onChange={v => set({...data, ppmWeight: v === 'ppm' ? '0' : '', values:[]})}/>}
+      {data.ppmWeight && <Field label="Phân tử lượng (g/mol) *" inputMode="decimal" value={data.ppmWeight === '0' ? '' : data.ppmWeight}
+        onChange={v => set({...data, ppmWeight:v || '0'})}/>}
+    </div>
+    {item?.cas && <p>CAS {item.cas} · {item.id}</p>}
+    {dust && !item && <p>Xác nhận thành phần bụi theo biên bản. Chỉ biết “bụi toàn phần” chưa đủ để chọn nhóm hoặc giới hạn.</p>}
+    {dust && item && dustCondition(item.id).type === 'silica' && <p>Nhập nồng độ silic tự do trong phân đoạn đã chọn.</p>}
+    {chemical && !item && <p>Đối chiếu đúng dạng chất và kỳ đo. Với hỗn hợp hoặc chất chưa có trong danh mục, cần xác nhận căn cứ chuyên môn trước khi nhập.</p>}
+    {item?.period && !item.review && <p>{item.period === 'STEL'
+      ? 'Dùng kết quả tiếp xúc ngắn (STEL) đã xác định theo phương pháp đo.'
+      : 'Dùng nồng độ trung bình theo thời gian (TWA) của từng mẫu. Chọn một cơ sở điều chỉnh khi có căn cứ.'}</p>}
+  </>
+}
+
 export function Measures(ctx) {
   const { allow, locked, job, measures, mutate, exposures, workers, devices = [], busy, error, clearError } = ctx
   const [measureModal, setMeasureModal] = useState(null)
@@ -598,7 +670,7 @@ export function Measures(ctx) {
             <div className="oc-grid">
               <label className="oc-field"><span>Chỉ tiêu A *</span>
                 <select aria-label="Chỉ tiêu A *" value={measureModal.code}
-                  onChange={e => setMeasureModal({ ...measureModal, ...readingFields(e.target.value), scope: '', humidity: '', wind: '' })}>
+                  onChange={e => setMeasureModal({ ...measureModal, ...readingFields(e.target.value), pick:'1', scope: '', humidity: '', wind: '' })}>
                   {rules.map(x => <option key={x.code} value={x.code}>
                     {roles.has(x.code) ? roles.get(x.code) + ' · ' : ''}{x.code} · {x.name}
                   </option>)}
@@ -614,7 +686,7 @@ export function Measures(ctx) {
                   <div className="oc-grid">
                     <Field label="Dạng kết quả" empty={null} value={measureModal.readingMode || 'converted'}
                       options={{raw: 'Số đo thực tế', converted: 'Giá trị đã quy đổi'}}
-                      onChange={mode => setMeasureModal({...measureModal, ...readingFields(r.code, mode)})} />
+                      onChange={mode => setMeasureModal({...measureModal, ...readingFields(r.code, mode), pick:'1'})} />
                     {measureModal.readingMode === 'raw' && measureModal.standardId == null && <>
                       {conversionKind(r.code) === 'ratio' && f('readingUnit', 'Đơn vị chung của số đo và giới hạn *')}
                       {f('standardLimit', 'Giới hạn áp dụng (' + (measureModal.readingUnit || r.unit) + ') *', {inputMode: 'decimal'})}
@@ -622,22 +694,15 @@ export function Measures(ctx) {
                     </>}
                   </div>
                   <p>{measureModal.readingMode === 'raw'
-                    ? (conversionKind(r.code) === 'ratio' ? 'Nồng độ đo được chia cho giới hạn cùng đơn vị.' : 'Mức vượt bằng số đo trừ giới hạn. Kiểm tra giới hạn theo điều kiện đo.')
-                    : 'Nhập trực tiếp ' + (conversionKind(r.code) === 'ratio' ? 'tỷ số (lần).' : 'mức vượt giới hạn (' + r.unit + ').')}</p>
+                    ? (conversionKind(r.code) === 'ratio' ? 'Nếu nồng độ không vượt giới hạn, ghi 0 điểm và bỏ khỏi trung bình. Nếu vượt, tính (nồng độ − giới hạn) / giới hạn.' : 'Mức vượt bằng số đo trừ giới hạn. Kiểm tra giới hạn theo điều kiện đo.')
+                    : 'Nhập trực tiếp ' + (conversionKind(r.code) === 'ratio' ? 'tỷ số nồng độ / giới hạn (C/G), chưa trừ 1.' : 'mức vượt giới hạn (' + r.unit + ').')}</p>
                 </>}
                 <Times data={measureModal} set={v => setMeasureModal({...v, standardVersion: undefined})} />
                 {lookup.saved || (measureModal.readingMode === 'raw' && measureModal.standardId == null) ? (
                   <p>Giữ căn cứ đã lưu · <button type="button" onClick={() => setMeasureModal({...measureModal,
                     standardId: measureModal.standardId || '', standardVersion: undefined})}>Tra lại theo ngày đo</button></p>
-                ) : measureModal.standardId != null && (
-                  <div className="oc-grid">
-                    {conversionKind(r.code) && <Field label="Điều kiện áp dụng *" value={reading.standardId}
-                      options={Object.fromEntries(lookup.items.map(s => [s.id, s.label]))}
-                      onChange={id => setMeasureModal({...measureModal, standardId: id, standardParameter: '', standardVersion: undefined})} />}
-                    {lookup.item?.formula && f('standardParameter', lookup.item.formula === 'hours'
-                      ? 'Thời gian tiếp xúc (phút) *' : 'Tần số (MHz) *', {inputMode: 'decimal'})}
-                  </div>
-                )}
+                ) : measureModal.standardId != null && conversionKind(r.code) &&
+                  <StandardSelection key={r.code} lookup={lookup} data={measureModal} set={setMeasureModal} />}
                 {lookup.error ? <p role="alert">{lookup.error}</p> :
                   (reading.appliedRef || reading.standardRef) && <p role="status">
                     {reading.standardLimit && <b>Giới hạn {Number(reading.standardLimit).toLocaleString('vi-VN', {maximumSignificantDigits: 10})} {reading.readingUnit || r.unit} · </b>}
@@ -645,11 +710,13 @@ export function Measures(ctx) {
                   </p>}
                 <Values r={reading.readingUnit ? {...r, unit: reading.readingUnit} : r} data={measureModal} set={setMeasureModal} measure />
                 <div className="oc-grid">
-                  {f('pick', 'Lần đo đại diện *', { options: { 1: 'Lần 1', 2: 'Lần 2', 3: 'Lần 3' } })}
+                  {f('pick', 'Kết quả đại diện *', { options: { 1: 'Lần 1', 2: 'Lần 2', 3: 'Lần 3',
+                    ...(averageLabel(r.code,reading.readingMode) ? {avg:averageLabel(r.code,reading.readingMode)} : {}) } })}
                   <DeviceField devices={aDevices} times={measureModal.times} label="Thiết bị đo Nhóm A"
                     data={measureModal} set={setMeasureModal} />
                 </div>
-                {reading.readingMode === 'raw' && !lookup.error && <p role="status"><b>Lần {reading.pick} · {readingText(r, reading)}</b></p>}
+                {reading.readingMode === 'raw' && conversionKind(r.code) === 'ratio' && <p>Nhập KPH nếu biên bản ghi không phát hiện. Không quy KPH thành số 0 để lấy trung bình.</p>}
+                {(reading.pick === 'avg' || reading.readingMode === 'raw' || conversionKind(r.code) === 'ratio') && !lookup.error && <p role="status"><b>{reading.pick === 'avg' ? averageLabel(r.code,reading.readingMode) : 'Lần '+reading.pick} · {readingText(r, reading)}</b></p>}
                 {f('basis', 'Căn cứ chọn kết quả / thiết bị / số biên bản *', { area: true })}
               </>
             )}

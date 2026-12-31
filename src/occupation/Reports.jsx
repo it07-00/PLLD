@@ -15,7 +15,7 @@ export default function Reports({job,wid,project,workers,request,run}){
       if(!w||w.revision!==worker.revision)throw Error('Phiếu đã thay đổi, hãy tải lại.')
       Object.assign(w,{payload:worker.payload,inspection})
     }
-    if([2,8].includes(i)){
+    if([2,8,10].includes(i)){
       const people=new Map(result.workers.map(w=>[w.id,w]))
       let after=0
       while(true){

@@ -22,14 +22,40 @@ function inspectSurvey(array $rules, array $form, int $minutes): array
         }
         $a = $form['answers'][$key] ?? [];
         $x = answerStatus($r, $a);
+        if (isset($x['base']) && in_array($key, ['17.2', '21.4', '21.6'], true) && ($a['observedMinutes'] ?? '') !== '') {
+            try {
+                $duration = numberOf($a['observedMinutes'], 0, $minutes);
+                $percent = 100 * $duration / $minutes;
+                if ($key === '17.2') {
+                    insist(abs($percent - $x['value']) < 0.000001, 'Tỷ lệ tập trung chưa khớp số phút trong ca.');
+                }
+                if ($key === '21.6') {
+                    insist($percent > 25, 'Chỉ tiêu 21.6 cần thời gian thao tác trên 25% ca.');
+                }
+                $angle = $key === '21.4' ? numberOf($a['angle'] ?? null, 0, 180).'° · ' : '';
+                $x['formula'] = $angle."$duration / $minutes phút · ".round($percent, 4).'% ca';
+            } catch (DomainException $e) {
+                $x = ['status' => 'invalid', 'error' => $e->getMessage()];
+            }
+        }
+        if ($key === '21.4' && isset($x['base']) && ($a['angle'] ?? '') !== '' && ($a['observedMinutes'] ?? '') === '') {
+            $x = ['status' => 'invalid', 'error' => 'Cần số phút duy trì góc cúi.'];
+        }
+        if (isset($x['base']) && in_array((string) $key, ['18', '19.1', '20.1', '20.2'], true)
+            && (float) str_replace(',', '.', (string) ($a['elapsed'] ?? 0)) > $minutes * ($key === '19.1' ? 60 : 1)) {
+            $x = ['status' => 'invalid', 'error' => 'Thời gian quan sát vượt thời lượng ca.'];
+        }
+        if (in_array($key, ['16.3.1', '16.3.2'], true) && isset($x['value']) && $minutes + 0.00001 < $x['value'] * 60) {
+            $x = ['status' => 'invalid', 'error' => 'Thời gian xem màn hình vượt thời lượng ca.'];
+        }
         if ($key === '22.2' && isset($x['value']) && abs($x['value'] * 60 - $minutes) > 0.00001) {
             $x = ['status' => 'invalid', 'error' => 'Số giờ không khớp thời lượng ca trên danh sách.'];
         }
-        if (isset($x['base']) && trim($a['observations'] ?? '') === '') {
+        if ((isset($x['base']) || $x['status'] === 'sample') && trim($a['observations'] ?? '') === '') {
             $errors[] = $key.' · Thiếu ghi nhận tại ba thời điểm hoặc tham chiếu biên bản.';
         }
         $answers[$key] = $x;
-        if (in_array($x['status'], ['ok', 'zero', 'na'], true)) {
+        if (in_array($x['status'], ['ok', 'zero', 'na', 'sample'], true)) {
             $counts[$r['group']]++;
         } else {
             $errors[] = $key.' · '.($x['error'] ?? 'Chưa đánh giá');
@@ -38,15 +64,50 @@ function inspectSurvey(array $rules, array $form, int $minutes): array
 
     return compact('answers', 'counts', 'errors');
 }
+// The stored converted input is C/G. The score bands use only the excess above G.
+function concentrationResult(array $rule, float $ratio, array $data, string $expression): array
+{
+    $ratio = (float) sprintf('%.15g', $ratio);
+    if ($ratio <= 1) {
+        return ['value' => 0, 'base' => 0, 'ratio' => $ratio, 'excluded' => true,
+            'band' => 'Không vượt giới hạn', 'formula' => $expression." = $ratio ≤ 1 · Không tính vào trung bình"];
+    }
+    $excess = (float) sprintf('%.15g', $ratio - 1);
+    $score = scoreAnswer($rule, ['value' => $excess] + $data);
+    $score['ratio'] = $ratio;
+    $score['formula'] = "$expression − 1 = $excess lần vượt";
+
+    return $score;
+}
+
 function measureResult(array $r, array $data): array
 {
     observations($data);
-    $pick = whole($data['pick'] ?? null, 1, 3);
+    $average = ($data['pick'] ?? '') === 'avg';
+    $pick = $average ? 1 : whole($data['pick'] ?? null, 1, 3);
     field($data, 'basis');
     $values = $data['values'] ?? [];
     insist(is_array($values) && array_keys($values) === [0, 1, 2], 'Cần ba kết quả đo.');
     $value = $values[$pick - 1];
     $mode = $data['readingMode'] ?? 'converted';
+    $code = (string) $r['code'];
+    $ratio = in_array($code, ['3', '4'], true);
+    $temperature = str_starts_with($code, '1.1.');
+    $prefix = '';
+    if ($average) {
+        insist($r['type'] === 'number' && ($temperature || ($mode === 'raw' && ($ratio || $code === '5'))), 'Không hỗ trợ trung bình ba lần cho điều kiện này.');
+        $numbers = array_map(fn ($v) => $temperature ? readValue($r, $v) : numberOf($v, 0), $values);
+        if ($code === '5') {
+            $max = max($numbers);
+            $value = $max + 10 * log10(array_sum(array_map(fn ($v) => 10 ** (($v - $max) / 10), $numbers)) / 3);
+            $prefix = 'LAeq ba khoảng bằng nhau';
+        } else {
+            $value = array_sum($numbers) / 3;
+            $prefix = 'Trung bình ba lần';
+        }
+        $value = (float) sprintf('%.14g', $value);
+        $prefix .= ' ('.implode(', ', $numbers).") = $value · ";
+    }
     insist(in_array($mode, ['raw', 'converted'], true), 'Chọn số đo thực tế hoặc giá trị đã quy đổi.');
     if ($mode === 'converted') {
         foreach (['standardLimit', 'standardRef', 'readingUnit'] as $key) {
@@ -56,11 +117,16 @@ function measureResult(array $r, array $data): array
             readValue($r, $raw);
         }
 
-        return scoreAnswer($r, compact('value') + $data);
+        if ($ratio) {
+            return concentrationResult($r, numberOf($value, 0), $data, "C/G = $value");
+        }
+
+        $score = scoreAnswer($r, compact('value') + $data);
+        $score['formula'] = $prefix.$score['formula'];
+
+        return $score;
     }
 
-    $code = (string) $r['code'];
-    $ratio = in_array($code, ['3', '4'], true);
     insist($r['type'] === 'number' && ($ratio ? $r['unit'] === 'lần' :
         in_array($code, ['1.3', '2.1', '5', '6.1', '6.2', '7.1', '7.2', '8.1', '8.2'], true)),
         'Chỉ tiêu chưa hỗ trợ quy đổi từ số đo thực tế.');
@@ -69,14 +135,29 @@ function measureResult(array $r, array $data): array
     $limit = numberOf($data['standardLimit'] ?? null);
     insist($limit > 0, 'Giới hạn áp dụng phải lớn hơn 0.');
     foreach ($values as $raw) {
-        numberOf($raw, 0);
+        if (! $ratio || $raw !== 'KPH') {
+            numberOf($raw, 0);
+        }
+    }
+    if ($ratio && $value === 'KPH') {
+        return ['value' => null, 'base' => 0, 'excluded' => true, 'band' => 'Không phát hiện',
+            'formula' => "KPH · Không tính vào trung bình · $reference"];
     }
     $measured = numberOf($value, 0);
-    $value = $ratio ? $measured / $limit : $measured - $limit;
-    insist($ratio || $value > 0, 'Số đo đại diện không vượt giới hạn. Không tự gán điểm khi chưa có mức tương ứng.');
+    if ($ratio) {
+        $score = concentrationResult($r, $measured / $limit, $data, "$measured $unit / $limit $unit");
+        $score['formula'] = $prefix.$score['formula'].' · '.$reference;
+
+        return $score;
+    }
+    $value = $measured - $limit;
+    if ($code === '5' && $value <= 0) {
+        return ['value' => 0, 'base' => 0, 'excluded' => true, 'band' => 'Không vượt giới hạn',
+            'formula' => $prefix."$measured $unit ≤ $limit $unit · Không tính vào trung bình · $reference"];
+    }
+    insist($value > 0, 'Số đo đại diện không vượt giới hạn. Không tự gán điểm khi chưa có mức tương ứng.');
     $score = scoreAnswer($r, compact('value') + $data);
-    $operator = $ratio ? '/' : '−';
-    $score['formula'] = "$measured $unit $operator $limit $unit = ".$score['value'].' '.$r['unit'].' · '.$reference;
+    $score['formula'] = $prefix."$measured $unit − $limit $unit = ".$score['value'].' '.$r['unit'].' · '.$reference;
 
     return $score;
 }
@@ -98,12 +179,16 @@ function linkedResult(array $rule, array $links, array $row): array
         $x = measureResult($rule, $m['payload']);
         $ids[] = $m['id'];
         $total += $ex['minutes'];
-        $sum += $x['value'] * $ex['minutes'];
-        $parts[] = $x['value'].' × '.$ex['minutes'];
+        $weightedValue = $x['ratio'] ?? $x['value'];
+        $sum += $weightedValue * $ex['minutes'];
+        $parts[] = $weightedValue.' × '.$ex['minutes'];
         $data[] = ['measure' => $m, 'exposure' => $ex];
     }
     insist($ids && (empty($row['sources']) || count($ids) === count($row['sources'])), 'Thiếu liên kết đo A hợp lệ.');
     if (count($ids) > 1) {
+        foreach ($data as $source) {
+            insist(! in_array('KPH', $source['measure']['payload']['values'], true), 'Không gộp KPH vào trung bình theo thời gian.');
+        }
         insist(! empty($rule['weight']), 'Chưa có căn cứ tổng hợp tuyến tính. Chọn nguồn đại diện và ghi rõ lý do.');
         $scope = $data[0]['measure']['payload']['scope'] ?? null;
         foreach ($data as $source) {
@@ -112,11 +197,42 @@ function linkedResult(array $rule, array $links, array $row): array
                 insist(($source['measure']['payload'][$key] ?? '') === ($data[0]['measure']['payload'][$key] ?? ''), 'Khác giới hạn, căn cứ hoặc đơn vị giữa các vị trí.');
             }
         }
-        $x = scoreAnswer($rule, ['value' => $sum / $total, 'basis' => $rule['weight'], 'scope' => $scope]);
-        $x['formula'] = '('.implode(' + ', $parts).') / '.$total.' · '.$rule['weight'];
+        $expression = '('.implode(' + ', $parts).') / '.$total;
+        $answer = ['basis' => $rule['weight'], 'scope' => $scope];
+        if (isset($x['ratio'])) {
+            $x = concentrationResult($rule, $sum / $total, $answer, $expression);
+        } else {
+            $x = scoreAnswer($rule, ['value' => $sum / $total] + $answer);
+            $x['formula'] = $expression;
+        }
+        $x['formula'] .= ' · '.$rule['weight'];
     }
 
     return $x + ['sources' => $ids, 'input' => $data, 'duration' => $total];
+}
+function shiftPulse(array $rule, array $workers, array $worker): array
+{
+    $samples = [];
+    foreach ($workers as $member) {
+        if ($member['shift'] !== $worker['shift']) {
+            continue;
+        }
+        $answer = $member['payload']['answers']['12.1'] ?? [];
+        insist($member['minutes'] === $worker['minutes'] && $member['done'] && empty($answer['status']) && ($answer['individual'] ?? false) === true, 'Đánh dấu mẫu cá nhân 12.1 trên tất cả phiếu cùng ca, cùng thời lượng. Không trộn số liệu đã bình quân.');
+        $pulse = readValue($rule, $answer['value'] ?? null);
+        insist($pulse > 0, 'Nhịp tim mẫu phải dương.');
+        $samples[] = ['worker' => $member['id'], 'revision' => $member['revision'], 'value' => $pulse];
+    }
+    $sum = array_sum(array_column($samples, 'value'));
+    $n = count($samples);
+    insist($n > 0, 'Thiếu mẫu nhịp tim.');
+    $result = answerStatus($rule, ['value' => $sum / $n, 'note' => 'Bình quân nhóm cùng ca']);
+    insist(isset($result['base']), 'Bình quân '.round($sum / $n, 5).' nhịp/phút chưa có mức điểm duy nhất. Cần đối chiếu chuyên môn.');
+    unset($result['status']);
+    $result['formula'] = 'Bình quân nhịp tim ca '.$worker['shift']." · $sum / $n";
+    $result['samples'] = $samples;
+
+    return $result;
 }
 function inspectJob(array $job, array $workers, array $measures, array $exposures, array $plan): array
 {
@@ -184,7 +300,6 @@ function inspectJob(array $job, array $workers, array $measures, array $exposure
             $f = $r['factor'];
             insist(! isset($factors[$f]), 'Đã có chỉ tiêu chính của yếu tố '.$f.'.');
             $factors[$f] = true;
-            $groups[$r['group']] = true;
             field($row, 'reason');
             $wid = whole($row['worker'] ?? null);
             $w = $map[$wid] ?? null;
@@ -194,12 +309,20 @@ function inspectJob(array $job, array $workers, array $measures, array $exposure
                 $x = linkedResult($r, $links[$wid][$code] ?? [], $row);
                 $duration = $x['duration'];
             } else {
-                $x = $checked[$wid]['answers'][$code];
+                $x = $code === '12.1' && ($row['pulseMode'] ?? '') === 'shift'
+                    ? shiftPulse($r, $workers, $w)
+                    : $checked[$wid]['answers'][$code];
+                insist(($x['status'] ?? '') !== 'sample', 'Phiếu chứa nhịp tim cá nhân. Chọn tính bình quân cùng ca.');
                 insist(isset($x['base']), 'Nguồn đại diện chưa có kết quả hợp lệ.');
                 $x['input'] = $w['payload']['answers'][$code];
                 $duration = whole($row['minutes'] ?? null, 0, $shift);
             }
             $adj = adjustment($r, $duration, $shift, $row);
+            if (! empty($x['excluded'])) {
+                $adj['minus'] = 0;
+            } else {
+                $groups[$r['group']] = true;
+            }
             $lines[] = $x + $adj + ['code' => $code, 'factor' => $f, 'group' => $r['group'], 'worker' => $wid, 'workerCode' => $w['code'],
                 'revision' => $w['revision'], 'version' => $r['version'], 'selection' => $row, 'score' => $x['base'] - $adj['minus']];
         } catch (DomainException $e) {
@@ -207,15 +330,16 @@ function inspectJob(array $job, array $workers, array $measures, array $exposure
             $errors[] = $code.' · '.$e->getMessage();
         }
     }
-    if (count($factors) < 6 || count($groups) !== 3) {
+    $counted = count(array_filter($lines, fn ($line) => empty($line['excluded'])));
+    if ($counted < 6 || count($groups) !== 3) {
         $targets[] = ['tab' => 'plan'];
-        $errors[] = 'Chọn ít nhất 6 yếu tố khác nhau, có đủ A, B và C.';
+        $errors[] = 'Chọn ít nhất 6 yếu tố khác nhau, có đủ A, B và C. Các dòng KPH hoặc không vượt giới hạn bị loại khỏi trung bình.';
     }
     $sum = array_sum(array_column($lines, 'score'));
-    $mean = $errors ? null : $sum / count($lines);
+    $mean = $errors ? null : $sum / $counted;
     $level = $mean === null ? null : grade($mean);
 
-    return compact('required', 'errors', 'targets', 'lines', 'sum', 'mean', 'level', 'plan');
+    return compact('required', 'errors', 'targets', 'lines', 'sum', 'counted', 'mean', 'level', 'plan');
 }
 
 function packOcc($data): string

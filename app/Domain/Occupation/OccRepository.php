@@ -274,7 +274,10 @@ final class OccRepository
     {
         $needed = array_unique(array_map('intval', array_column($plan, 'worker')));
         $answers = '';
-        if ($needed) {
+        if (array_filter($plan, fn ($row) => ($row['code'] ?? '') === '12.1' && ($row['pulseMode'] ?? '') === 'shift')) {
+            $answers = ',s.payload';
+            $needed = [];
+        } elseif ($needed) {
             $in = implode(',', array_fill(0, count($needed), '?'));
             $answers = ",CASE WHEN w.id IN ($in) THEN s.payload END AS payload";
         }
@@ -302,6 +305,9 @@ final class OccRepository
         foreach ($jobs as &$j) {
             $x = unpackOcc($j['result']);
             $j['level'] = $x['level'] ?? null;
+            $j['mean'] = $x['mean'] ?? null;
+            $j['sum'] = $x['sum'] ?? null;
+            $j['counted'] = $x['counted'] ?? (isset($x['lines']) ? count($x['lines']) : null);
             $j['ready'] = isset($x['level']) || ! empty($x['ready']);
             $j['planCount'] = count(array_unique(array_map('intval', array_column($x['plan'] ?? [], 'code'))));
             $j['required'] = sampleSize($j['population'], (float) $j['margin']);

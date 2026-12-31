@@ -1,8 +1,10 @@
 import { deviceText } from '../utils/measurement.mjs'
 import { readingText } from '../utils/environment.mjs'
 import {fmt,states,when,jobTitle} from './ui'
+import { verifySummary } from '../utils/observation.mjs'
 
 export const titles=['Phiếu khảo sát cá nhân','Kết quả đo nhóm A','Kết quả khảo sát B và C','Phân bổ thời gian tiếp xúc','Lựa chọn yếu tố đặc trưng','Phiếu ghi tổng hợp kết quả đo, đánh giá điều kiện lao động','Tổng hợp nghề và nơi đánh giá','Danh sách người lao động','Phụ lục kết quả đánh giá','Báo cáo phân loại điều kiện lao động']
+titles.push('Phiếu đối chiếu A, B, C theo từng người lao động')
 const text=v=>v==null||v===''?'—':String(v)
 const section=(name,heads,rows)=>({name,rows:[heads,...(rows.length?rows:[heads.map(()=>null)])].map(row=>row.map(text))})
 function trialNote(label, t) {
@@ -23,6 +25,30 @@ export function buildReport(i,ctx,wid){
   if(i!==6)description.push(jobTitle(j)+' · Hồ sơ #'+j.id+' · v'+j.revision,states[j.state]+(j.state==='approved'?'':' · CHƯA PHÊ DUYỆT'))
   if(meta?.legacyApproval)description.push('Hồ sơ cũ chưa lưu thông tin đơn vị khi duyệt. Đối chiếu với bản đã phát hành trước khi sử dụng.')
   const add=(...a)=>sections.push(section(...a))
+  if([5,8,9,10].includes(i))verifySummary(c)
+  if(i===10){
+    description.push('(*) Nguồn được chọn để tính điểm nghề. Các dòng khác dùng để đối chiếu. Điểm nhóm cùng ca chỉ tính một lần cho nghề.')
+    for(const w of ws){
+      const rows=[]
+      for(const e of es.filter(e=>e.worker===w.id)){
+        for(const m of ms.filter(m=>m.position_id===e.position_id&&m.shift===w.shift)){
+          const chosen=lines.find(x=>x.worker===w.id&&x.sources?.includes(m.id))
+          rows.push(['A · '+m.code,rules[m.code].name,m.positionName+' · '+readingText(rules[m.code],m.payload),e.minutes,
+            chosen?.excluded?chosen.band:chosen?'(*)':'',m.payload.standardRef||m.payload.appliedRef||m.payload.basis])
+        }
+      }
+      for(const r of Object.values(rules).filter(r=>r.group!=='A').sort((a,b)=>a.code.localeCompare(b.code,'vi',{numeric:true}))){
+        const x=w.inspection?.answers?.[r.code], a=w.payload?.answers?.[r.code]
+        if(!a||a.status==='na')continue
+        const chosen=lines.find(l=>l.code===r.code&&(l.samples?l.samples.some(s=>s.worker===w.id):l.worker===w.id))
+        const result=x?.status==='sample' ? fmt(x.value)+' '+r.unit+' · Mẫu cá nhân' :
+          x?.base!=null?x.formula+' · '+(r.type==='choice'?x.band:fmt(x.value)+' '+r.unit)+' · '+x.base+' điểm':x?.error||states[x?.status]||'Chưa đánh giá'
+        rows.push([r.group+' · '+r.code,r.name,result,chosen?.minutes,chosen?.samples?'(*) Mẫu cùng ca':chosen?'(*)':'',[a.observations,a.note].filter(Boolean).join(' · ')])
+      }
+      add(w.code+' · '+w.name+' · Ca '+w.shift+' · '+w.minutes+' phút',['Mã','Chỉ tiêu','Kết quả khảo sát','Phút','Lựa chọn','Căn cứ'],rows)
+    }
+    add('Tổng hợp theo nghề',['Nghề','Tổng điểm','Số yếu tố','Trung bình','Loại'],[[j.name,c.sum,c.counted??lines.length,fmt(c.mean),c.level]])
+  }
   if(i===0){
     if(!subject)throw Error('Chọn một người lao động.')
     description.push(subject.name+' · '+subject.code+' · Ca '+subject.shift+' · '+subject.minutes+' phút', 'Phiếu #'+wid+' v'+subject.revision+' · '+text(subject.username)+' · '+when(subject.modified))
@@ -60,8 +86,8 @@ export function buildReport(i,ctx,wid){
   if([5,8,9].includes(i)){
     description.push('Thông tư 03/2025/TT-BLĐTBXH · Điều 4 khoản 1 · N = '+j.population+' · e = '+j.margin+'% · Mẫu '+ws.length+' / tối thiểu '+c.required,j.basis)
     add('Phụ lục II · '+j.name,['STT','Yếu tố / chỉ tiêu','Kết quả đo','Điểm đo','Tiếp xúc (phút)','Điểm trừ','Điểm','Ghi chú'],lines.map((x,k)=>[
-      k+1,x.code+' '+rules[x.code].name,rules[x.code].type==='choice'?x.band:x.input?.[0]?.measure?.payload?.readingMode==='raw'?x.formula:fmt(x.value)+' '+rules[x.code].unit,x.base,x.minutes,x.minus,x.score,'Phiếu #'+x.worker+' v'+x.revision+' · '+x.workerCode+(x.sources?' · Đo #'+x.sources.join(', #'):'')]))
-    add('Tổng hợp',['Tổng điểm','Số yếu tố','Trung bình','Xếp loại','Trạng thái'],[[c.sum,lines.length,fmt(c.mean),c.level,states[j.state]]])
+      k+1,x.code+' '+rules[x.code].name,rules[x.code].type==='choice'?x.band:x.ratio!=null||x.input?.[0]?.measure?.payload?.readingMode==='raw'?x.formula:fmt(x.value)+' '+rules[x.code].unit,x.base,x.minutes,x.minus,x.score,(x.excluded?'Không tính vào trung bình · ':'(*) ')+(x.samples?'Cùng ca · '+x.samples.map(s=>'#'+s.worker+' v'+s.revision).join(', '):'Phiếu #'+x.worker+' v'+x.revision+' · '+x.workerCode)+(x.sources?' · Đo #'+x.sources.join(', #'):'')]))
+    add('Tổng hợp',['Tổng điểm','Số yếu tố','Trung bình','Xếp loại','Trạng thái'],[[c.sum,c.counted??lines.length,fmt(c.mean),c.level,states[j.state]]])
     if(i!==5)add('Diễn giải từng yếu tố',['Mã','Công thức','Khoảng điểm','Trừ 1 khi dưới','Căn cứ thời gian'],lines.map(x=>[x.code,x.formula,x.band,fmt(x.threshold)+' phút',x.selection.reference||'Theo ca '+x.shift+' phút']))
     if(c.errors.length)add('Chưa đủ dữ liệu',['Vấn đề'],c.errors.map(e=>[e]))
     add('Xác nhận',['Bước','Người thực hiện','Ngày giờ','Nhận xét'],Object.entries(j.result.signatures||{}).map(([k,v])=>[states[k],v.by,when(v.at),v.note]))
@@ -69,7 +95,10 @@ export function buildReport(i,ctx,wid){
   }
   if(i===6||i===9){
     if(i===9)description.push('Tổng hợp dự án phản ánh các nghề tại thời điểm xuất tệp.')
-    add('Tổng hợp dự án',['Mã','Nhà máy','Bộ phận','Nghề','Nơi','Loại','Trạng thái'],jobs.map(x=>[x.id+' v'+x.revision,x.factory,x.department,x.name,x.site,x.level,states[x.state]]))
+    add('Tổng hợp dự án',['Mã','Nhà máy','Bộ phận','Nghề','Nơi','Điểm / số yếu tố','Trung bình','Loại','Trạng thái'],jobs.map(x=>{
+      verifySummary(x)
+      return [x.id+' v'+x.revision,x.factory,x.department,x.name,x.site,x.mean==null?'':x.sum+' / '+x.counted,fmt(x.mean),x.level,states[x.state]]
+    }))
     for(const [key,label] of [['factory','Nhà máy'],['department','Bộ phận'],['name','Nghề']]){
       const by=new Map()
       for(const x of jobs){
@@ -95,6 +124,7 @@ async function word({title,description,sections}){
   const cellMar='<w:tblCellMar><w:top w:w="90" w:type="dxa"/><w:left w:w="130" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:right w:w="130" w:type="dxa"/></w:tblCellMar>'
   let body=para(title,32,true)+description.map(s=>para(s,22)).join('')
   for(const {name,rows} of sections){
+    if(title===titles[10] && name!==sections[0].name)body+='<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
     const w=Math.floor(15100/rows[0].length)
     body+=para(name,24,true)+'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="94A3B8"/>').join('')+'</w:tblBorders>'+cellMar+'</w:tblPr><w:tblGrid>'+rows[0].map(()=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'
     body+=rows.map((row,i)=>'<w:tr>'+(i?'':'<w:trPr><w:tblHeader/></w:trPr>')+row.map(s=>'<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/><w:vAlign w:val="center"/>'+(i?'':'<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>')+'</w:tcPr>'+para(s,20,!i)+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>'

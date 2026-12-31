@@ -435,8 +435,8 @@ export function Trace({ job, check }) {
         heads={['Chỉ tiêu', 'Nguồn', 'Giá trị', 'Điểm gốc', 'Phút / ngưỡng', 'Trừ', 'Điểm sau ĐC', 'Chi tiết']}
         rows={check.lines.map(x => [
           x.group + ' · ' + x.code,
-          x.workerCode,
-          job.rules[x.code].type === 'choice' ? x.band : fmt(x.value) + ' ' + job.rules[x.code].unit,
+          x.samples ? 'Cùng ca · '+x.samples.length+' người' : x.workerCode,
+          x.excluded ? x.band+' · Loại khỏi trung bình' : x.ratio != null ? 'Vượt ' + fmt(x.value) + ' lần' : job.rules[x.code].type === 'choice' ? x.band : fmt(x.value) + ' ' + job.rules[x.code].unit,
           x.base,
           x.minutes + ' / ' + fmt(x.threshold),
           x.minus,
@@ -448,6 +448,7 @@ export function Trace({ job, check }) {
               {x.formula} · {x.band} · {x.version}
             </p>
             <p>{x.selection.reason}</p>
+            {x.samples && <p>{x.samples.map(s => '#'+s.worker+' v'+s.revision+' · '+s.value).join(' / ')}</p>}
             <pre>{JSON.stringify(x.input, null, 2)}</pre>
           </details>,
         ])}
@@ -461,7 +462,7 @@ export function Trace({ job, check }) {
         </>
       ) : (
         <div className="oc-result">
-          Tổng điểm {check.sum} / {check.lines.length} yếu tố = X: {fmt(check.mean)} · Xếp loại điều kiện lao động: Loại {check.level}
+          Tổng điểm {check.sum} / {check.counted ?? check.lines.length} yếu tố = X: {fmt(check.mean)} · Xếp loại điều kiện lao động: Loại {check.level}
         </div>
       )}
     </Panel>
@@ -552,7 +553,7 @@ export function Calculation(ctx) {
                   <b>{r.code}</b> · {r.name}
                   <AdditionalCodes item={a} rules={job.rules} />
                 </span>,
-                w ? person(w) : <span className="oc-error">Chưa chọn phiếu</span>,
+                w ? (a.pulseMode === 'shift' && a.code === '12.1' ? 'Bình quân ca '+w.shift : person(w)) : <span className="oc-error">Chưa chọn phiếu</span>,
                 srcSummary,
                 a.reason || <span className="oc-error">Chưa ghi căn cứ</span>,
                 <div className="oc-actions">
@@ -564,6 +565,7 @@ export function Calculation(ctx) {
                         revision: job.revision, idx: i,
                         code: a.code,
                         worker: a.worker ? String(a.worker) : '',
+                        pulseMode: a.pulseMode || 'record',
                         sources: a.sources || [],
                         minutes: a.minutes ?? '',
                         reason: a.reason || '',
@@ -621,6 +623,7 @@ export function Calculation(ctx) {
                 const entry = {
                   ...plan[factorModal.idx],
                   worker: factorModal.worker,
+                  ...(factorModal.code === '12.1' ? {pulseMode:factorModal.pulseMode} : {}),
                   sources: factorModal.sources || [],
                   minutes: factorModal.minutes,
                   reason: factorModal.reason,
@@ -647,7 +650,8 @@ export function Calculation(ctx) {
               <Field
                 label="Phiếu người lao động đại diện *"
                 value={factorModal.worker}
-                onChange={v => setFactorModal({ ...factorModal, worker: v, sources: [] })}
+                onChange={v => setFactorModal({ ...factorModal, worker: v, sources: [],
+                  minutes: ['22.1','22.2'].includes(factorModal.code) ? workers.find(w=>w.id===+v)?.minutes ?? '' : factorModal.minutes })}
                 options={Object.fromEntries(workers.map(w => [w.id, person(w)]))}
               />
               {modalRule &&
@@ -659,6 +663,10 @@ export function Calculation(ctx) {
                 })}
             </div>
 
+            {modalRule?.code === '12.1' && <>
+              {fm('pulseMode','Nguồn nhịp tim',{empty:null,options:{record:'Bình quân nhóm đã ghi trên phiếu',shift:'Tính từ từng người cùng ca với phiếu đã chọn'}})}
+              {factorModal.pulseMode === 'shift' && <p>Dùng tất cả phiếu cùng ca trong nghề, cùng thời lượng và trọng số bằng nhau. Chỉ chọn khi mỗi phiếu ghi nhịp tim cá nhân. Ghi căn cứ ở dưới.</p>}
+            </>}
             {modalRule?.group === 'A' && (
               <>
                 <p>

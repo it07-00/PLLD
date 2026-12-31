@@ -59,6 +59,64 @@ expect(adjustment($r[5], 119, 480, ['limit' => 200, 'reference' => 'Q'])['minus'
 expect(scoreAnswer($r['1.1.1a'], ['value' => 32, 'humidity' => 91, 'wind' => 0])['base'] === 4);
 $times = ['2026-01-01T08:00', '2026-01-01T10:00', '2026-01-01T12:00'];
 $catalog = ['rows' => EnvironmentDefaults::rows()];
+$profiles = [];
+expect(count(ChemicalLimits::UNTIL_TT_09_2025) === 70 && count(ChemicalLimits::UNTIL_TT_38_2026) === 80);
+$retired = array_merge(ChemicalLimits::UNTIL_TT_09_2025, ChemicalLimits::UNTIL_TT_38_2026);
+expect(count(array_unique($retired)) === 150 && ! array_diff($retired, array_keys(ChemicalLimits::QD_3733)));
+foreach ($catalog['rows'] as $entry) {
+    if ($entry['code'] === '3') {
+        $key = $entry['from'].'/'.$entry['id'];
+        expect(! isset($profiles[$key]), 'Duplicate chemical period '.$key);
+        $profiles[$key] = $entry;
+    }
+}
+foreach ([
+    [ChemicalLimits::QCVN_03, 50, '2025-04-01', 'chem'], [ChemicalLimits::QCVN_01, 70, '2025-10-01', 'q01'],
+    [ChemicalLimits::QCVN_31, 80, '2027-04-09', 'q31'], [ChemicalLimits::QD_3733, 306, '2025-04-01', 'qd'],
+] as [$table, $count, $from, $prefix]) {
+    expect(count($table) === $count, 'Incomplete chemical table '.$prefix);
+    foreach ($table as $i => [$name, $twa, $stel, $cas]) {
+        expect($name !== '' && ($twa !== null || $stel !== null));
+        foreach (['TWA' => $twa, 'STEL' => $stel] as $period => $limit) {
+            $id = "$prefix-$i-$period";
+            if (in_array("$prefix-$i", ['qd-188', 'q31-27'], true)) {
+                $id = $period === 'TWA' ? 'naoh' : 'naoh-short';
+            }
+            $profile = $profiles[$from.'/'.$id] ?? null;
+            expect($limit === null ? $profile === null : $limit > 0 && $profile['limit'] == $limit && $profile['period'] === $period, $id);
+        }
+    }
+}
+$chemical = static function ($id, $date, $options = []) use ($catalog, $r) {
+    return EnvironmentStandards::apply($catalog, $options + ['standardId' => $id,
+        'times' => [$date.'T08:00', $date.'T10:00', $date.'T12:00']], $r[3]);
+};
+expect($chemical('qd-1-STEL', '2025-09-30')['standardLimit'] === 0.5);
+expect($chemical('q01-1-STEL', '2025-10-01')['standardLimit'] === 0.8);
+expect($chemical('naoh-short', '2027-04-08')['standardLimit'] == 1);
+expect($chemical('q31-37-STEL', '2027-04-09')['standardLimit'] === 0.4);
+expect($chemical('chem-1-TWA', '2026-01-01', ['twaBasis' => 'week', 'standardParameter' => 48])['standardLimit'] == 156.25);
+$ppm = $chemical('chem-1-TWA', '2026-01-01', ['twaBasis' => 'day', 'standardParameter' => 10, 'ppmWeight' => '58,08', 'standardLimit' => 999]);
+expect(abs($ppm['standardLimit'] - 140 * 24.45 / 58.08) < 1e-10 && $ppm['readingUnit'] === 'ppm');
+$dust = EnvironmentStandards::apply($catalog, compact('times') + ['standardId' => 'chrysotile'], $r[4]);
+expect($dust['standardLimit'] === 0.1 && $dust['readingUnit'] === 'sợi/mL');
+foreach ([
+    ['qd-1-STEL', '2025-10-01', []], ['q01-1-TWA', '2025-09-30', []], ['qd-4-TWA', '2026-05-01', []],
+    ['naoh-short', '2027-04-09', []], ['q31-37-TWA', '2027-04-09', []], ['qd-57-TWA', '2026-03-01', []],
+    ['chem-1-TWA', '2026-05-01', ['twaBasis' => 'day', 'standardParameter' => 8]],
+    ['chem-1-TWA', '2026-05-01', ['twaBasis' => 'week', 'standardParameter' => 168]],
+    ['chem-1-STEL', '2026-05-01', ['twaBasis' => 'day', 'standardParameter' => 10]],
+    ['chem-1-TWA', '2026-05-01', ['ppmWeight' => '0']],
+    ['q01-35-TWA', '2026-05-01', ['ppmWeight' => '113.16']],
+    ['q31-16-TWA', '2027-05-01', ['ppmWeight' => '62.07']],
+    ['naoh', '2027-04-08', ['times' => ['2027-04-08T22:00', '2027-04-08T23:00', '2027-04-09T01:00']]],
+] as [$id, $date, $options]) {
+    try {
+        $chemical($id, $date, $options);
+        throw new Exception('Unsafe chemical condition accepted '.$id);
+    } catch (DomainException $e) {
+    }
+}
 foreach ($r as $rule) {
     if ($rule['group'] === 'A') {
         expect(in_array($rule['code'], array_column($catalog['rows'], 'code'), true), 'Missing standard '.$rule['code']);
@@ -71,7 +129,7 @@ foreach ([['5', 'noise-0', '', 85], ['5', 'noise-1', '', 88], ['3', 'naoh', '', 
 }
 $scheduled = EnvironmentStandards::apply($catalog, ['times' => ['2027-04-09T07:00', '2027-04-09T09:00', '2027-04-09T11:00'], 'standardId' => 'naoh'], $r[3]);
 expect($scheduled['standardLimit'] == 2 && str_contains($scheduled['standardRef'], '31:2026'));
-foreach ([['7.1', 'high', 0.5], ['8.1', 'hours', 0], ['4', 'noise-0', '']] as [$code, $standardId, $standardParameter]) {
+foreach ([['7.1', 'high', 0.5], ['8.1', 'hours', 0], ['4', 'noise-0', ''], ['4', 'amphibole', '']] as [$code, $standardId, $standardParameter]) {
     try {
         EnvironmentStandards::apply($catalog, compact('times', 'standardId', 'standardParameter'), $r[$code]);
         throw new Exception('Invalid condition accepted');
@@ -80,13 +138,23 @@ foreach ([['7.1', 'high', 0.5], ['8.1', 'hours', 0], ['4', 'noise-0', '']] as [$
 }
 $rawInput = compact('times') + ['pick' => 2, 'basis' => 'QA', 'readingMode' => 'raw', 'standardRef' => 'QA'];
 foreach ([['5', '99,3', 85, 14.3, 5], ['5', 100, 85, 15, 5], ['5', 100.01, 85, 15.01, 6],
-    ['4', '0,454', 0.227, 2, 3], ['3', 0.75, 0.5, 1.5, 3], ['6.1', 3.4, 2, 1.4, 4]] as [$code, $reading, $limit, $value, $base]) {
+    ['4', '0,454', 0.227, 1, 3], ['3', 0.75, 0.5, 0.5, 2], ['6.1', 3.4, 2, 1.4, 4]] as [$code, $reading, $limit, $value, $base]) {
     $payload = $rawInput + ['values' => [0, $reading, 1], 'standardLimit' => $limit, 'readingUnit' => in_array($code, ['3', '4']) ? 'mg/m³' : ''];
     $result = linkedResult($r[$code], [[['id' => 1, 'position_id' => 1, 'payload' => $payload], ['minutes' => 480]]], []);
     expect(abs($result['value'] - $value) < 1e-9 && $result['base'] === $base && $result['duration'] === 480, $code);
 }
 $noise = $rawInput + ['values' => [96, '99,3', 98], 'standardLimit' => 85];
-foreach ([['standardLimit' => 0], ['standardRef' => ''], ['readingMode' => 'wrong'], ['readingMode' => 'converted'], ['standardLimit' => 100]] as $invalid) {
+expect(measureResult($r[5], ['standardLimit' => 100] + $noise)['excluded']);
+expect(measureResult($r[5], ['pick' => 'avg', 'values' => [99.3, 99.3, 99.3]] + $noise)['base'] === 5);
+expect(measureResult($r[5], ['pick' => 'avg', 'values' => [80, 80, 90]] + $noise)['base'] === 3);
+$gas = ['values' => ['KPH', 'KPH', 'KPH'], 'standardLimit' => 0.5, 'readingUnit' => 'mg/m³'] + $rawInput;
+expect(measureResult($r[3], $gas)['excluded']);
+try {
+    measureResult($r[3], ['pick' => 'avg'] + $gas);
+    throw new Exception('KPH was averaged');
+} catch (DomainException $e) {
+}
+foreach ([['standardLimit' => 0], ['standardRef' => ''], ['readingMode' => 'wrong'], ['readingMode' => 'converted']] as $invalid) {
     try {
         measureResult($r[5], $invalid + $noise);
         throw new Exception('Invalid conversion accepted');
@@ -105,7 +173,74 @@ try {
 } catch (DomainException $e) {
 }
 $rule['weight'] = 'phương pháp thử';
-expect(linkedResult($rule, $links, [])['value'] === 2.5);
+expect(linkedResult($rule, $links, [])['value'] === 1.5);
+foreach ([3, 4] as $code) {
+    foreach ([0, 0.454, 8, 8.001, 12, 16] as $v) {
+        $actual = measureResult($r[$code], $rawInput + ['values' => [0, $v, 0], 'standardLimit' => 8, 'readingUnit' => 'mg/m³']);
+        $converted = measureResult($r[$code], compact('times') + ['pick' => 2, 'basis' => 'QA', 'values' => [0, $v / 8, 0]]);
+        expect($actual['base'] === ($v <= 8 ? 0 : ($v < 16 ? 2 : 3)) && $actual['base'] === $converted['base']);
+        expect(($actual['excluded'] ?? false) === ($v <= 8));
+    }
+}
+
+// Kim Thành, first report table. Replay the seven starred factors plus measured dust.
+$answers = [];
+foreach ($r as $code => $entry) {
+    $answers[$code] = ['status' => 'na', 'note' => 'QA'];
+}
+foreach (['12.1' => 93.5, '15.1' => 2, '21.4' => 2, '22.2' => 8, '23.1' => 2] as $code => $value) {
+    $answers[$code] = compact('value') + ['note' => 'QA', 'observations' => 'Biên bản'];
+}
+$worker = ['id' => 1, 'code' => 'KT', 'minutes' => 480, 'shift' => 'A', 'revision' => 1, 'done' => true, 'payload' => compact('times', 'answers')];
+$measures = [];
+foreach (['1.1.1a' => 29.5, '5' => 99.3, '4' => 0.454] as $c => $value) {
+    $code = (string) $c;
+    $payload = compact('times') + ['basis' => 'QA', 'values' => array_fill(0, 3, $value), 'pick' => 1, 'humidity' => 75, 'wind' => 1];
+    if ($code !== '1.1.1a') {
+        $payload = EnvironmentStandards::apply($catalog, $payload + ['standardId' => $code === '4' ? 'dust-4-0' : 'noise-0'], $r[$code]);
+    }
+    $measures[] = compact('code', 'payload') + ['id' => count($measures) + 1, 'position_id' => 1, 'shift' => 'A'];
+}
+$plan = array_map(fn ($code) => compact('code') + ['worker' => 1, 'reason' => 'QA', 'minutes' => 480], ['1.1.1a', '5', '12.1', '15.1', '21.4', '22.2', '23.1', '4']);
+$kt = inspectJob(['rules' => $r, 'population' => 1, 'margin' => 0], [$worker], $measures, [['position_id' => 1, 'worker' => 1, 'minutes' => 480]], $plan);
+expect(! $kt['errors'], implode(', ', $kt['errors']));
+expect(array_column($kt['lines'], 'score') === [3, 5, 5, 2, 2, 2, 2, 0]);
+expect($kt['lines'][7]['excluded'] && $kt['sum'] === 21 && $kt['counted'] === 7 && $kt['mean'] == 3 && $kt['level'] === 'III');
+echo "Kim Thanh: dust 0, 21/7 = 3.00, III\n";
+$worker['payload']['answers']['12.1']['individual'] = true;
+$second = ['id' => 2, 'payload' => ['answers' => ['12.1' => ['value' => 89, 'individual' => true]]]] + $worker;
+expect(answerStatus($r['12.1'], ['value' => 85.5, 'individual' => true, 'note' => 'QA'])['status'] === 'sample');
+$pulse = shiftPulse($r['12.1'], [$worker, $second, ['shift' => 'B'] + $worker], $worker);
+expect($pulse['value'] === 91.25 && $pulse['base'] === 5 && count($pulse['samples']) === 2);
+expect(scoreAnswer($r['15.2'], ['value' => 3, 'end' => 4])['value'] === 0);
+expect(answerStatus($r['15.2'], ['value' => 3.5, 'end' => 2])['status'] === 'invalid');
+expect(answerStatus($r['15.2'], ['value' => 7, 'end' => 2, 'shapeCount' => 6])['status'] === 'invalid');
+expect(answerStatus($r['19.2'], ['value' => 2.5])['status'] === 'invalid');
+expect(answerStatus($r['14.3'], ['value' => 50, 'affected' => 1, 'sample' => 3, 'note' => 'QA'])['status'] === 'invalid');
+expect(scoreAnswer($r['16.1'], ['value' => 50, 'requiredLux' => 300, 'measuredLux' => 250, 'note' => 'QA'])['base'] === 2);
+expect(scoreAnswer($r['20.1'], ['value' => 2000, 'events' => 500, 'elapsed' => 15])['base'] === 2);
+expect(scoreAnswer($r['19.1'], ['value' => 30, 'events' => 10, 'elapsed' => 300])['base'] === 2);
+// Thermtrol, first sheet. Noise and CO2 are unselected.
+foreach (['12.1' => 74.5, '15.2' => 3, '16.3.1' => 8, '22.2' => 8, '23.1' => 3] as $code => $value) {
+    $answers[$code] = compact('value') + ['end' => 2, 'observations' => 'QA', 'note' => 'QA'];
+}
+$worker['payload']['answers'] = $answers;
+$measures[0]['payload']['values'] = [25.6, 25.7, 25.8];
+$measures[0]['payload']['pick'] = 'avg';
+$measures[1]['payload']['values'] = [54.7, 54.7, 54.7];
+$plan = array_map(fn ($code) => compact('code') + ['worker' => 1, 'reason' => 'QA', 'minutes' => 480], ['1.1.1a', '12.1', '15.2', '16.3.1', '22.2', '23.1']);
+$tt = inspectJob(['rules' => $r, 'population' => 1, 'margin' => 0], [$worker], $measures, [['position_id' => 1, 'worker' => 1, 'minutes' => 480]], $plan);
+expect(! $tt['errors'], implode(', ', $tt['errors']));
+expect(array_column($tt['lines'], 'score') === [2, 2, 4, 6, 2, 3]);
+expect($tt['sum'] === 19 && $tt['counted'] === 6 && round($tt['mean'], 2) === 3.17 && $tt['level'] === 'III');
+echo "Thermtrol: 19/6 = 3.17, III\n";
+$answers['21.4'] = ['value' => 2, 'angle' => 30, 'observedMinutes' => 120, 'observations' => 'QA'];
+$answers['21.6'] = ['value' => 5, 'observedMinutes' => 120, 'observations' => 'QA'];
+$answers['16.3.1']['value'] = 9;
+$checked = inspectSurvey($r, compact('times', 'answers'), 480);
+expect(str_contains($checked['answers']['21.4']['formula'], '25%'));
+expect($checked['answers']['21.6']['status'] === 'invalid');
+expect($checked['answers']['16.3.1']['status'] === 'invalid');
 echo "54 rules · sampling, adjustments, weighted inputs, intervals, grades OK\n";
 
 // Một phép đo có căn cứ cho mỗi chỉ tiêu định lượng, kể cả các khoảng giảm dần.

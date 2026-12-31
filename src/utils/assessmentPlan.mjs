@@ -26,7 +26,7 @@ export function changedPlanCodes(plan, before, after) {
 
 export function missingAnswer(inspection, answer) {
   if (inspection?.status === 'na') return false
-  return !['ok', 'zero'].includes(inspection?.status) || !answer?.observations?.trim()
+  return !['ok', 'zero', 'sample'].includes(inspection?.status) || !answer?.observations?.trim()
 }
 
 export function selectCode(plan, rules, code) {
