@@ -235,20 +235,6 @@ export default function Sidebar({
               <span className={styles.logoSub}>Phần mềm phân loại lao động</span>
             </div>
           </div>
-          {onToggle && (
-            <button
-              type="button"
-              className={styles.pinBtn}
-              onClick={onToggle}
-              title={isOpen ? 'Thu gọn thanh bên' : 'Mở rộng thanh bên'}
-              aria-label="Thu gọn thanh bên"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <circle cx="12" cy="12" r="8.5" />
-                <circle cx="12" cy="12" r="3" fill="currentColor" />
-              </svg>
-            </button>
-          )}
         </div>
 
         <nav className={styles.nav} aria-label="Trình đơn chính">
