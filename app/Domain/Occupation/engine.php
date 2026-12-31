@@ -226,10 +226,12 @@ function shiftPulse(array $rule, array $workers, array $worker): array
     $sum = array_sum(array_column($samples, 'value'));
     $n = count($samples);
     insist($n > 0, 'Thiếu mẫu nhịp tim.');
-    $result = answerStatus($rule, ['value' => $sum / $n, 'note' => 'Bình quân nhóm cùng ca']);
-    insist(isset($result['base']), 'Bình quân '.round($sum / $n, 5).' nhịp/phút chưa có mức điểm duy nhất. Cần đối chiếu chuyên môn.');
+    $avg = $sum / $n;
+    $result = answerStatus($rule, ['value' => $avg, 'note' => 'Bình quân nhóm cùng ca']);
+    insist(isset($result['base']), 'Bình quân '.round($avg, 5).' nhịp/phút chưa có mức điểm duy nhất. Cần đối chiếu chuyên môn.');
     unset($result['status']);
-    $result['formula'] = 'Bình quân nhịp tim ca '.$worker['shift']." · $sum / $n";
+    $rounded = floor($avg) !== $avg ? ' → làm tròn '.(int) round($avg, 0, PHP_ROUND_HALF_UP) : '';
+    $result['formula'] = 'Bình quân nhịp tim ca '.$worker['shift']." · $sum / $n".$rounded;
     $result['samples'] = $samples;
 
     return $result;

@@ -212,6 +212,15 @@ $second = ['id' => 2, 'payload' => ['answers' => ['12.1' => ['value' => 89, 'ind
 expect(answerStatus($r['12.1'], ['value' => 85.5, 'individual' => true, 'note' => 'QA'])['status'] === 'sample');
 $pulse = shiftPulse($r['12.1'], [$worker, $second, ['shift' => 'B'] + $worker], $worker);
 expect($pulse['value'] === 91.25 && $pulse['base'] === 5 && count($pulse['samples']) === 2);
+foreach ([[73.4, 1], [73.5, 2], [80.4, 2], [80.5, 3], [85.4, 3], [85.5, 4], [90.4, 4], [90.5, 5], [100.4, 5], [100.5, 6]] as [$bpm, $expected]) {
+    $scored = scoreAnswer($r['12.1'], ['value' => $bpm, 'note' => 'QA']);
+    expect($scored['value'] === (float) $bpm && $scored['base'] === $expected);
+}
+$halfUp = shiftPulse($r['12.1'], [
+    ['id' => 1, 'payload' => ['answers' => ['12.1' => ['value' => 85, 'individual' => true]]]] + $worker,
+    ['id' => 2, 'payload' => ['answers' => ['12.1' => ['value' => 86, 'individual' => true]]]] + $worker,
+], $worker);
+expect($halfUp['value'] === 85.5 && $halfUp['base'] === 4);
 expect(scoreAnswer($r['15.2'], ['value' => 3, 'end' => 4])['value'] === 0);
 expect(answerStatus($r['15.2'], ['value' => 3.5, 'end' => 2])['status'] === 'invalid');
 expect(answerStatus($r['15.2'], ['value' => 7, 'end' => 2, 'shapeCount' => 6])['status'] === 'invalid');
