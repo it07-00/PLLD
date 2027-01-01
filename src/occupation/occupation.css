@@ -23,13 +23,13 @@
 .occ nav{gap:4px;margin:12px 0 18px;padding:6px;background:var(--surface,#ffffff);border:1px solid var(--ceramic,#eceef3);border-radius:10px;box-shadow:0 2px 8px rgba(15,23,42,.02)}
 .occ nav button{background:transparent;border:1px solid transparent;color:var(--text-black-soft,#5b6475);font-weight:600;font-size:13.5px;padding:0 13px;height:36px;min-height:36px;border-radius:7px;box-shadow:none}
 .occ nav button:not(:disabled):not([aria-current]):hover{background:#f4f5f8;color:var(--text-black,#181c29);border-color:transparent}
-.oc-head,.oc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;align-items:start;margin:14px 0}
+.oc-head,.oc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;align-items:end;margin:14px 0}
 .oc-head{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) auto;align-items:end;margin:0 0 16px;padding:16px 20px;background:var(--surface,#ffffff);border:1px solid var(--ceramic,#eceef3);border-radius:var(--card-radius,10px);box-shadow:var(--card-shadow)}
 .oc-head:not(:has(> :nth-child(3))){grid-template-columns:minmax(0,1fr) auto}
 .oc-grid > button{align-self:end;height:40px;min-height:40px}
 .oc-actions{min-height:36px;height:auto}
 .oc-actions button{height:36px;min-height:36px}
-.oc-grid-5{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px;align-items:start;margin:14px 0}
+.oc-grid-5{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px;align-items:end;margin:14px 0}
 .oc-field{display:grid;gap:6px;font-size:13.5px;font-weight:600;min-width:0;color:var(--text-label,#1f2937)}
 .oc-field > span{line-height:1.35}
 .oc-field :is(input,textarea,select){background:var(--surface,#ffffff);border:1px solid var(--border-control,#dfe3ec);padding:0 13px;border-radius:var(--control-radius,8px);width:100%;height:40px;min-height:40px;font-weight:400;font-size:14px;color:var(--text-black,#181c29);line-height:1.45;text-overflow:ellipsis;transition:border-color .15s,box-shadow .15s}
@@ -233,4 +233,21 @@
 @media(max-width:768px){
  .oc-card-row1,.oc-card-row2,.oc-obs-bulk{grid-template-columns:1fr}
  .oc-save-worker{max-width:100%;flex-basis:100%}
+}
+
+/* Hover popover for criterion details */
+.oc-rule-trigger{cursor:help;text-decoration:underline dotted rgba(108,116,134,.45);text-underline-offset:3px}
+.oc-rule-trigger:hover{color:var(--brand-amber-deep,#9a5b0a);text-decoration-color:var(--brand-amber,#e0912a)}
+.oc-rule-popover{position:fixed;z-index:9999;pointer-events:none;background:#ffffff;color:#181c29;border:1px solid #dfe3ec;border-radius:10px;padding:12px 14px;box-shadow:0 16px 40px -8px rgba(15,23,42,.22),0 4px 12px rgba(15,23,42,.08);font-size:12.5px;line-height:1.45;max-height:72vh;overflow:hidden}
+.oc-rule-pop-head{display:flex;flex-direction:column;gap:2px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #eceef3}
+.oc-rule-pop-head b{font-size:13.5px;color:#181c29}
+.oc-rule-pop-head span{font-size:12px;color:#b86e14;font-weight:600}
+.oc-rule-pop-meta{margin:0 0 8px;font-size:12px;color:#5b6475}
+.oc-rule-pop-bands{display:grid;gap:4px}
+.oc-rule-pop-bands>div{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;align-items:baseline;padding:3px 6px;border-radius:6px;background:#f8f9fb}
+.oc-rule-pop-bands b{color:#181c29;font-size:12px;white-space:nowrap}
+.oc-rule-pop-bands span{color:#374151;font-size:12px}
+.oc-rule-pop-foot{margin:8px 0 0;padding-top:7px;border-top:1px dashed #eceef3;font-size:11.5px;color:#6c7486}
+@media(hover:none){
+ .oc-rule-popover{display:none}
 }

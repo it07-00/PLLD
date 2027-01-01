@@ -1,5 +1,6 @@
 import { deviceWarning, deviceText } from '../utils/measurement.mjs'
 import React, { useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 export const roles={admin:'Quản trị viên',manager:'Quản lý dự án',surveyor:'Khảo sát viên',technician:'Kỹ thuật viên',reviewer:'Người soát xét',approver:'Người phê duyệt',viewer:'Người xem'}
 import { states } from '../utils/occupationFormat.mjs'
@@ -62,6 +63,59 @@ export const Scale = React.memo(function Scale({r}){
     <p>{r.method} · {r.condition} · {r.legal} · {r.version}</p>
     {r.bands.map((b,i)=>b&&<div key={i}><b>{i+1} điểm</b> · {formatBand(b)}</div>)}<p>{r.note} {r.evidence} {r.weight}</p></details>
 })
+export function RuleTooltip({ r, children }) {
+  const [pos, setPos] = useState(null)
+  if (!r) return children
+  const show = e => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const width = Math.min(440, window.innerWidth - 24)
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))
+    const above = rect.bottom + 300 > window.innerHeight && rect.top > 260
+    setPos({
+      left,
+      width,
+      top: above ? undefined : Math.min(rect.bottom + 8, window.innerHeight - 16),
+      bottom: above ? window.innerHeight - rect.top + 8 : undefined,
+    })
+  }
+  const hide = () => setPos(null)
+  return (
+    <span className="oc-rule-trigger" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+      {children}
+      {pos && typeof document !== 'undefined' && createPortal(
+        <div
+          role="tooltip"
+          className="oc-rule-popover"
+          style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width }}
+        >
+          <div className="oc-rule-pop-head">
+            <b>{r.code} · {r.name}</b>
+            <span>{r.unit} · {types[r.type]}</span>
+          </div>
+          {(r.method || r.condition || r.legal) && (
+            <p className="oc-rule-pop-meta">
+              {[r.method, r.condition, r.legal].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          <div className="oc-rule-pop-bands">
+            {(r.bands || []).map((b, i) => b && (
+              <div key={i}>
+                <b>{i + 1} điểm</b>
+                <span>{formatBand(b)}</span>
+              </div>
+            ))}
+          </div>
+          {(r.note || r.evidence) && (
+            <p className="oc-rule-pop-foot">
+              {[r.note, r.evidence].filter(Boolean).join(' · ')}
+            </p>
+          )}
+        </div>,
+        document.body
+      )}
+    </span>
+  )
+}
 export function Values({r,data,set,measure=false}){
   const f=bind(data,set)
   const opts=r.type==='choice'?{options:choices(r)}:measure && ['3','4'].includes(String(r.code)) && data.readingMode==='raw'

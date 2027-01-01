@@ -1,7 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { useToast } from '../components/UI/Toast'
-import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind, formatBand } from './ui'
+import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind, formatBand, RuleTooltip } from './ui'
 import { Picker } from './Inputs'
 import { foldText, plannedFirst, selectionRoles, missingAnswer } from '../utils/assessmentPlan.mjs'
 import { DeviceField } from './ui'
@@ -174,7 +174,7 @@ const Answer = React.memo(function Answer({
     <div className="oc-item oc-card-compact">
       <div className="oc-line oc-card-head">
         <h4>
-          {r.code} · {r.name}
+          <RuleTooltip r={r}>{r.code} · {r.name}</RuleTooltip>
           {roleLabel && <span className="oc-indicator-role" data-role={roleLabel}>{roleLabel}</span>}
         </h4>
         <div className="oc-card-head-right">

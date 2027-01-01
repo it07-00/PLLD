@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { readingText } from '../utils/environment.mjs'
 import { factorCount } from '../utils/observation.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
-import { Panel, Table, Field, bind, Badge, Scale, person, when, fmt } from './ui'
+import { Panel, Table, Field, bind, Badge, Scale, person, when, fmt, RuleTooltip } from './ui'
 import { Rules, Audit } from './Projects'
 import PlanPicker, { PlanStats } from './PlanPicker'
 import PlanCopy from './PlanCopy'
@@ -199,7 +199,7 @@ export function AssessmentPlan(ctx) {
               <span className="oc-tag">Nhóm {r.group}</span>,
               'Yếu tố ' + r.factor,
               <span>
-                <b>{r.code}</b> — {r.name}
+                <RuleTooltip r={r}><b>{r.code}</b> — {r.name}</RuleTooltip>
                 <AdditionalCodes item={item} rules={job.rules} />
               </span>,
               r.unit,
@@ -307,10 +307,14 @@ export function AssessmentPlan(ctx) {
             <div className="oc-grid">
               {pm('limit', 'Thời gian tiếp xúc tối đa cho phép (phút · nếu có quy định riêng)', {
                 type: 'number',
-                min: 1,
+                min: 0.01,
                 max: 1440,
+                step: 'any',
+                placeholder: 'VD: 240 hoặc 0.5 (để trống nếu theo ca)',
               })}
-              {pm('reference', 'Căn cứ pháp lý về giới hạn thời gian')}
+              {pm('reference', 'Căn cứ pháp lý về giới hạn thời gian', {
+                placeholder: 'VD: QCVN 24:2016/BYT Bảng 1 · 91 dBA tối đa 120 phút',
+              })}
             </div>
           </fieldset>
         )}
@@ -556,7 +560,7 @@ export function Calculation(ctx) {
               return [
                 <span className="oc-tag">Nhóm {r.group}</span>,
                 <span>
-                  <b>{r.code}</b> · {r.name}
+                  <RuleTooltip r={r}><b>{r.code}</b> · {r.name}</RuleTooltip>
                   <AdditionalCodes item={a} rules={job.rules} />
                 </span>,
                 w ? (a.pulseMode === 'shift' && a.code === '12.1' ? 'Bình quân ca '+w.shift : person(w)) : <span className="oc-error">Chưa chọn phiếu</span>,
@@ -714,8 +718,13 @@ export function Calculation(ctx) {
             {fm('reason', 'Căn cứ đại diện và điều kiện áp dụng *', { area: true })}
 
             <div className="oc-grid">
-              {fm('limit', 'Thời gian cho phép tối đa (phút · nếu có)')}
-              {fm('reference', 'Căn cứ quy định thời gian cho phép')}
+              {fm('limit', 'Thời gian cho phép tối đa (phút · nếu có)', {
+                inputMode: 'decimal',
+                placeholder: 'VD: 240 hoặc 0.5 (để trống nếu theo ca)',
+              })}
+              {fm('reference', 'Căn cứ quy định thời gian cho phép', {
+                placeholder: 'VD: QCVN 24:2016/BYT Bảng 1',
+              })}
             </div>
           </fieldset>
         )}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, Search } from 'lucide-react'
 import { Button, Modal } from '../components/UI/UI'
-import { Scale, jobTitle } from './ui'
+import { Scale, jobTitle, RuleTooltip } from './ui'
 import { changedPlanCodes, foldText, planSummary, selectionRoles, selectCode, setPrimary } from '../utils/assessmentPlan.mjs'
 import usePlanFocus from './usePlanFocus'
 import './plan.css'
@@ -238,7 +238,8 @@ export default function PlanPicker({ job, plan, busy, request, onSave, onClose, 
                   return <div key={r.code} className="oc-plan-row" data-selected={!!role}>
                   <label>
                     <input type="checkbox" aria-label={'Chọn ' + r.code} checked={!!role} onChange={() => toggle(r.code)} />
-                    <strong>{r.code}</strong><span>{r.name}</span>
+                    <strong>{r.code}</strong>
+                    <RuleTooltip r={r}>{r.name}</RuleTooltip>
                   </label>
                   <div className="oc-plan-row-tools">
                     <Scale r={r} />
