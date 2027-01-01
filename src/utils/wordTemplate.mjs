@@ -342,7 +342,7 @@ function buildJobSheet(item, index, project) {
       groupLines.forEach((line, idx) => {
         const rule = rules[line.code]
         const indicatorTitle = rule ? `${line.code}. ${rule.name}` : line.code
-        const noteText = line.excluded ? 'Không tính vào n' : '(*)'
+        const noteText = (line.excluded ? 'Không tính vào n' : '(*)') + (line.sourceMode === 'summary' ? ' · Tổng hợp báo cáo' : '')
         rowsXml +=
           '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
           cell(String(idx + 1), cols[0], { align: 'center' }) +
@@ -371,6 +371,7 @@ function buildJobSheet(item, index, project) {
       run(' Chỉ tiêu lựa chọn để tính điểm', { italic: true }),
     { raw: true, keepNext: true }
   )
+  for (const warning of item.warnings || []) out += para('Lưu ý • ' + warning, { italic: true, keepNext: true })
   out += para(ommlSumX(26) + run(` ${sum}`), { raw: true, keepNext: true })
   out += para(`n = ${counted}`, { keepNext: true })
   out += para(`<m:oMath>${ommlXBar({ size: 26 })}</m:oMath>` + run(` = ${meanText}`), { raw: true, keepNext: true })
@@ -442,12 +443,13 @@ function buildSummarySection(jobs, project) {
   return out
 }
 
-function buildHeaderXml() {
+function buildHeaderXml(isDraft = false) {
+  const prefix = isDraft ? 'BẢN NHÁP (CHƯA PHÁT HÀNH CHÍNH THỨC) — ' : ''
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="4" w:color="000000"/></w:pBdr><w:spacing w:before="0" w:after="60"/><w:jc w:val="center"/></w:pPr>' +
-    run('Báo cáo Phân loại lao động theo Điều kiện lao động (theo Thông tư 03/2025/TT-BLĐTBXH)', { size: 22, color: '000000' }) +
+    run(prefix + 'Báo cáo Phân loại lao động theo Điều kiện lao động (theo Thông tư 03/2025/TT-BLĐTBXH)', { size: 22, bold: isDraft, color: '000000' }) +
     '</w:p></w:hdr>'
   )
 }
@@ -528,8 +530,9 @@ export async function buildBaoChauWordZip(data) {
       '<Relationship Id="rIdFooter1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
       '</Relationships>'
   )
+  const isDraft = !data?.approvedOnly || jobs.some(item => item.job.state !== 'approved')
   z.file('word/styles.xml', buildStylesXml())
-  z.file('word/header1.xml', buildHeaderXml())
+  z.file('word/header1.xml', buildHeaderXml(isDraft))
   z.file('word/footer1.xml', buildFooterXml(agency))
 
   let body = buildIntroSection(project, project === current ? meta : {}, devices)

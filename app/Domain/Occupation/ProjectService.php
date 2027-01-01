@@ -15,7 +15,7 @@ final class ProjectService
     public function execute(User $actor, array $input): array
     {
         $op = is_string($input['op'] ?? null) ? trim($input['op']) : '';
-        $readOnly = in_array($op, ['list', 'myTasks', 'systemAudit', 'systemAuditDetail', 'home', 'open', 'previewPlanCopy', 'survey', 'photo', 'history', 'audit', 'detail'], true)
+        $readOnly = in_array($op, ['list', 'myTasks', 'systemAudit', 'systemAuditDetail', 'home', 'open', 'previewPlanCopy', 'survey', 'photo', 'history', 'audit', 'detail', 'projectQuality'], true)
             || ($op === 'sharedCatalog' && field($input, 'sub', 20, false) === '');
         if ($readOnly) {
             return $this->handle(new OccRepository($this->db, $actor->getKey()), $actor->profile(), $input);
@@ -150,10 +150,24 @@ final class ProjectService
             ]);
 
             $sourceJobs = $db->rows('SELECT * FROM occ_jobs WHERE project=? ORDER BY id', [$sourceId]);
+            $conflicts = [];
             foreach ($sourceJobs as $sj) {
                 $oldResult = unpackOcc($sj['result']);
                 $targetRules = ! empty($b['useSharedRules']) ? $rulesRaw : $sj['rules'];
-                $cleanPlan = AssessmentPlan::structure($oldResult['plan'] ?? [], unpackOcc($targetRules));
+                $rules = unpackOcc($targetRules);
+                $plan = $oldResult['plan'] ?? [];
+                // Imported reports can mark multiple main indicators. Never pick one on behalf of the next survey.
+                $byFactor = [];
+                foreach ($plan as $item) {
+                    $code = $item['code'];
+                    $byFactor[$rules[$code]['factor'] ?? 'unknown'][] = $code;
+                }
+                $duplicates = array_filter($byFactor, static fn ($codes, $factor) => $factor !== 'unknown' && count($codes) > 1, ARRAY_FILTER_USE_BOTH);
+                if ($duplicates) {
+                    $conflicts[] = ['sourceJob' => $sj['id'], 'factors' => $duplicates];
+                    $plan = array_values(array_filter($plan, static fn ($item) => ! isset($duplicates[$rules[$item['code']]['factor'] ?? 'unknown'])));
+                }
+                $cleanPlan = AssessmentPlan::structure($plan, $rules);
                 $clonedResult = $cleanPlan ? packOcc(['plan' => $cleanPlan]) : null;
                 $newJobId = $db->insert(
                     'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,description,characteristics,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -169,12 +183,12 @@ final class ProjectService
                     $db->grant($newId, (int) $mem['user_id'], $mem['role']);
                 }
             }
-            $db->log($newId, null, 'clone', ['source' => $sourceId, 'company' => $company, 'name' => $name, 'jobsCopied' => count($sourceJobs)]);
+            $db->log($newId, null, 'clone', ['source' => $sourceId, 'company' => $company, 'name' => $name, 'jobsCopied' => count($sourceJobs), 'conflicts' => $conflicts]);
 
-            return ['id' => $newId, 'jobsCopied' => count($sourceJobs)];
+            return ['id' => $newId, 'jobsCopied' => count($sourceJobs), 'conflicts' => $conflicts];
         }
         $pid = whole($b['project'] ?? null);
-        $read = in_array($op, ['home', 'open', 'previewPlanCopy', 'task', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage', 'projectReport'], true);
+        $read = in_array($op, ['home', 'open', 'previewPlanCopy', 'task', 'survey', 'photo', 'history', 'audit', 'detail', 'report', 'reportPage', 'projectReport', 'projectQuality'], true);
         $project = $db->one('SELECT * FROM occ_projects WHERE id=?'.($read ? '' : ' FOR UPDATE'), [$pid]);
         $role = $admin ? 'admin' : $db->scalar('SELECT role FROM occ_members WHERE project=? AND user_id=?', [$pid, $uid]);
         $this->occAccess((bool) $role);
@@ -198,6 +212,9 @@ final class ProjectService
             }
 
             return $res;
+        }
+        if ($op === 'projectQuality') {
+            return ProjectQuality::evaluate($db, $pid, $project);
         }
         if ($op === 'projectReport') {
             return $this->projectReport($db, $pid, $project, $b);
@@ -246,7 +263,9 @@ final class ProjectService
             insist($lockedCount === 0, 'Dự án đã có hồ sơ nghề được xác nhận hoặc phê duyệt, không thể xóa.', 409);
             $jobIds = array_column($db->rows('SELECT id FROM occ_jobs WHERE project=?', [$pid]), 'id');
             if ($jobIds) {
-                $this->db->table('plld_settings')->whereIn('id', array_map(fn ($id) => 'occ_expert:job:'.$id, $jobIds))->delete();
+                foreach (['occ_expert:job:', 'occ_reference:job:'] as $prefix) {
+                    $this->db->table('plld_settings')->whereIn('id', array_map(fn ($id) => $prefix.$id, $jobIds))->delete();
+                }
                 $inJ = implode(',', array_fill(0, count($jobIds), '?'));
                 $workerIds = array_column($db->rows('SELECT id FROM occ_workers WHERE project=?', [$pid]), 'id');
                 if ($workerIds) {
@@ -474,6 +493,7 @@ final class ProjectService
             }
             $b += ['done' => false];
             insist(is_bool($b['done']), 'Trạng thái hoàn tất phiếu không hợp lệ.');
+            $this->validateSource(is_array($b['form'] ?? null) ? $b['form'] : [], $w['payload']);
             $devices = array_column($db->sharedDevices(), null, 'code');
             if (is_array($b['form']['answers'] ?? null)) {
                 foreach ($b['form']['answers'] as $code => &$answer) {
@@ -587,7 +607,7 @@ final class ProjectService
                     $db->sql('DELETE FROM occ_positions WHERE job=?', [$jid]);
                     $db->sql('UPDATE occ_audit SET job=NULL WHERE job=?', [$jid]);
                     $db->sql('DELETE FROM occ_jobs WHERE id=?', [$jid]);
-                    $db->sql('DELETE FROM plld_settings WHERE id=?', ['occ_expert:job:'.$jid]);
+                    $db->sql('DELETE FROM plld_settings WHERE id IN (?,?)', ['occ_expert:job:'.$jid, 'occ_reference:job:'.$jid]);
                     $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
                     $db->log($pid, null, 'deleteJob', ['deletedJob' => $jid, 'name' => $job['name'], 'site' => $job['site']]);
 
@@ -687,38 +707,27 @@ final class ProjectService
     private function projectReport(OccRepository $db, int $pid, array $project, array $b): array
     {
         $approvedOnly = ! empty($b['approvedOnly']);
-        $sql = 'SELECT * FROM occ_jobs WHERE project=?'.($approvedOnly ? " AND state='approved'" : '').' ORDER BY id';
-        $rawJobs = $db->rows($sql, [$pid]);
         $jobs = [];
-        foreach ($rawJobs as $row) {
-            $row['rules'] = unpackOcc($row['rules']);
-            $row['result'] = unpackOcc($row['result']);
-            $detail = $this->openJobPayload($db, $pid, (int) $row['id'], $row);
-            $usedCodes = [];
-            foreach ($detail['check']['lines'] ?? [] as $line) {
-                if (isset($line['code'])) {
-                    $usedCodes[(string) $line['code']] = true;
-                }
+        $quality = ProjectQuality::evaluate($db, $pid, $project, static function (array $row, array $check, array $workers, ?array $identity, array $blockers, array $warnings) use (&$jobs, $approvedOnly): void {
+            if ($approvedOnly && $row['state'] !== 'approved') {
+                return;
             }
-            $rulesSubset = array_intersect_key($detail['job']['rules'], $usedCodes);
-            $jobItem = $detail['job'];
-            $jobItem['rules'] = $rulesSubset;
+            if ($approvedOnly) {
+                insist(! $blockers, 'Hồ sơ nghề "'.$row['name'].'" (#'.$row['id'].') chưa thể phát hành. '.implode(' ', $blockers), 422);
+            }
+            $row['rules'] = array_intersect_key($row['rules'], array_flip(array_column($check['lines'], 'code')));
             $jobs[] = [
-                'job' => $jobItem,
-                'identity' => $row['state'] === 'approved'
-                    ? ($row['result']['identity'] ?? $db->setting('occ_report:'.$row['id']))
-                    : null,
-                'check' => $detail['check'],
+                'job' => $row,
+                'identity' => $row['state'] === 'approved' ? ($row['result']['identity'] ?? $identity) : null,
+                'check' => $check,
+                'warnings' => $warnings,
                 'workers' => array_map(static fn (array $w): array => [
-                    'id' => $w['id'],
-                    'code' => $w['code'],
-                    'name' => $w['name'],
-                    'shift' => $w['shift'],
-                    'minutes' => $w['minutes'],
-                ], $detail['workers']),
+                    'id' => $w['id'], 'code' => $w['code'], 'name' => $w['name'],
+                    'shift' => $w['shift'], 'minutes' => $w['minutes'],
+                ], $workers),
             ];
-        }
-        $db->log($pid, null, 'projectReport', ['approvedOnly' => $approvedOnly, 'jobsCount' => count($jobs)]);
+        });
+        $db->log($pid, null, 'projectReport', ['approvedOnly' => $approvedOnly, 'jobsCount' => count($jobs), 'readyForRelease' => $quality['readyForRelease']]);
         unset($project['rules']);
 
         return [
@@ -726,6 +735,12 @@ final class ProjectService
             'meta' => $db->projectMeta($pid),
             'devices' => $db->sharedDevices(),
             'approvedOnly' => $approvedOnly,
+            'validation' => [
+                'readyForRelease' => $quality['readyForRelease'],
+                'counts' => $quality['counts'],
+                'blockerCount' => count($quality['blockers']),
+                'warningCount' => count($quality['warnings']),
+            ],
             'jobs' => $jobs,
         ];
     }
@@ -822,20 +837,26 @@ final class ProjectService
             }
         }
         unset($person);
-        if ($job['state'] === 'approved') {
-            $check = $job['result'] + [
-                'lines' => [], 'plan' => [], 'targets' => [], 'mean' => null, 'level' => null,
-                'errors' => ['Thiếu bản tính đã duyệt. Cần đối chiếu hồ sơ gốc.'],
-            ];
-        } else {
-            $check = inspectJob($job, $d['workers'], $d['measures'], $d['exposures'], $job['result']['plan'] ?? [], $state);
-        }
+        $check = ProjectQuality::check($job, $d, $state);
         foreach ($d['workers'] as &$w) {
             unset($w['payload']);
         }
         unset($w);
 
         return compact('job', 'check') + $d + ['expert' => ['history' => $state['history'] ?? []]];
+    }
+
+    /** Only a server-imported record may retain a report source. */
+    private function validateSource(array $input, array $original = []): void
+    {
+        $mode = $input['sourceMode'] ?? 'field';
+        insist(in_array($mode, ['field', 'summary'], true) && $mode === ($original['sourceMode'] ?? 'field'),
+            'Không thể đổi nguồn dữ liệu thực địa và báo cáo tổng hợp khi nhập hoặc sửa.');
+        if ($mode === 'summary') {
+            insist(field($input, 'surveyDates', 180) === ($original['surveyDates'] ?? null), 'Ngày khảo sát phải khớp báo cáo nguồn.');
+            insist(($input['times'] ?? null) === [] && empty($input['deviceCode']) && ! isset($input['standardId']),
+                'Nguồn tổng hợp không có giờ đo thực địa để tra thiết bị hay quy chuẩn tự động.');
+        }
     }
 
     private function saveSurvey(OccRepository $db, array $job, array $w, array $b): array
@@ -916,6 +937,7 @@ final class ProjectService
             $id = whole($b['id'] ?? null);
             $old = $db->one('SELECT * FROM occ_measures WHERE id=? AND job=?', [$id, $jid]);
             $row = is_array($b['row'] ?? null) ? $b['row'] : $b;
+            $this->validateSource($row, unpackOcc($old['payload']));
             if ((unpackOcc($old['payload'])['readingMode'] ?? null) === 'raw') {
                 insist(isset($row['readingMode']), 'Hãy cập nhật ứng dụng để sửa bộ đo có quy đổi.');
             }
@@ -935,7 +957,7 @@ final class ProjectService
                 'pick' => $row['pick'],
                 'basis' => field($row, 'basis'),
             ];
-            foreach (['humidity', 'wind', 'scope', 'readingMode', 'standardLimit', 'standardRef', 'readingUnit', 'standardId', 'standardVersion', 'standardParameter', 'twaBasis', 'ppmWeight', 'appliedRef'] as $optKey) {
+            foreach (['sourceMode', 'surveyDates', 'humidity', 'wind', 'scope', 'readingMode', 'standardLimit', 'standardRef', 'readingUnit', 'standardId', 'standardVersion', 'standardParameter', 'twaBasis', 'ppmWeight', 'appliedRef'] as $optKey) {
                 if (($row[$optKey] ?? '') !== '') {
                     $payloadData[$optKey] = $row[$optKey];
                 }
@@ -943,7 +965,7 @@ final class ProjectService
             $payloadData['deviceCode'] = $row['deviceCode'] ?? '';
             $payloadData = DeviceCatalog::attach(array_column($db->sharedDevices(), null, 'code'), $payloadData, 'A', $row['times']);
             $db->sql('UPDATE occ_measures SET position_id=?,shift=?,code=?,measured=?,payload=? WHERE id=? AND job=?',
-                [$pos, $shift, $code, $row['times'][0], packOcc($payloadData), $id, $jid]);
+                [$pos, $shift, $code, $row['times'][0] ?? $old['measured'], packOcc($payloadData), $id, $jid]);
 
             return ['previous' => $old, 'updated' => $payloadData + ['id' => $id]];
         }
@@ -982,6 +1004,7 @@ final class ProjectService
                     $code = field($row, 'code', 40);
                     $r = $job['rules'][$code] ?? null;
                     insist($r && $r['group'] === 'A', 'Không có mã A này trong danh mục.');
+                    $this->validateSource($row);
                     $row = EnvironmentStandards::apply($standards, $row, $r);
                     measureResult($r, $row, true);
                     $pos = $db->position($jid, field($row, 'position', 140));

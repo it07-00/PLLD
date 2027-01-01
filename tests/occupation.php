@@ -414,6 +414,44 @@ try {
     expect(str_contains($e->getMessage(), 'OVERLAP') && str_contains($e->getMessage(), '2, 3'));
 }
 
+// Data provenance: summary mode accepts 1 summary value without fabricated times/humidity/wind, while field mode remains strict.
+$summaryTemp = measureResult($r['1.1.1a'], [
+    'sourceMode' => 'summary',
+    'surveyDates' => '13/11/2026',
+    'times' => [],
+    'values' => [25.7],
+    'pick' => 'summary',
+    'readingMode' => 'converted',
+    'basis' => 'Báo cáo tham chiếu',
+]);
+expect($summaryTemp['base'] === 2 && ($summaryTemp['sourceMode'] ?? null) === 'summary' && str_contains($summaryTemp['formula'], 'Nguồn tổng hợp'));
+
+try {
+    measureResult($r['1.1.1a'], [
+        'times' => [],
+        'values' => [25.7],
+        'pick' => '1',
+        'readingMode' => 'converted',
+        'basis' => 'Field mode without 3 readings',
+    ]);
+    throw new Exception('Field mode must reject missing 3 times/readings');
+} catch (DomainException $e) {
+    expect(str_contains($e->getMessage(), 'Cần ba thời điểm'));
+}
+
+try {
+    measureResult($r['1.1.1a'], [
+        'times' => $times,
+        'values' => [25.7, 25.8, 25.9],
+        'pick' => 'avg',
+        'readingMode' => 'converted',
+        'basis' => 'Field mode without humidity/wind',
+    ]);
+    throw new Exception('Field mode 1.1.1a must still require humidity and wind');
+} catch (DomainException $e) {
+    expect(str_contains($e->getMessage(), 'Cần nhập số hợp lệ'));
+}
+
 echo 'All catalog codes and selectable levels checked'.PHP_EOL;
 
 require __DIR__.'/occupation_boundaries.php';

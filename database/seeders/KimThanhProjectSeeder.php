@@ -12,25 +12,23 @@ use App\Domain\Occupation\OccRepository;
 
 use function App\Domain\Occupation\packOcc;
 
+use App\Domain\Occupation\ReferenceSheet;
 use App\Models\User;
+use Database\Seeders\Concerns\RefreshesReferenceProject;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class KimThanhProjectSeeder extends Seeder
 {
+    use RefreshesReferenceProject;
+
     private const DATA_FILE = __DIR__.'/data/kim_thanh_2026.json';
 
     private const SHIFT_NAME = 'Ca hành chính';
 
     private const SHIFT_MINUTES = 480;
-
-    /** @var list<string> */
-    private const OBSERVATION_TIMES = [
-        '2026-11-13T08:00',
-        '2026-11-13T11:00',
-        '2026-11-13T15:00',
-    ];
 
     public function run(): void
     {
@@ -49,7 +47,15 @@ class KimThanhProjectSeeder extends Seeder
             ->value('id');
 
         if ($existing) {
-            $this->command?->info("Dự án Kim Thành đã tồn tại (#{$existing}). Bỏ qua để tránh trùng dữ liệu.");
+            $this->refreshExistingReferenceProject(
+                (int) $existing,
+                $dataset,
+                self::SHIFT_NAME,
+                self::SHIFT_MINUTES,
+                'Ca hành chính 8 giờ (480 phút) theo báo cáo Kim Thành (25/12/2026).',
+                fn (array $rules, array $answers, string $dates): array => $this->buildSurveyForm($rules, $answers, $dates),
+                fn (array $rules, array $sheet, int $workerId, array $measures): array => $this->buildPlan($rules, $sheet, $workerId, $measures)
+            );
 
             return;
         }
@@ -72,6 +78,7 @@ class KimThanhProjectSeeder extends Seeder
                 ['username' => 'ha.nt', 'full_name' => 'Nguyễn Thu Hà', 'role' => 'reviewer'],
                 ['username' => 'tuan.nm', 'full_name' => 'Nguyễn Minh Tuấn', 'role' => 'approver'],
             ];
+            $configuredPassword = trim((string) config('app.bootstrap.seed_staff_password', ''));
             $staffIds = [];
             foreach ($staffSpecs as $spec) {
                 $user = User::where('username', $spec['username'])->first();
@@ -81,7 +88,7 @@ class KimThanhProjectSeeder extends Seeder
                         'full_name' => $spec['full_name'],
                         'role' => 'staff',
                         'is_active' => true,
-                        'password_hash' => 'BaoChau@2026!',
+                        'password_hash' => $configuredPassword !== '' ? $configuredPassword : Str::password(24),
                     ]);
                 }
                 $staffIds[$spec['role']] = (int) $user->getKey();
@@ -122,7 +129,7 @@ class KimThanhProjectSeeder extends Seeder
             $bTotal = count(array_filter($rules, fn (array $r): bool => $r['group'] === 'B'));
             $cTotal = count(array_filter($rules, fn (array $r): bool => $r['group'] === 'C'));
             $calculatedCount = 0;
-            $pendingExpertCount = 0;
+            $draftCount = 0;
 
             foreach ($dataset['sheets'] as $sheet) {
                 $stt = (int) $sheet['stt'];
@@ -153,26 +160,26 @@ class KimThanhProjectSeeder extends Seeder
                     ]
                 );
 
+                $repo->saveSetting('occ_reference:job:'.$jobId, ReferenceSheet::snapshot($sheet));
                 $posId = $repo->position($jobId, $sheet['area']);
 
                 /** @var array<string, list<int>> $measureIdsByCode */
                 $measureIdsByCode = [];
+                $baseDate = (string) ($proj['meta']['startDate'] ?? '2026-11-13');
                 foreach ($sheet['measures'] as $mData) {
                     $code = (string) $mData['code'];
                     $seq = count($measureIdsByCode[$code] ?? []);
-                    $times = $seq === 0 ? self::OBSERVATION_TIMES : [
-                        sprintf('2026-11-13T08:%02d', $seq),
-                        sprintf('2026-11-13T11:%02d', $seq),
-                        sprintf('2026-11-13T15:%02d', $seq),
-                    ];
+                    $measuredAt = sprintf('%s 00:00:%02d', $baseDate, $seq);
                     $val = $mData['value'];
                     $payload = [
                         'code' => $code,
                         'position' => $sheet['area'],
                         'shift' => self::SHIFT_NAME,
-                        'times' => $times,
-                        'values' => [$val, $val, $val],
-                        'pick' => $val === 'KPH' ? '1' : 'avg',
+                        'sourceMode' => 'summary',
+                        'surveyDates' => $proj['survey_dates'],
+                        'times' => [],
+                        'values' => [$val],
+                        'pick' => 'summary',
                         'readingMode' => $mData['readingMode'],
                         'basis' => $mData['basis'],
                     ];
@@ -196,7 +203,7 @@ class KimThanhProjectSeeder extends Seeder
 
                     $mid = $repo->insert(
                         'INSERT INTO occ_measures(job,position_id,shift,code,measured,payload) VALUES(?,?,?,?,?,?)',
-                        [$jobId, $posId, self::SHIFT_NAME, $code, $times[0], packOcc($payload)]
+                        [$jobId, $posId, self::SHIFT_NAME, $code, $measuredAt, packOcc($payload)]
                     );
                     $measureIdsByCode[$code][] = $mid;
                 }
@@ -206,7 +213,7 @@ class KimThanhProjectSeeder extends Seeder
                     [$projectId, $jobId, $sheet['workerCode'], $sheet['worker'], self::SHIFT_NAME, self::SHIFT_MINUTES]
                 );
 
-                $form = $this->buildSurveyForm($rules, $sheet['answers']);
+                $form = $this->buildSurveyForm($rules, $sheet['answers'], (string) $proj['survey_dates']);
                 $insp = inspectSurvey($rules, $form, self::SHIFT_MINUTES);
                 if (! empty($insp['errors'])) {
                     throw new RuntimeException("Lỗi kiểm tra phiếu #{$stt} ({$sheet['worker']}): ".implode(' | ', $insp['errors']));
@@ -251,15 +258,15 @@ class KimThanhProjectSeeder extends Seeder
                         'UPDATE occ_jobs SET state=?, result=?, revision=2 WHERE id=?',
                         ['draft', packOcc($draftResult), $jobId]
                     );
-                    $pendingExpertCount++;
+                    $draftCount++;
                 }
             }
 
             $this->command?->info(sprintf(
-                'Hoàn tất khởi tạo dự án Kim Thành (#%d): 51 phiếu (%d đã tính điểm, %d chờ phê duyệt chuyên môn).',
+                'Hoàn tất khởi tạo dự án Kim Thành (#%d): 51 phiếu (%d đã tính điểm, %d bản nháp cần kiểm tra).',
                 $projectId,
                 $calculatedCount,
-                $pendingExpertCount
+                $draftCount
             ));
         });
     }
@@ -267,11 +274,11 @@ class KimThanhProjectSeeder extends Seeder
     /**
      * @param  array<string, array<string, mixed>>  $rules
      * @param  array<string, array<string, mixed>>  $sheetAnswers
-     * @return array{times: list<string>, answers: array<string, array<string, mixed>>}
+     * @return array{sourceMode: string, surveyDates: string, times: list<string>, answers: array<string, array<string, mixed>>}
      */
-    private function buildSurveyForm(array $rules, array $sheetAnswers): array
+    private function buildSurveyForm(array $rules, array $sheetAnswers, string $surveyDates): array
     {
-        $obs = 'Ghi nhận 3 thời điểm ('.implode(', ', self::OBSERVATION_TIMES).') theo báo cáo Kim Thành 25/12/2026.';
+        $obs = 'Số liệu tổng hợp từ báo cáo tham chiếu Kim Thành 25/12/2026 (ngày khảo sát: '.$surveyDates.').';
         $answers = [];
 
         foreach ($rules as $code => $rule) {
@@ -289,7 +296,9 @@ class KimThanhProjectSeeder extends Seeder
         }
 
         return [
-            'times' => self::OBSERVATION_TIMES,
+            'sourceMode' => 'summary',
+            'surveyDates' => $surveyDates,
+            'times' => [],
             'answers' => $answers,
         ];
     }
@@ -304,13 +313,13 @@ class KimThanhProjectSeeder extends Seeder
     {
         $mainByFactor = [];
         foreach ($sheet['planCodes'] as $code) {
-            $mainByFactor[$rules[$code]['factor']] = $code;
+            $mainByFactor[$rules[$code]['factor']][$code] = true;
         }
 
         $supplementsByFactor = [];
         foreach (array_keys($sheet['answers']) as $code) {
             $factor = $rules[$code]['factor'];
-            if (isset($mainByFactor[$factor]) && $mainByFactor[$factor] !== $code) {
+            if (isset($mainByFactor[$factor]) && ! isset($mainByFactor[$factor][$code])) {
                 $supplementsByFactor[$factor][] = $code;
             }
         }

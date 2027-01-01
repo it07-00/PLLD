@@ -182,6 +182,7 @@ export function averageLabel(code, mode) {
 }
 
 export function representative(data) {
+  if (data.sourceMode === 'summary' || data.pick === 'summary') return data.values?.[0]
   if (data.pick !== 'avg') return data.values?.[Number(data.pick) - 1]
   const numbers = [0,1,2].map(i => {
     const text = String(data.values?.[i] ?? '').trim()

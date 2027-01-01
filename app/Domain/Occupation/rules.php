@@ -55,6 +55,12 @@ function validTime($v): string
 }
 function observations(array $data, ?int $minutes = null): void
 {
+    if (($data['sourceMode'] ?? 'field') === 'summary') {
+        insist(($data['times'] ?? null) === [], 'Nguồn tổng hợp không sử dụng thời điểm đo thực địa.');
+        field($data, 'surveyDates', 180);
+
+        return;
+    }
     $t = $data['times'] ?? [];
     insist(is_array($t) && array_keys($t) === [0, 1, 2], 'Cần ba thời điểm.');
     foreach ($t as $v) {
@@ -315,12 +321,19 @@ function scoreAnswer(array $r, array $a, bool $collect = false): array
     $band = $match['band'];
     $bonus = 0;
     if (in_array($r['code'], ['1.1.1a', '1.1.1b', '1.1.1c', '1.1.2'], true)) {
-        $h = numberOf($a['humidity'] ?? null, 0, 100);
-        $w = numberOf($a['wind'] ?? null, 0);
-        if ($h > 90 && $w === 0.0) {
-            $bonus = 1;
-            $formula .= ' + 1 theo mục 1.2';
-            insist(($base ?? max($choices)) < 6, 'Điều chỉnh nhiệt độ vượt thang, cần soát xét.');
+        $isSummary = ($a['sourceMode'] ?? 'field') === 'summary';
+        $hasHumidity = isset($a['humidity']) && $a['humidity'] !== '';
+        $hasWind = isset($a['wind']) && $a['wind'] !== '';
+        if ($isSummary && ! $hasHumidity && ! $hasWind) {
+            $formula .= ' · Nguồn tổng hợp (chưa có số đo độ ẩm và vận tốc gió gốc)';
+        } else {
+            $h = numberOf($a['humidity'] ?? null, 0, 100);
+            $w = numberOf($a['wind'] ?? null, 0);
+            if ($h > 90 && $w === 0.0) {
+                $bonus = 1;
+                $formula .= ' + 1 theo mục 1.2';
+                insist(($base ?? max($choices)) < 6, 'Điều chỉnh nhiệt độ vượt thang, cần soát xét.');
+            }
         }
     }
 

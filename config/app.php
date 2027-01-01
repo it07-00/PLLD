@@ -127,6 +127,7 @@ return [
         'admin' => (string) env('PLLD_BOOTSTRAP_ADMIN', ''),
         'password' => (string) env('PLLD_BOOTSTRAP_PASSWORD', ''),
         'seed_sample' => (bool) env('PLLD_SEED_SAMPLE', false),
+        'seed_staff_password' => (string) env('PLLD_SEED_STAFF_PASSWORD', ''),
     ],
 
 ];

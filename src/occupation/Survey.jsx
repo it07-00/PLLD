@@ -749,7 +749,7 @@ export default function Survey(ctx) {
           {data.username ? 'Cập nhật gần nhất bởi ' + data.username + ' · ' + when(data.modified) : 'Phiếu mới'} ·{' '}
           <b>{status}</b>
         </p>}
-        {ctx.field ? <details>
+        {form.sourceMode === 'summary' ? <p><b>Số liệu tổng hợp từ báo cáo</b> · Ngày khảo sát {form.surveyDates}</p> : ctx.field ? <details>
           <summary>Thời điểm khảo sát · {form.times?.filter(Boolean).length || 0}/3</summary>
           <fieldset disabled={!edit}><Times data={form} set={change} /></fieldset>
         </details> : <fieldset disabled={!edit}><Times data={form} set={change} /></fieldset>}

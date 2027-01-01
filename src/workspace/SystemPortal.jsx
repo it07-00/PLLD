@@ -455,7 +455,7 @@ export default function SystemPortal({
       })
       await onReloadProjects()
       setShowClone(false)
-      toast.success(`Đã sao chép dự án thành “${cloneForm.name}”.`)
+      toast.success(`Đã sao chép dự án thành “${cloneForm.name}”.` + (res.conflicts?.length ? ` Cần chọn lại yếu tố trùng ở ${res.conflicts.length} hồ sơ. Xem nhật ký sao chép.` : ''))
       onOpenProject(res.id)
     } catch (error) {
       setErr(error.message)

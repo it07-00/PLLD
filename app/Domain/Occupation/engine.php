@@ -113,31 +113,40 @@ function concentrationResult(array $rule, float $ratio, array $data, string $exp
 function measureResult(array $r, array $data, bool $collect = false): array
 {
     observations($data);
-    $average = ($data['pick'] ?? '') === 'avg';
-    $pick = $average ? 1 : whole($data['pick'] ?? null, 1, 3);
+    $isSummary = ($data['sourceMode'] ?? 'field') === 'summary';
     field($data, 'basis');
     $values = $data['values'] ?? [];
-    insist(is_array($values) && array_keys($values) === [0, 1, 2], 'Cần ba kết quả đo.');
-    $value = $values[$pick - 1];
     $mode = $data['readingMode'] ?? 'converted';
     $code = (string) $r['code'];
     $ratio = in_array($code, ['3', '4'], true);
     $temperature = str_starts_with($code, '1.1.');
     $prefix = '';
-    if ($average) {
-        insist($r['type'] === 'number' && ($temperature || ($mode === 'raw' && ($ratio || $code === '5'))), 'Không hỗ trợ trung bình ba lần cho điều kiện này.');
-        $numbers = array_map(fn ($v) => $temperature ? readValue($r, $v) : numberOf($v, 0), $values);
-        if ($code === '5') {
-            $max = max($numbers);
-            $value = $max + 10 * log10(array_sum(array_map(fn ($v) => 10 ** (($v - $max) / 10), $numbers)) / 3);
-            $prefix = 'LAeq ba khoảng bằng nhau';
-        } else {
-            $value = array_sum($numbers) / 3;
-            $prefix = 'Trung bình ba lần';
+    if ($isSummary) {
+        insist(($data['pick'] ?? null) === 'summary', 'Nguồn tổng hợp phải dùng chế độ chọn summary.');
+        insist(is_array($values) && array_keys($values) === [0], 'Nguồn tổng hợp chỉ lưu một giá trị trung bình/tổng hợp.');
+        $value = $values[0];
+        $prefix = 'Số liệu tổng hợp báo cáo ('.$value.') · ';
+    } else {
+        $average = ($data['pick'] ?? '') === 'avg';
+        $pick = $average ? 1 : whole($data['pick'] ?? null, 1, 3);
+        insist(is_array($values) && array_keys($values) === [0, 1, 2], 'Cần ba kết quả đo.');
+        $value = $values[$pick - 1];
+        if ($average) {
+            insist($r['type'] === 'number' && ($temperature || ($mode === 'raw' && ($ratio || $code === '5'))), 'Không hỗ trợ trung bình ba lần cho điều kiện này.');
+            $numbers = array_map(fn ($v) => $temperature ? readValue($r, $v) : numberOf($v, 0), $values);
+            if ($code === '5') {
+                $max = max($numbers);
+                $value = $max + 10 * log10(array_sum(array_map(fn ($v) => 10 ** (($v - $max) / 10), $numbers)) / 3);
+                $prefix = 'LAeq ba khoảng bằng nhau';
+            } else {
+                $value = array_sum($numbers) / 3;
+                $prefix = 'Trung bình ba lần';
+            }
+            $value = (float) sprintf('%.14g', $value);
+            $prefix .= ' ('.implode(', ', $numbers).") = $value · ";
         }
-        $value = (float) sprintf('%.14g', $value);
-        $prefix .= ' ('.implode(', ', $numbers).") = $value · ";
     }
+    $originMeta = $isSummary ? ['sourceMode' => 'summary'] : [];
     insist(in_array($mode, ['raw', 'converted'], true), 'Chọn số đo thực tế hoặc giá trị đã quy đổi.');
     if ($mode === 'converted') {
         foreach (['standardLimit', 'standardRef', 'readingUnit'] as $key) {
@@ -148,13 +157,13 @@ function measureResult(array $r, array $data, bool $collect = false): array
         }
 
         if ($ratio) {
-            return concentrationResult($r, numberOf($value, 0), $data, "C/G = $value", $collect);
+            return concentrationResult($r, numberOf($value, 0), $data, "C/G = $value", $collect) + $originMeta;
         }
 
         $score = scoreAnswer($r, compact('value') + $data, $collect);
         $score['formula'] = $prefix.$score['formula'];
 
-        return $score;
+        return $score + $originMeta;
     }
 
     insist($r['type'] === 'number' && ($ratio ? $r['unit'] === 'lần' :
@@ -171,25 +180,25 @@ function measureResult(array $r, array $data, bool $collect = false): array
     }
     if ($ratio && $value === 'KPH') {
         return ['value' => null, 'base' => 0, 'excluded' => true, 'band' => 'Không phát hiện',
-            'formula' => "KPH · Không tính vào trung bình · $reference"];
+            'formula' => "KPH · Không tính vào trung bình · $reference"] + $originMeta;
     }
     $measured = numberOf($value, 0);
     if ($ratio) {
         $score = concentrationResult($r, $measured / $limit, $data, "$measured $unit / $limit $unit", $collect);
         $score['formula'] = $prefix.$score['formula'].' · '.$reference;
 
-        return $score;
+        return $score + $originMeta;
     }
     $value = $measured - $limit;
     if ($code === '5' && $value <= 0) {
         return ['value' => 0, 'base' => 0, 'excluded' => true, 'band' => 'Không vượt giới hạn',
-            'formula' => $prefix."$measured $unit ≤ $limit $unit · Không tính vào trung bình · $reference"];
+            'formula' => $prefix."$measured $unit ≤ $limit $unit · Không tính vào trung bình · $reference"] + $originMeta;
     }
     insist($value > 0, 'Số đo đại diện không vượt giới hạn. Không tự gán điểm khi chưa có mức tương ứng.');
     $score = scoreAnswer($r, compact('value') + $data, $collect);
     $score['formula'] = $prefix."$measured $unit − $limit $unit = ".$score['value'].' '.$r['unit'].' · '.$reference;
 
-    return $score;
+    return $score + $originMeta;
 }
 function linkedResult(array $rule, array $links, array $row): array
 {
@@ -238,11 +247,18 @@ function linkedResult(array $rule, array $links, array $row): array
         $x['formula'] .= ' · '.$rule['weight'];
     }
 
+    foreach ($data as $source) {
+        if (($source['measure']['payload']['sourceMode'] ?? '') === 'summary') {
+            $x['sourceMode'] = 'summary';
+        }
+    }
+
     return $x + ['sources' => $ids, 'input' => $data, 'duration' => $total];
 }
 function shiftPulse(array $rule, array $workers, array $worker, bool $collect = false): array
 {
     $samples = [];
+    $summary = false;
     foreach ($workers as $member) {
         if ($member['shift'] !== $worker['shift']) {
             continue;
@@ -251,6 +267,7 @@ function shiftPulse(array $rule, array $workers, array $worker, bool $collect = 
         insist($member['minutes'] === $worker['minutes'] && $member['done'] && empty($answer['status']) && ($answer['individual'] ?? false) === true, 'Đánh dấu mẫu cá nhân 12.1 trên tất cả phiếu cùng ca, cùng thời lượng. Không trộn số liệu đã bình quân.');
         $pulse = readValue($rule, $answer['value'] ?? null);
         insist($pulse > 0, 'Nhịp tim mẫu phải dương.');
+        $summary = $summary || ($member['payload']['sourceMode'] ?? '') === 'summary';
         $samples[] = ['worker' => $member['id'], 'revision' => $member['revision'], 'value' => $pulse];
     }
     $sum = array_sum(array_column($samples, 'value'));
@@ -270,6 +287,9 @@ function shiftPulse(array $rule, array $workers, array $worker, bool $collect = 
     $detail = (string) $avg;
     $result['formula'] = 'Bình quân nhịp tim ca '.$worker['shift']." · $sum / $n = ".$detail;
     $result['samples'] = $samples;
+    if ($summary) {
+        $result['sourceMode'] = 'summary';
+    }
 
     return $result;
 }
@@ -355,6 +375,9 @@ function inspectJob(array $job, array $workers, array $measures, array $exposure
                 insist(($x['status'] ?? '') !== 'sample', 'Phiếu chứa nhịp tim cá nhân. Chọn tính bình quân cùng ca.');
                 insist(isset($x['base']) || isset($x['choices']), 'Nguồn đại diện chưa có kết quả hợp lệ.');
                 $x['input'] = $w['payload']['answers'][$code];
+                if (($w['payload']['sourceMode'] ?? '') === 'summary') {
+                    $x['sourceMode'] = 'summary';
+                }
                 $duration = whole($row['minutes'] ?? null, 0, $shift);
             }
             $adj = adjustment($r, $duration, $shift, $row);

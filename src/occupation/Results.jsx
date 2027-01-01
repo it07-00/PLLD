@@ -7,6 +7,7 @@ import { Rules, Audit } from './Projects'
 import PlanPicker, { PlanStats } from './PlanPicker'
 import PlanCopy from './PlanCopy'
 import ExpertReview from './ExpertReview'
+import QualityAudit from './QualityAudit'
 import { Copy } from 'lucide-react'
 import { planSummary } from '../utils/assessmentPlan.mjs'
 
@@ -703,7 +704,7 @@ export function Calculation(ctx) {
                           }
                         />
                         <span>
-                          <b>#{m.id}</b> · {m.positionName} · {m.measured} ·{' '}
+                          <b>#{m.id}</b> · {m.positionName} · {m.payload.sourceMode === 'summary' ? `Tổng hợp · ${m.payload.surveyDates}` : m.measured} ·{' '}
                           <b>
                             {readingText(modalRule, m.payload, {storedOnly:job.state==='approved'})}
                           </b>
@@ -742,9 +743,15 @@ export function Calculation(ctx) {
 
 export function Review(ctx) {
   const { allow, job, mutate, go, busy, error, clearError } = ctx
-  const [subTab, setSubTab] = useState(ctx.check.targets?.some(t => t.tab === 'review') ? 'expert' : 'approval')
+  const [subTab, setSubTab] = useState(
+    ctx.focus?.tab === 'review' && ctx.focus?.view
+      ? ctx.focus.view
+      : ctx.check.targets?.some(t => t.tab === 'review')
+        ? 'expert'
+        : 'approval'
+  )
   useEffect(() => {
-    if (ctx.focus?.tab === 'review') setSubTab('expert')
+    if (ctx.focus?.tab === 'review') setSubTab(ctx.focus.view || 'expert')
   }, [ctx.focus])
   const [reviewModal, setReviewModal] = useState(null)
   const next =
@@ -760,6 +767,8 @@ export function Review(ctx) {
         {[
           ['approval', 'Soát xét & Phê duyệt'],
           ['expert', 'Phê duyệt chuyên môn'],
+          ['reconciliation', 'Đối chiếu & Chất lượng'],
+          ['score-audit', 'Nhật ký giải trình điểm'],
           ['check', 'Kiểm tra dữ liệu mẫu'],
           ['rules', 'Phiên bản quy tắc pháp lý'],
           ['audit', 'Nhật ký truy vết'],
@@ -777,6 +786,8 @@ export function Review(ctx) {
 
       {subTab === 'check' && <Check {...ctx} />}
       {subTab === 'expert' && <ExpertReview {...ctx} />}
+      {subTab === 'reconciliation' && <QualityAudit {...ctx} initialView="reconciliation" />}
+      {subTab === 'score-audit' && <QualityAudit {...ctx} initialView="audit" />}
       {subTab === 'rules' && <Rules {...ctx} />}
       {subTab === 'audit' && <Audit {...ctx} />}
 

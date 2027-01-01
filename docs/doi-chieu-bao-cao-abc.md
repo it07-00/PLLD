@@ -19,7 +19,7 @@ Chạy `python -X utf8 tests/reference_reports.py` ở thư mục dự án để
 ## Nhập nhóm B
 
 - 12.1 có hai nguồn. Nếu có bình quân nhóm trong biên bản, nhập trực tiếp và ghi căn cứ. Nếu có số liệu riêng từng người, đánh dấu **Số đo cá nhân** trên từng phiếu và chọn **Tính từ từng người cùng ca** trong bước chọn nguồn tính điểm. Chỉ dùng khi tất cả mẫu cùng nghề, cùng ca, cùng thời lượng và có trọng số bằng nhau. Phần mềm ghi các mã phiếu, phiên bản và số đo trong truy vết.
-- Khi bình quân `12.1` là số thập phân (ví dụ `85,4` hoặc `85,5` nhịp/phút), phần mềm giữ nguyên giá trị gốc để hiển thị/truy vết và làm tròn về số nguyên gần nhất (`PHP_ROUND_HALF_UP`: `85,4 → 85` điểm 3; `85,5 → 86` điểm 4) trước khi đối chiếu thang điểm Phụ lục I.
+- Khi giá trị `12.1` (hoặc bất kỳ chỉ tiêu định lượng nào) là số thập phân rơi vào khoảng trống giữa hai bậc thang điểm trong Phụ lục I (ví dụ `80,5` · `85,5` · `90,5` nhịp/phút — trạng thái `GAP`) hoặc thuộc đồng thời nhiều mức (`OVERLAP`), phần mềm **không tự làm tròn ngầm**, giữ nguyên hồ sơ ở trạng thái nháp và chuyển qua luồng **Phê duyệt chuyên môn** (`ExpertReview` 3 bước độc lập: đề xuất → soát xét → phê duyệt cho riêng hồ sơ hoặc ban hành quy tắc chung có ngày hiệu lực).
 - 14.3 và 14.4 có thể tính từ số người và quy mô mẫu. 16.1 cho phép nhập độ rọi yêu cầu, độ rọi thực đo và căn cứ. 16.3 kiểm tra thời gian nhìn màn hình trong ca. 17.2 có thể tính tỷ lệ từ số phút tập trung.
 - 15.2 nhận số hình đúng nguyên, đầu ca dương. Bài tích hợp có 6 hình. Bài thủ công có thể khai báo số hình. Khi cải thiện ở 14.1, 14.2, 15.2 hoặc 17.3, lưu biến đổi gốc và dùng 0% bất lợi để đối chiếu thang. Không tự gán 0 điểm cho 0% thay đổi.
 

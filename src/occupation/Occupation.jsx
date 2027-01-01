@@ -360,8 +360,13 @@ export default function Occupation({
   }, [activeTab])
 
   useEffect(() => {
-    if (focus && (focus.tab !== activeTab || focus.job !== job?.id ||
-        (focus.worker && String(focus.worker) !== wid))) setFocus(null)
+    if (!focus) return
+    if (focus.pendingJob) {
+      if (focus.job === job?.id) setFocus(f => (f ? { ...f, pendingJob: false } : null))
+      return
+    }
+    if (focus.tab !== activeTab || focus.job !== job?.id ||
+        (focus.worker && String(focus.worker) !== wid)) setFocus(null)
   }, [activeTab, job?.id, wid, focus])
 
   const ctx = {
@@ -380,9 +385,10 @@ export default function Occupation({
     markSurveySaved,
     focus: focus?.tab === activeTab && focus.job === job?.id ? focus : null,
     openIssue: target => {
+      const targetJob = Number(target.job || job?.id)
       if (target.tab === 'group-b') onChangeBSub?.('all')
-      setFocus({ ...target, job: job.id })
-      go(target.tab, target.worker ?? wid)
+      setFocus({ ...target, job: targetJob, pendingJob: Boolean(targetJob && targetJob !== job?.id) })
+      go(target.tab, target.worker ?? (targetJob === job?.id ? wid : ''), targetJob)
     },
     go,
     mutate,

@@ -123,7 +123,7 @@ export function Values({r,data,set,measure=false}){
   const pair=['increase','decrease','difference'].includes(r.type)
   return <div className="oc-grid">
     {!!r.options?.length&&f('scope','Điều kiện áp dụng',{options:Object.fromEntries(r.options.map(x=>[x,x]))})}
-    {measure?[0,1,2].map(i=><Field key={i} label={'Kết quả '+(i+1)+(r.type==='choice'?'':' ('+r.unit+')')} value={data.values?.[i]} {...opts} onChange={v=>{
+    {measure?(data.sourceMode==='summary'?[0]:[0,1,2]).map(i=><Field key={i} label={(data.sourceMode==='summary'?'Kết quả tổng hợp':'Kết quả '+(i+1))+(r.type==='choice'?'':' ('+r.unit+')')} value={data.values?.[i]} {...opts} onChange={v=>{
       const values=[...(data.values||[])]; values[i]=v; set({...data,values})
     }}/>):<>{f('value',pair?'Đầu ca':'Kết quả ('+r.unit+')',opts)}{pair&&f('end','Cuối ca',opts)}</>}
     {/^1\.1\./.test(r.code)&&<>{f('humidity','1.2 · Độ ẩm (%)')}{f('wind','Tốc độ gió (m/s)')}</>}

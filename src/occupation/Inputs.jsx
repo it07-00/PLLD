@@ -482,6 +482,7 @@ export function Measures(ctx) {
   const standards = ctx.standards || {rows: []}
   const lookup = measureModal && resolveStandard(standards.rows, measureModal)
   const reading = lookup?.data
+  const summary = measureModal?.sourceMode === 'summary'
   const [deletingMeasure, setDeletingMeasure] = useState(null)
   const [excelOpen, setExcelOpen] = useState(false)
   const f = bind(measureModal || {}, setMeasureModal)
@@ -578,11 +579,19 @@ export function Measures(ctx) {
                 <summary>
                   {readingText(job.rules[m.code], m.payload, {storedOnly:job.state==='approved'})}
                 </summary>
-                {m.payload.times.map((t, i) => (
-                  <div key={t}>
-                    {t} · {measurementText(job.rules[m.code], m.payload, m.payload.values[i])}
+                {m.payload.sourceMode === 'summary' ? (
+                  <div>
+                    <Badge state="draft">Số liệu tổng hợp báo cáo</Badge>{' '}
+                    {measurementText(job.rules[m.code], m.payload, m.payload.values?.[0])}
+                    {m.payload.surveyDates ? ` · Ngày khảo sát: ${m.payload.surveyDates}` : ''}
                   </div>
-                ))}
+                ) : (
+                  (m.payload.times || []).map((t, i) => (
+                    <div key={t}>
+                      {t} · {measurementText(job.rules[m.code], m.payload, m.payload.values[i])}
+                    </div>
+                  ))
+                )}
                 {[m.payload.standardRef || m.payload.appliedRef, m.payload.basis].filter(Boolean).join(' · ')}
               </details>,
               <Badge state={n ? 'ok' : 'invalid'}>{n} người</Badge>,
@@ -629,7 +638,7 @@ export function Measures(ctx) {
             ? `Chỉnh sửa bộ đo #${measureModal.editId} (Nhóm A)`
             : 'Thêm bộ đo môi trường tại vị trí (Nhóm A)'
         }
-        subtitle="Ghi nhận ba thời điểm đo tăng dần trong ca, chỉ rõ lần đại diện và thiết bị hiệu chuẩn."
+        subtitle={summary ? `Số liệu tổng hợp từ báo cáo · Ngày khảo sát ${measureModal.surveyDates}` : "Ghi nhận ba thời điểm đo tăng dần trong ca, chỉ rõ lần đại diện và thiết bị hiệu chuẩn."}
         size="xl"
         className="occ"
         busy={busy}
@@ -670,7 +679,7 @@ export function Measures(ctx) {
           <fieldset disabled={busy}>
             <div className="oc-grid">
               <label className="oc-field"><span>Chỉ tiêu A *</span>
-                <select aria-label="Chỉ tiêu A *" value={measureModal.code}
+                <select disabled={summary} aria-label="Chỉ tiêu A *" value={measureModal.code}
                   onChange={e => setMeasureModal({ ...measureModal, ...readingFields(e.target.value), pick:'1', scope: '', humidity: '', wind: '' })}>
                   {rules.map(x => <option key={x.code} value={x.code}>
                     {roles.has(x.code) ? roles.get(x.code) + ' · ' : ''}{x.code} · {x.name}
@@ -685,9 +694,9 @@ export function Measures(ctx) {
                 <Scale r={r} />
                 {conversionKind(r.code) && r.type === 'number' && <>
                   <div className="oc-grid">
-                    <Field label="Dạng kết quả" empty={null} value={measureModal.readingMode || 'converted'}
+                    {!summary && <Field label="Dạng kết quả" empty={null} value={measureModal.readingMode || 'converted'}
                       options={{raw: 'Số đo thực tế', converted: 'Giá trị đã quy đổi'}}
-                      onChange={mode => setMeasureModal({...measureModal, ...readingFields(r.code, mode), pick:'1'})} />
+                      onChange={mode => setMeasureModal({...measureModal, ...readingFields(r.code, mode), pick:'1'})} />}
                     {measureModal.readingMode === 'raw' && measureModal.standardId == null && <>
                       {conversionKind(r.code) === 'ratio' && f('readingUnit', 'Đơn vị chung của số đo và giới hạn *')}
                       {f('standardLimit', 'Giới hạn áp dụng (' + (measureModal.readingUnit || r.unit) + ') *', {inputMode: 'decimal'})}
@@ -698,26 +707,28 @@ export function Measures(ctx) {
                     ? (conversionKind(r.code) === 'ratio' ? 'Nếu nồng độ không vượt giới hạn, ghi 0 điểm và bỏ khỏi trung bình. Nếu vượt, tính (nồng độ − giới hạn) / giới hạn.' : 'Mức vượt bằng số đo trừ giới hạn. Kiểm tra giới hạn theo điều kiện đo.')
                     : 'Nhập trực tiếp ' + (conversionKind(r.code) === 'ratio' ? 'tỷ số nồng độ / giới hạn (C/G), chưa trừ 1.' : 'mức vượt giới hạn (' + r.unit + ').')}</p>
                 </>}
+                {!summary && <>
                 <Times data={measureModal} set={v => setMeasureModal({...v, standardVersion: undefined})} />
                 {lookup.saved || (measureModal.readingMode === 'raw' && measureModal.standardId == null) ? (
                   <p>Giữ căn cứ đã lưu · <button type="button" onClick={() => setMeasureModal({...measureModal,
                     standardId: measureModal.standardId || '', standardVersion: undefined})}>Tra lại theo ngày đo</button></p>
                 ) : measureModal.standardId != null && conversionKind(r.code) &&
                   <StandardSelection key={r.code} lookup={lookup} data={measureModal} set={setMeasureModal} />}
+                </>}
                 {lookup.error ? <p role="alert">{lookup.error}</p> :
                   (reading.appliedRef || reading.standardRef) && <p role="status">
                     {reading.standardLimit && <b>Giới hạn {Number(reading.standardLimit).toLocaleString('vi-VN', {maximumSignificantDigits: 10})} {reading.readingUnit || r.unit} · </b>}
                     {reading.appliedRef || reading.standardRef}
                   </p>}
                 <Values r={reading.readingUnit ? {...r, unit: reading.readingUnit} : r} data={measureModal} set={setMeasureModal} measure />
-                <div className="oc-grid">
+                {!summary && <div className="oc-grid">
                   {f('pick', 'Kết quả đại diện *', { options: { 1: 'Lần 1', 2: 'Lần 2', 3: 'Lần 3',
                     ...(averageLabel(r.code,reading.readingMode) ? {avg:averageLabel(r.code,reading.readingMode)} : {}) } })}
                   <DeviceField devices={aDevices} times={measureModal.times} label="Thiết bị đo Nhóm A"
                     data={measureModal} set={setMeasureModal} />
-                </div>
+                </div>}
                 {reading.readingMode === 'raw' && conversionKind(r.code) === 'ratio' && <p>Nhập KPH nếu biên bản ghi không phát hiện. Không quy KPH thành số 0 để lấy trung bình.</p>}
-                {(reading.pick === 'avg' || reading.readingMode === 'raw' || conversionKind(r.code) === 'ratio') && !lookup.error && <p role="status"><b>{reading.pick === 'avg' ? averageLabel(r.code,reading.readingMode) : 'Lần '+reading.pick} · {readingText(r, reading)}</b></p>}
+                {(reading.pick === 'avg' || reading.readingMode === 'raw' || conversionKind(r.code) === 'ratio') && !lookup.error && <p role="status"><b>{summary ? 'Tổng hợp' : reading.pick === 'avg' ? averageLabel(r.code,reading.readingMode) : 'Lần '+reading.pick} · {readingText(r, reading)}</b></p>}
                 {f('basis', 'Căn cứ chọn kết quả / thiết bị / số biên bản *', { area: true })}
               </>
             )}

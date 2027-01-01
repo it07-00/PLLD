@@ -58,7 +58,7 @@ final class DeviceCatalog
         $device = $devices[$code] ?? null;
         if ($complete) {
             insist($device && $device['group'] === $group && self::certified($device), "Thiết bị $code chưa được xác minh hiệu chuẩn cho nhóm $group.");
-            insist(is_array($times), 'Thiếu ngày đo.');
+            insist(is_array($times) && $times !== [], 'Thiếu ngày đo để kiểm tra thiết bị.');
             foreach ($times as $time) {
                 $day = substr(validTime($time), 0, 10);
                 insist($day >= $device['calibratedOn'] && $day <= $device['calibrationDate'], "Thiết bị $code ngoài kỳ hiệu chuẩn vào ngày $day.");

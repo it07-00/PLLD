@@ -8,6 +8,10 @@ use function App\Domain\Occupation\inspectJob;
 
 use App\Domain\Occupation\OccRepository;
 
+use function App\Domain\Occupation\packOcc;
+
+use App\Domain\Occupation\ProjectService;
+
 use function App\Domain\Occupation\unpackOcc;
 
 use App\Models\User;
@@ -64,6 +68,18 @@ class KimThanhReferenceVerificationTest extends TestCase
             $stt = (int) $sheet['stt'];
             $result = unpackOcc($job->result);
             $expected = $sheet['report'];
+
+            // Verify data provenance: summary mode without fabricated 3-point duplicates or default humidity/wind
+            $measures = DB::table('occ_measures')->where('job', $job->id)->get();
+            foreach ($measures as $m) {
+                $payload = unpackOcc($m->payload);
+                $this->assertSame('summary', $payload['sourceMode'] ?? null);
+                $this->assertSame('summary', $payload['pick'] ?? null);
+                $this->assertCount(1, $payload['values'] ?? []);
+                $this->assertSame([], $payload['times'] ?? []);
+                $this->assertArrayNotHasKey('humidity', $payload);
+                $this->assertArrayNotHasKey('wind', $payload);
+            }
 
             $this->assertSame($sheet['job'], $job->name, "Job name mismatch on sheet #{$stt}");
             $this->assertSame($sheet['area'], $job->department, "Area mismatch on sheet #{$stt}");
@@ -144,5 +160,85 @@ class KimThanhReferenceVerificationTest extends TestCase
         }
 
         $this->assertSame([12, 22], $expertGapSheets);
+        $copy = (new ProjectService(DB::connection()))->execute($admin, [
+            'op' => 'clone', 'source' => $project->id, 'name' => 'Kim Thành - kỳ mới',
+        ]);
+        $this->assertSame(51, $copy['jobsCopied']);
+        $this->assertCount(1, $copy['conflicts']);
+    }
+
+    public function test_seeder_refreshes_unlocked_legacy_jobs_and_preserves_approved_jobs(): void
+    {
+        $admin = User::query()->create([
+            'username' => 'admin.kt.legacy',
+            'full_name' => 'Quản trị viên',
+            'role' => 'admin',
+            'is_active' => true,
+            'password_hash' => Hash::make('AdminPass@2026!'),
+        ]);
+
+        $this->seed(KimThanhProjectSeeder::class);
+
+        $project = DB::table('occ_projects')->first();
+        $this->assertNotNull($project);
+        $jobs = DB::table('occ_jobs')->where('project', $project->id)->orderBy('id')->limit(2)->get();
+        $unlockedJob = $jobs[0];
+        $approvedJob = $jobs[1];
+
+        // Simulate legacy state on job #1 (unlocked) and lock job #2 as approved
+        DB::table('plld_settings')->whereIn('id', [
+            'occ_reference:job:'.$unlockedJob->id,
+            'occ_reference:job:'.$approvedJob->id,
+        ])->delete();
+
+        $legacyMeasure = [
+            'code' => '1.1.1a',
+            'position' => 'Xưởng cũ',
+            'shift' => 'Ca hành chính',
+            'times' => ['2026-11-13T08:00', '2026-11-13T11:00', '2026-11-13T15:00'],
+            'values' => [29.5, 29.5, 29.5],
+            'pick' => 'avg',
+            'humidity' => 65,
+            'wind' => 0.5,
+            'readingMode' => 'converted',
+            'basis' => 'Bản nhập cũ tự nhân 3 lần đo',
+        ];
+        DB::table('occ_measures')->where('job', $unlockedJob->id)->limit(1)->update([
+            'payload' => packOcc($legacyMeasure),
+        ]);
+        DB::table('occ_measures')->where('job', $approvedJob->id)->limit(1)->update([
+            'payload' => packOcc($legacyMeasure),
+        ]);
+        DB::table('occ_jobs')->where('id', $approvedJob->id)->update([
+            'state' => 'approved',
+        ]);
+        $approvedSnapshotBefore = DB::table('occ_jobs')->where('id', $approvedJob->id)->first();
+        $approvedMeasuresBefore = DB::table('occ_measures')->where('job', $approvedJob->id)->pluck('payload')->all();
+
+        $service = new ProjectService(DB::connection());
+        $beforeQuality = $service->execute($admin, ['op' => 'projectQuality', 'project' => (int) $project->id]);
+        $this->assertSame(2, $beforeQuality['counts']['legacy']);
+
+        // Re-running seeder must upgrade unlocked job #1 and preserve approved job #2 untouched
+        $this->seed(KimThanhProjectSeeder::class);
+
+        $afterQuality = $service->execute($admin, ['op' => 'projectQuality', 'project' => (int) $project->id]);
+        $this->assertSame(0, $afterQuality['counts']['legacy']);
+
+        foreach (DB::table('occ_measures')->where('job', $unlockedJob->id)->get() as $m) {
+            $p = unpackOcc($m->payload);
+            $this->assertSame('summary', $p['sourceMode'] ?? null);
+            $this->assertCount(1, $p['values'] ?? []);
+            $this->assertSame([], $p['times'] ?? []);
+            $this->assertArrayNotHasKey('humidity', $p);
+        }
+
+        $approvedSnapshotAfter = DB::table('occ_jobs')->where('id', $approvedJob->id)->first();
+        $approvedMeasuresAfter = DB::table('occ_measures')->where('job', $approvedJob->id)->pluck('payload')->all();
+        $this->assertSame('approved', $approvedSnapshotAfter->state);
+        $this->assertSame($approvedSnapshotBefore->result, $approvedSnapshotAfter->result);
+        $this->assertSame($approvedSnapshotBefore->revision, $approvedSnapshotAfter->revision);
+        $this->assertSame($approvedMeasuresBefore, $approvedMeasuresAfter);
+        $this->assertNotNull(DB::table('plld_settings')->where('id', 'occ_reference:job:'.$approvedJob->id)->first());
     }
 }

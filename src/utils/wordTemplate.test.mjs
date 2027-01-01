@@ -44,7 +44,7 @@ test('buildBaoChauWordZip generates Bao Chau Word report matching template struc
           level: 'III',
           lines: [
             { code: '1.1.1a', group: 'A', worker: 10, value: 29.5, base: 3, minutes: 480, minus: 0, score: 3, formula: 'Đối chiếu trực tiếp' },
-            { code: '12.1', group: 'B', worker: 10, value: 93.5, base: 5, minutes: 480, minus: 0, score: 5, formula: 'Đối chiếu trực tiếp' },
+            { code: '12.1', group: 'B', sourceMode: 'summary', worker: 10, value: 93.5, base: 5, minutes: 480, minus: 0, score: 5, formula: 'Đối chiếu trực tiếp' },
             { code: '4', group: 'A', value: 0, base: 0, excluded: true, minutes: 480, minus: 0, score: 0 },
             ...['11','13','14.1','15.2','17.2','21.2'].map((code,i) => ({
               code, group: i===5 ? 'C' : 'B', value:[800,10,15,10,30,5][i],
@@ -68,6 +68,8 @@ test('buildBaoChauWordZip generates Bao Chau Word report matching template struc
   const docXml = await zip.file('word/document.xml').async('string')
   const stylesXml = await zip.file('word/styles.xml').async('string')
   const hdrXml = await zip.file('word/header1.xml').async('string')
+  assert.match(hdrXml, /BẢN NHÁP/)
+  assert.match(docXml, /Tổng hợp báo cáo/)
   const ftrXml = await zip.file('word/footer1.xml').async('string')
 
   assert.match(stylesXml, /Times New Roman/)
@@ -114,6 +116,11 @@ test('Word checks final summaries before rendering and uses the approved employe
   await assert.rejects(render({...check,lines:lines.slice(0,3),sum:9}))
   const zip=await render(check)
   const doc=await zip.file('word/document.xml').async('string')
+  const draftHdr=await zip.file('word/header1.xml').async('string')
+  assert.match(draftHdr,/BẢN NHÁP/)
+  const officialZip=await buildBaoChauWordZip({project,approvedOnly:true,jobs:[{job,check}]})
+  const officialHdr=await officialZip.file('word/header1.xml').async('string')
+  assert.doesNotMatch(officialHdr,/BẢN NHÁP/)
   assert.match(doc,/OLDQA/)
   assert.match(doc,/Biên bản QA-12/)
   assert.doesNotMatch(doc,/NEWQA/)

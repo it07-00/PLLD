@@ -15,6 +15,7 @@ use function App\Domain\Occupation\packOcc;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class SampleProjectSeeder extends Seeder
@@ -59,6 +60,7 @@ class SampleProjectSeeder extends Seeder
                 ['username' => 'ha.nt', 'full_name' => 'Nguyễn Thu Hà', 'role' => 'reviewer'],
                 ['username' => 'tuan.nm', 'full_name' => 'Nguyễn Minh Tuấn', 'role' => 'approver'],
             ];
+            $configuredPassword = trim((string) config('app.bootstrap.seed_staff_password', ''));
             $staffIds = [];
             foreach ($staffSpecs as $spec) {
                 $user = User::where('username', $spec['username'])->first();
@@ -68,7 +70,7 @@ class SampleProjectSeeder extends Seeder
                         'full_name' => $spec['full_name'],
                         'role' => 'staff',
                         'is_active' => true,
-                        'password_hash' => 'BaoChau@2026!',
+                        'password_hash' => $configuredPassword !== '' ? $configuredPassword : Str::password(24),
                     ]);
                 }
                 $staffIds[$spec['role']] = (int) $user->getKey();

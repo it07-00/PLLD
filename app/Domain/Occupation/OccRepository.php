@@ -270,6 +270,52 @@ final class OccRepository
     }
 
     // Keep full answers off roster pages. Only the selected sources are needed for scoring.
+    /** Read each batch once, including evidence for the release and reconciliation screens. */
+    public function reviewJobs(int $project): \Generator
+    {
+        $after = 0;
+        do {
+            $jobs = $this->rows('SELECT * FROM occ_jobs WHERE project=? AND id>? ORDER BY id LIMIT 40', [$project, $after]);
+            if (! $jobs) {
+                return;
+            }
+            $ids = array_column($jobs, 'id');
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            $batch = [];
+            foreach ($this->rows("SELECT w.*,s.revision,s.done,s.modified,s.author,s.missing,s.payload FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id WHERE w.job IN ($in) ORDER BY w.id", $ids) as $w) {
+                $w['missing'] = unpackOcc($w['missing']);
+                $w['payload'] = unpackOcc($w['payload']);
+                if (! $w['author']) {
+                    $w['missing'] = ['Chưa nhập phiếu'];
+                }
+                $batch[$w['job']]['workers'][] = $w;
+            }
+            foreach ($this->rows("SELECT m.*,p.name positionName FROM occ_measures m JOIN occ_positions p ON p.id=m.position_id WHERE m.job IN ($in) ORDER BY m.id", $ids) as $m) {
+                $m['payload'] = unpackOcc($m['payload']);
+                $batch[$m['job']]['measures'][] = $m;
+            }
+            foreach ($this->rows("SELECT e.*,p.name positionName FROM occ_exposures e JOIN occ_positions p ON p.id=e.position_id WHERE e.job IN ($in) ORDER BY e.worker,p.name", $ids) as $e) {
+                $batch[$e['job']]['exposures'][] = $e;
+            }
+            $keys = [];
+            foreach ($ids as $id) {
+                foreach (['occ_expert:job:', 'occ_reference:job:', 'occ_report:'] as $prefix) {
+                    $keys[] = $prefix.$id;
+                }
+            }
+            $settings = $this->db->table('plld_settings')->whereIn('id', $keys)->pluck('payload', 'id');
+            foreach ($jobs as $row) {
+                $after = (int) $row['id'];
+                $row['rules'] = unpackOcc($row['rules']);
+                $row['result'] = unpackOcc($row['result']);
+                $content = ($batch[$after] ?? []) + ['workers' => [], 'measures' => [], 'exposures' => []];
+                yield [$row, $content, $this->decodeSetting($settings->get('occ_expert:job:'.$after)) ?? [],
+                    $this->decodeSetting($settings->get('occ_reference:job:'.$after)),
+                    $this->decodeSetting($settings->get('occ_report:'.$after))];
+            }
+        } while (count($jobs) === 40);
+    }
+
     public function content(int $job, array $plan): array
     {
         $needed = array_unique(array_map('intval', array_column($plan, 'worker')));

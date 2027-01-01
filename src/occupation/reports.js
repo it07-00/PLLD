@@ -29,7 +29,8 @@ export function buildReport(i,ctx,wid){
   if(meta?.legacyApproval)description.push('Hồ sơ cũ chưa lưu thông tin đơn vị khi duyệt. Đối chiếu với bản đã phát hành trước khi sử dụng.')
   const add=(...a)=>sections.push(section(...a))
   if([5,8,9,10].includes(i))verifySummary(c,j.state)
-  const reading = m => readingText(rules[m.code],m.payload,{storedOnly:j.state==='approved'})
+  const source = data => data?.sourceMode === 'summary' ? 'Tổng hợp báo cáo · ' : ''
+  const reading = m => source(m.payload) + readingText(rules[m.code],m.payload,{storedOnly:j.state==='approved'})
   if(i===10){
     description.push('(*) Nguồn được chọn để tính điểm nghề. Các dòng khác dùng để đối chiếu. Điểm nhóm cùng ca chỉ tính một lần cho nghề.')
     for(const w of ws){
@@ -48,7 +49,7 @@ export function buildReport(i,ctx,wid){
         const result=x?.status==='recorded' ? surveyInput(r,a)+' · '+states.recorded :
           x?.status==='sample' ? text(x.value)+' '+r.unit+' · Mẫu cá nhân' :
           x?.base!=null?[x.formula,r.type==='choice'?x.band:fmt(x.value)+' '+r.unit,x.base+' điểm'].filter(Boolean).join(' · '):x?.error||states[x?.status]||'Chưa đánh giá'
-        rows.push([r.group+' · '+r.code,r.name,result,chosen?.minutes,chosen?.samples?'(*) Mẫu cùng ca':chosen?'(*)':'',[a.observations,a.note].filter(Boolean).join(' · ')])
+        rows.push([r.group+' · '+r.code,r.name,source(w.payload)+result,chosen?.minutes,chosen?.samples?'(*) Mẫu cùng ca':chosen?'(*)':'',[a.observations,a.note].filter(Boolean).join(' · ')])
       }
       add(w.code+' · '+w.name+' · Ca '+w.shift+' · '+w.minutes+' phút',['Mã','Chỉ tiêu','Kết quả khảo sát','Phút','Lựa chọn','Căn cứ'],rows)
     }
@@ -59,8 +60,8 @@ export function buildReport(i,ctx,wid){
     description.push(subject.name+' · '+subject.code+' · Ca '+subject.shift+' · '+subject.minutes+' phút', 'Phiếu #'+wid+' v'+subject.revision+' · '+text(subject.username)+' · '+when(subject.modified))
   }
   if([7,9].includes(i))add('Danh sách mẫu',['Phiếu','Mã','Họ tên','Ca','Phút','Trạng thái','Người ghi','Thời gian'],ws.map(w=>[w.id+' v'+w.revision,w.code,w.name,w.shift,w.minutes,w.done?'Hoàn tất':w.modified?'Nháp':'Chưa nhập',w.username,when(w.modified)]))
-  if([1,8].includes(i))add('Số liệu môi trường',['Mã đo','Chỉ tiêu','Vị trí / ca','Ba thời điểm và kết quả','Đại diện','Căn cứ'],ms.map(m=>[
-    '#'+m.id,m.code+' '+rules[m.code].name,m.positionName+' / '+m.shift,m.payload.times.map((t,k)=>t+' · '+measurementText(rules[m.code],m.payload,m.payload.values[k])).join('\n'),reading(m),[m.payload.standardRef || m.payload.appliedRef,m.payload.scope,m.payload.basis,deviceText(m.payload.device)].filter(Boolean).join(' · ')]))
+  if([1,8].includes(i))add('Số liệu môi trường',['Mã đo','Chỉ tiêu','Vị trí / ca','Nguồn và kết quả đo','Đại diện','Căn cứ'],ms.map(m=>[
+    '#'+m.id,m.code+' '+rules[m.code].name,m.positionName+' / '+m.shift,m.payload.sourceMode==='summary'?'Số liệu tổng hợp: '+measurementText(rules[m.code],m.payload,m.payload.values?.[0]):(m.payload.times||[]).map((t,k)=>t+' · '+measurementText(rules[m.code],m.payload,m.payload.values[k])).join('\n'),reading(m),[m.payload.standardRef || m.payload.appliedRef,m.payload.scope,m.payload.basis,deviceText(m.payload.device)].filter(Boolean).join(' · ')]))
   if([0,2,8].includes(i)){
     const rows=[]
     for(const w of i===0?[subject]:ws)for(const r of Object.values(rules)){
@@ -68,7 +69,7 @@ export function buildReport(i,ctx,wid){
       const a=w.payload.answers?.[r.code],x=w.inspection?.answers?.[r.code]
       if(!a&&i!==0)continue
       const data=surveyInput(r,a)
-      rows.push([w.code+' #'+w.id+' v'+w.revision,r.group+' '+r.code+' · '+r.name,(w.payload.times||[]).join('\n'),data, x?.base?fmt(x.value)+' '+r.unit+' · '+x.base+' điểm':states[x?.status||'empty'],[a?.scope,a?.observations,a?.note,deviceText(a?.device),a?.photo?'Ảnh #'+a.photo:null,trialNote('Đầu ca',a?.valueTest),trialNote('Cuối ca',a?.endTest)].filter(Boolean).join('\n')])
+      rows.push([w.code+' #'+w.id+' v'+w.revision,r.group+' '+r.code+' · '+r.name,w.payload.sourceMode==='summary'?source(w.payload)+(w.payload.surveyDates||''):(w.payload.times||[]).join('\n'),data, x?.base?fmt(x.value)+' '+r.unit+' · '+x.base+' điểm':states[x?.status||'empty'],[a?.scope,a?.observations,a?.note,deviceText(a?.device),a?.photo?'Ảnh #'+a.photo:null,trialNote('Đầu ca',a?.valueTest),trialNote('Cuối ca',a?.endTest)].filter(Boolean).join('\n')])
     }
     add('Khảo sát cá nhân',['Mã / phiếu','Chỉ tiêu','Thời điểm','Đầu vào','Kết quả đo','Ghi chú / minh chứng'],rows)
   }
@@ -91,7 +92,7 @@ export function buildReport(i,ctx,wid){
   if([5,8,9].includes(i)){
     description.push('Thông tư 03/2025/TT-BLĐTBXH · Điều 4 khoản 1 · N = '+j.population+' · e = '+j.margin+'% · Mẫu '+ws.length+' / tối thiểu '+c.required,j.basis)
     add('Phụ lục II · '+j.name,['STT','Yếu tố / chỉ tiêu','Kết quả đo','Điểm đo','Tiếp xúc (phút)','Điểm trừ','Điểm','Ghi chú'],lines.map((x,k)=>[
-      k+1,x.code+' '+rules[x.code].name,rules[x.code].type==='choice'?x.band:x.ratio!=null||x.input?.[0]?.measure?.payload?.readingMode==='raw'?x.formula:fmt(x.value)+' '+rules[x.code].unit,x.base,x.minutes,x.minus,x.score,(x.excluded?'Không tính vào trung bình · ':'(*) ')+(x.samples?'Cùng ca · '+x.samples.map(s=>'#'+s.worker+' v'+s.revision).join(', '):'Phiếu #'+x.worker+' v'+x.revision+' · '+x.workerCode)+(x.sources?' · Đo #'+x.sources.join(', #'):'')]))
+      k+1,x.code+' '+rules[x.code].name,x.sourceMode==='summary'&&x.group==='A'?x.formula:rules[x.code].type==='choice'?x.band:x.ratio!=null||x.input?.[0]?.measure?.payload?.readingMode==='raw'?x.formula:fmt(x.value)+' '+rules[x.code].unit,x.base,x.minutes,x.minus,x.score,source(x)+(x.excluded?'Không tính vào trung bình · ':'(*) ')+(x.samples?'Cùng ca · '+x.samples.map(s=>'#'+s.worker+' v'+s.revision).join(', '):'Phiếu #'+x.worker+' v'+x.revision+' · '+x.workerCode)+(x.sources?' · Đo #'+x.sources.join(', #'):'')]))
     add('Tổng hợp',['Tổng điểm','Số yếu tố','Trung bình','Xếp loại','Trạng thái'],[[c.sum,factorCount(c),fmt(c.mean),c.level,states[j.state]]])
     const decisions = lines.filter(x => x.decision)
     if (decisions.length) add('Phê duyệt chuyên môn nội bộ',['Mã','Giá trị đối chiếu','Quyết định và căn cứ'],
