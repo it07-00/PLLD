@@ -82,7 +82,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding-top: 14px;
   margin-top: 4px;
 }
@@ -189,8 +190,8 @@
 
 .infoTable { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .infoTable tr:not(:last-child) td { border-bottom: 1px dashed #eceef3; }
-.infoTable td { padding: 8px 0; color: #181c29; font-weight: 500; }
-.infoTable td:first-child { color: #6c7486; font-weight: 400; width: 130px; }
+.infoTable td { padding: 8px 0; color: #181c29; font-weight: 500; overflow-wrap: anywhere; }
+.infoTable td:first-child { color: #6c7486; font-weight: 400; width: 130px; padding-right: 10px; }
 
 .testResultList { display: flex; flex-direction: column; gap: 10px; }
 .testResultRow {
@@ -279,7 +280,8 @@
 
 @media(max-width:480px) {
   .filterGrid > :first-child, .filterGrid > :nth-child(2) { grid-column: 1 / -1; }
-  .filterGrid input, .filterGrid select { padding: 0 8px; font-size: 14px; }
+  .filterGrid input, .filterGrid select { padding: 0 8px; font-size: 16px; }
+  .infoTable td:first-child { width: 105px; }
 }
 
 @media (max-width: 680px) {

@@ -415,7 +415,7 @@
   border-color: #fecaca;
 }
 .oc-copy-empty { padding: 14px 22px; color: #5b6475; }
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .oc-copy-source, .oc-copy-bar, .oc-copy-row { padding: 12px 15px; }
   .oc-copy-context { margin-top: 6px; font-size: 12px; }
   .oc-copy-context span { display: block; }
@@ -445,8 +445,8 @@
 }
 @media (max-width: 640px) {
   .oc-plan-tools { padding: 10px 14px; gap: 8px; }
-  .oc-plan-tools [role=group] { width: 100%; gap: 3px; }
-  .occ .oc-plan-tools button { flex: 1; font-size: 12px; min-height: 36px; height: 36px; padding: 0 4px; gap: 3px; }
+  .oc-plan-tools [role=group] { width: 100%; max-width: 100%; gap: 4px; flex-wrap: wrap; }
+  .occ .oc-plan-tools button { flex: 1 0 auto; font-size: 12px; min-height: 36px; height: 36px; padding: 0 8px; gap: 4px; }
   .oc-plan-tools button span { font-size: 11px; }
   .occ .oc-plan-list h4 { padding: 9px 14px; }
   .oc-plan-row { padding: 0 14px 8px; }

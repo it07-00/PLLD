@@ -82,8 +82,8 @@
 
 .schulteGrid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(52px, 76px));
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(4px, 1.5vw, 8px);
   justify-content: center;
   width: 100%;
   max-width: 420px;
@@ -164,10 +164,15 @@
   border: 1px solid #d6dbde;
   display: inline-flex;
   align-items: center;
-  padding: 0 20px;
-  height: 50px;
-  border-radius: 50px;
+  justify-content: center;
+  text-align: center;
+  padding: 10px 18px;
+  min-height: 46px;
+  height: auto;
+  max-width: 100%;
+  border-radius: 999px;
   font-weight: 500;
+  white-space: normal;
   white-space: nowrap;
 }
 
@@ -601,7 +606,7 @@
   }
 }
 
-@media (max-height: 780px) {
+@media (max-height: 780px) and (min-width: 601px) {
   .testCard {
     padding: 14px 18px !important;
   }
@@ -614,7 +619,7 @@
   }
 }
 
-@media (max-height: 660px) {
+@media (max-height: 660px) and (min-width: 601px) {
   .testCard {
     padding: 10px 14px !important;
   }
@@ -627,7 +632,7 @@
 @media(max-width: 700px) {
   .shapeGrid6 > div { width: 100%; height: auto; aspect-ratio: 1; }
   .shapeGrid6 svg, .resultItem svg { max-width: 85%; max-height: 85%; }
-  .shapeGrid18 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .shapeGrid18, .shapeGrid18Result { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .triangleSmall { aspect-ratio: 1; height: auto !important; }
   .triangleSmall svg { max-width: 90%; }
   .submitRow button { white-space: normal !important; height: auto; min-height: 48px; padding: 8px 14px !important; }

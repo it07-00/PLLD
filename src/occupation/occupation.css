@@ -112,8 +112,10 @@
 .oc-checkrow:hover{background:#fff;border-color:var(--border-control-hover,#cfd5e2)}
 .occ details{margin:10px 0}
 .occ details[open]>summary{margin-bottom:8px}
-@media(max-width:850px){
+@media(max-width:1024px){
  .oc-head,.oc-head:not(:has(> :nth-child(3))){grid-template-columns:1fr;padding:14px}
+}
+@media(max-width:900px){
  .oc-actions{height:auto}
  .oc-panel{padding:14px}
  .oc-grid{gap:10px}
@@ -121,10 +123,10 @@
  .occ nav button{flex-shrink:0}
  .oc-progress{grid-template-columns:1fr auto;gap:4px}
  .oc-progress progress{grid-column:1/-1;grid-row:2}
- .oc-save{top:60px;padding:8px 10px;gap:6px}
+ .oc-save{top:var(--topbar-h,56px);padding:8px 10px;gap:6px}
  .oc-save button{font-size:12px;height:34px;min-height:34px;padding:0 10px}
  .oc-field :is(input,textarea,select){font-size:16px}
- .occ td{min-width:110px}
+ .occ td{min-width:60px}
  .oc-stats,.oc-levels,.oc-stats:has(>div:nth-child(9)){grid-template-columns:repeat(2,minmax(0,1fr))}
  .oc-levels{grid-template-columns:repeat(3,minmax(0,1fr))}
  .oc-levels>div{padding:10px}
@@ -186,4 +188,9 @@
  .oc-roster td:empty{display:none}
  .occ .oc-roster td .oc-actions{flex-wrap:wrap;margin-top:6px}
  .occ .oc-roster td button{min-height:42px;padding:0 9px}
+}
+@media(max-width:520px){
+ .occ nav.oc-process{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .oc-levels{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .oc-kpi-grid2{grid-template-columns:1fr}
 }

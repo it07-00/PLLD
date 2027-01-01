@@ -269,15 +269,21 @@
   margin-top: 6px;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1200px) {
+  .compactRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
   .identityGrid {
     grid-template-columns: 1fr 1fr;
   }
   .identityGrid > :first-child {
     grid-column: 1 / -1;
   }
-  .compactRow {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .resultCards, .chartRow, .testSelectGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -292,19 +298,21 @@
   .testProgress {
     margin-top: 8px;
     margin-bottom: 10px;
-    padding: 0 8px;
+    padding: 0 8px 4px;
     gap: 6px;
     flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: thin;
   }
 
   .testStep {
-    flex: 1 1 0;
+    flex: 0 0 auto;
     min-width: 0;
     justify-content: flex-start;
-    padding: 6px 8px;
-    font-size: 11px;
+    padding: 6px 10px;
+    font-size: 12px;
     white-space: nowrap;
-    overflow: hidden;
   }
 
   .stepNum {
@@ -312,10 +320,5 @@
     width: 18px;
     height: 18px;
     font-size: 10px;
-  }
-
-  .testStep > span:last-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }

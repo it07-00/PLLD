@@ -16,47 +16,49 @@
   overflow-y: auto;
 }
 
-.sidebarCollapsed {
-  width: 72px;
-}
+@media (min-width: 901px) {
+  .sidebarCollapsed {
+    width: 72px;
+  }
 
-.sidebarCollapsed .logoText,
-.sidebarCollapsed .navLabel,
-.sidebarCollapsed .navArrow,
-.sidebarCollapsed .navSectionLabel,
-.sidebarCollapsed .sidebarFooter,
-.sidebarCollapsed .pinBtn,
-.sidebarCollapsed .projectBadgeInfo,
-.sidebarCollapsed .subNavList {
-  display: none;
-}
+  .sidebarCollapsed .logoText,
+  .sidebarCollapsed .navLabel,
+  .sidebarCollapsed .navArrow,
+  .sidebarCollapsed .navSectionLabel,
+  .sidebarCollapsed .sidebarFooter,
+  .sidebarCollapsed .pinBtn,
+  .sidebarCollapsed .projectBadgeInfo,
+  .sidebarCollapsed .subNavList {
+    display: none;
+  }
 
-.sidebarCollapsed .projectContextBox {
-  padding: 8px 10px 4px;
-  margin: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
+  .sidebarCollapsed .projectContextBox {
+    padding: 8px 10px 4px;
+    margin: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
 
-.sidebarCollapsed .backToAllBtn span {
-  display: none;
-}
+  .sidebarCollapsed .backToAllBtn span {
+    display: none;
+  }
 
-.sidebarCollapsed .backToAllBtn {
-  justify-content: center;
-  padding: 8px;
-}
+  .sidebarCollapsed .backToAllBtn {
+    justify-content: center;
+    padding: 8px;
+  }
 
-.sidebarCollapsed .sidebarHeader {
-  padding: 14px 8px;
-  justify-content: center;
-}
+  .sidebarCollapsed .sidebarHeader {
+    padding: 14px 8px;
+    justify-content: center;
+  }
 
-.sidebarCollapsed .navItem {
-  justify-content: center;
-  padding: 11px 0;
-  margin: 2px 10px;
-  width: auto;
-  border-radius: 12px;
+  .sidebarCollapsed .navItem {
+    justify-content: center;
+    padding: 11px 0;
+    margin: 2px 10px;
+    width: auto;
+    border-radius: 12px;
+  }
 }
 
 .sidebarHeader {
@@ -382,8 +384,10 @@
   position: relative;
   display: flex;
   align-items: center;
+  flex: 1 1 140px;
   width: 240px;
-  max-width: 100%;
+  max-width: 240px;
+  min-width: 120px;
 }
 
 .searchIcon {
@@ -581,9 +585,17 @@
 .breadcrumbs {
   display: flex;
   align-items: center;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 5px 7px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 13px;
   color: #6c7486;
+}
+
+.breadcrumbs span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .crumbCurrent {
@@ -628,17 +640,29 @@
   display: none;
 }
 
-/* ── Tablet ── */
-@media (max-width: 1100px) {
-  .quickSearch {
-    width: 180px;
-  }
+/* ── Laptop / Compact Desktop ── */
+@media (max-width: 1280px) {
   .localeBadge,
   .iconActionBtn {
     display: none;
   }
   .topbar {
-    padding: 0 18px;
+    padding: 0 20px;
+    gap: 10px;
+  }
+}
+
+/* ── Tablet ── */
+@media (max-width: 1100px) {
+  .quickSearch {
+    width: 160px;
+    max-width: 180px;
+  }
+  .profileMeta {
+    display: none;
+  }
+  .topbar {
+    padding: 0 16px;
   }
   .content {
     padding: 18px 18px 32px;
@@ -657,7 +681,7 @@
   .sidebar {
     width: 256px;
     z-index: 200;
-    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.25s;
   }
   .sidebarCollapsed {
     visibility: hidden;
@@ -672,11 +696,19 @@
     margin-left: 0 !important;
   }
   .topbar {
-    height: auto;
+    height: var(--topbar-h, 56px);
     min-height: 56px;
-    padding: 8px 12px;
-    flex-wrap: wrap;
+    padding: 6px 12px;
+    flex-wrap: nowrap;
     gap: 8px;
+  }
+  .hamburgerBtn {
+    width: 40px;
+    height: 40px;
+  }
+  .topLogoutBtn {
+    width: 38px;
+    height: 38px;
   }
   .quickSearch,
   .profileMeta,
@@ -689,8 +721,9 @@
     gap: 6px;
   }
   .topbarActions {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 6px;
+    min-width: 0;
   }
   .content {
     padding: 14px 12px 28px;

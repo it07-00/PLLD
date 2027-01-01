@@ -408,6 +408,7 @@
   .modal_plan .modalSubtitle { font-size: 12px; }
   .modal_plan .modalFooter { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .modalHeader { padding: 15px 16px 12px; }
+  .modalClose { width: 40px !important; height: 40px !important; min-height: 40px !important; }
   .modalBody { padding: 15px 16px; }
   .modalFooter { padding: 12px 16px; }
 }

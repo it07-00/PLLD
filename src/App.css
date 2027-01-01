@@ -101,6 +101,7 @@
   --fs-xl: 18px;
   --fs-2xl: 20px;
   --fs-kpi: 24px;
+  --topbar-h: 64px;
 }
 
 /* ── Global Reset & Base ── */
@@ -112,6 +113,7 @@
 
 html {
   font-size: 16px;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -124,6 +126,7 @@ body {
   line-height: 1.55;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  overflow-x: clip;
 }
 
 @keyframes fadeIn {
@@ -282,9 +285,18 @@ progress::-moz-progress-bar {
   line-height: 1.35;
 }
 
+@media (max-width: 1180px) {
+  .server-status { padding: 0 9px; }
+  .server-status span { display: none; }
+}
+
+@media (max-width: 900px) {
+  :root { --topbar-h: 56px; }
+}
+
 @media (max-width: 720px) {
   .server-status { padding: 0 8px; }
-  .server-status span, .server-status svg:first-child { display: none; }
+  .server-status svg:first-child { display: none; }
 }
 
 /* ── Print ── */

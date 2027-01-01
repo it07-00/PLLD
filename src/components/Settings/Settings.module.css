@@ -222,10 +222,10 @@
 
 .togglePw {
   position: absolute;
-  right: 7px;
-  top: 29px;
-  width: 28px;
-  height: 28px;
+  right: 6px;
+  bottom: 4px;
+  width: 32px;
+  height: 32px;
   border: none;
   background: transparent;
   color: #6b7280;
@@ -488,7 +488,7 @@
 }
 
 @media (max-width: 640px) {
-  .tabBar { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-  .tabBtn { white-space: normal; height: auto; padding: 8px 4px; justify-content: center; font-size: 12px; min-height: 42px; text-align: center; }
+  .tabBar { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 4px; }
+  .tabBtn { white-space: normal; height: auto; padding: 8px 6px; justify-content: center; font-size: 12px; min-height: 42px; text-align: center; }
   .tabBtn svg { display: none; }
 }
