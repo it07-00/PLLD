@@ -2710,21 +2710,28 @@ export default function SystemPortal({
                     <thead>
                       <tr>
                         <th>Nhân sự</th>
-                        <th>Khách hàng · Dự án</th>
-                        <th>Vai trò dự án</th>
+                        <th>Dự án &amp; Vai trò</th>
                         <th />
                       </tr>
                     </thead>
                     <tbody>
                       {assignments.map((a, idx) => (
                         <tr key={`${a.project}-${a.user_id}-${idx}`}>
-                          <td><strong>{a.full_name || a.username}</strong> <small>(@{a.username})</small></td>
                           <td>
-                            <button type="button" className="link" onClick={() => onOpenProject(a.project)}>
+                            <strong>{a.full_name || a.username}</strong>
+                            <div style={{ fontSize: 12, color: '#6c7486' }}>@{a.username}</div>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="link"
+                              style={{ textAlign: 'left', display: 'block', marginBottom: 4 }}
+                              onClick={() => onOpenProject(a.project)}
+                            >
                               {a.company} · {a.project_name}
                             </button>
+                            <span className={`${styles.tag} ${styles.tagAmber}`}>{roles[a.role] || a.role}</span>
                           </td>
-                          <td><span className={`${styles.tag} ${styles.tagAmber}`}>{roles[a.role] || a.role}</span></td>
                           <td>
                             <div className={styles.btnGroup}>
                               <button

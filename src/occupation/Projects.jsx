@@ -1,5 +1,6 @@
 import { copyPlanLabel } from '../utils/assessmentPlan.mjs'
 import React, { useEffect, useMemo, useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { changedPlanCodes } from '../utils/assessmentPlan.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { roles, states, types, Badge, Field, Panel, Table, Scale, bind, jobTitle, when } from './ui'
@@ -48,10 +49,10 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
         }
       >
         <Table
-          heads={['Nghề, công việc', 'Nhà máy / Bộ phận', 'Nơi đánh giá', 'Cỡ mẫu n / N', 'Phương án', 'Trạng thái', 'Thao tác']}
+          heads={['Nghề, công việc', 'Nhà máy / Bộ phận', 'Nơi đánh giá', 'Cỡ mẫu', 'Phương án', 'Trạng thái', 'Thao tác']}
           rows={jobs.map(j => [
             <b>{j.name}</b>,
-            <div style={{ minWidth: 160 }}>
+            <div style={{ minWidth: 150 }}>
               <div style={{ fontWeight: 500 }}>{j.department || '—'}</div>
               {j.factory && <div style={{ fontSize: 12, color: '#6c7486' }}>{j.factory}</div>}
             </div>,
@@ -61,10 +62,13 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
             <Badge state={j.state} />,
             <div className="oc-actions">
               <button onClick={() => go('plan', '', j.id)}>Phương án</button>
-              <button onClick={() => go('workers', '', j.id)}>Người lao động</button>
+              <button onClick={() => go('workers', '', j.id)}>NLĐ</button>
               {allow('manager') && j.state === 'draft' && (
                 <>
                   <button
+                    title="Sửa nghề khảo sát"
+                    aria-label="Sửa"
+                    style={{ padding: '0 8px' }}
                     onClick={() => {
                       clearError?.()
                       setJobModal({
@@ -83,16 +87,19 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
                       })
                     }}
                   >
-                    Sửa
+                    <Pencil size={14} />
                   </button>
                   <button
                     className="danger"
+                    title="Xóa nghề khảo sát"
+                    aria-label="Xóa"
+                    style={{ padding: '0 8px' }}
                     onClick={() => {
                       clearError?.()
                       setDeletingJob(j)
                     }}
                   >
-                    Xóa
+                    <Trash2 size={14} />
                   </button>
                 </>
               )}
@@ -783,14 +790,14 @@ export function Dashboard({ jobs, allWorkers, go }) {
           ))}
         </div>
         <Table
-          heads={['Nghề, công việc & Nơi đánh giá', 'Mẫu cần', 'Phiếu xong', 'Số người đã liên kết A / có dữ liệu B / C', 'Xếp loại', 'Hồ sơ', 'Thao tác']}
+          heads={['Nghề, công việc & Nơi đánh giá', 'Mẫu', 'Phiếu', 'Liên kết A / B / C', 'Loại', 'Hồ sơ', 'Thao tác']}
           rows={list.map(j => () => {
             const ws = workersByJob.get(j.id) || { total: 0, done: 0, a: 0, b: 0, c: 0 }
             return [
-              <div>
+              <div style={{ maxWidth: 320 }}>
                 <b>{j.name}</b>
                 <div style={{ fontSize: 12, color: '#6c7486' }}>
-                  {[j.site, j.department, j.factory].filter(Boolean).join(' · ')}
+                  {[j.site, j.department].filter(Boolean).join(' · ')}
                 </div>
               </div>,
               j.required,

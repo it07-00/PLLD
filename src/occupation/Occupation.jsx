@@ -352,6 +352,13 @@ export default function Occupation({
     [home?.jobs]
   )
 
+  const sectionsNavRef = useRef(null)
+
+  useEffect(() => {
+    const activeBtn = sectionsNavRef.current?.querySelector('[aria-current="page"]')
+    activeBtn?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
+  }, [activeTab])
+
   useEffect(() => {
     if (focus && (focus.tab !== activeTab || focus.job !== job?.id ||
         (focus.worker && String(focus.worker) !== wid))) setFocus(null)
@@ -477,7 +484,7 @@ export default function Occupation({
           </button>
         ))}
       </nav>}
-      {sections && job && <nav className="oc-sections" aria-label={current[0]}>
+      {sections && job && <nav ref={sectionsNavRef} className="oc-sections" aria-label={current[0]}>
         {sections.map(([key, label]) => <button key={key} aria-current={activeTab === key ? 'page' : undefined}
           disabled={loading || mutating} onClick={() => go(key)}>{label}</button>)}
       </nav>}
