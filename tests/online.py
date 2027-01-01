@@ -69,7 +69,8 @@ def exercise():
     result = api('import', {'records': rows + [record]}, admin)
     assert (result['added'], result['skipped']) == (26, 1)
     item = api('workspace', token=admin)['records'][0]
-    updated = api('edit', dict(items=[item], worker=worker), staff)['records'][0]
+    api('edit', dict(items=[item], worker=worker), staff, 403)
+    updated = api('edit', dict(items=[item], worker=worker), admin)['records'][0]
     api('edit', dict(items=[item], worker=worker), admin, 409)
     archived = api('archive', dict(items=[updated]), admin)['records'][0]
     assert len(api('workspace', token=staff)['records']) == 25
@@ -130,6 +131,7 @@ def exercise():
     assert len(api('workspace', token=new)['records']) == len(original)
     api('backup_remove', dict(**ident, confirm='remove_backup'), admin)
     api('backup_read', ident, admin, 404)
+    api('backup_create', ident, admin, 409)
     print('API OK', flush=True)
 
 
@@ -587,11 +589,15 @@ if __name__ == '__main__':
             php=sp.Popen(['php','-d','zend_extension=opcache','-d','opcache.enable_cli=1','-S',f'127.0.0.1:{http}',str(router)],cwd=web,env=env,stdout=sp.DEVNULL,stderr=sp.DEVNULL,creationflags=HIDDEN)
             try:
                 wait(php, http)
-                exercise()
-                from occupation import exercise_projects
-                fixture = exercise_projects(api, PASSWORD)
-                if os.getenv('QA_BROWSER'):
-                    browser_test(fixture)
+                if os.getenv('QA_EXPERT'):
+                    from expert_ui import expert_workflow
+                    expert_workflow(api, ORIGIN, PASSWORD)
+                else:
+                    exercise()
+                    from occupation import exercise_projects
+                    fixture = exercise_projects(api, PASSWORD)
+                    if os.getenv('QA_BROWSER'):
+                        browser_test(fixture)
                 # Exercise a physical restore into another schema on this temporary server.
                 artisan('plld:backup', '--directory='+str(base/'snapshots'), '--mysqldump='+str(MYSQL/'mysqldump.exe'))
                 dump = next((base/'snapshots').glob('*.sql'))

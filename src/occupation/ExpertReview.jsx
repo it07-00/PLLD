@@ -16,6 +16,8 @@ const contextText = item => [
 function Workflow({ issue, scope, job, project, expertAccess, expert, mutate, busy }) {
   const step = issue.steps[scope]
   const rule = scope === 'rule'
+  const appliedRule = issue.decision?.scope === 'rule' ? issue.decision : null
+  const statusLabel = labels[step?.status] || (appliedRule ? 'Đang áp dụng v' + appliedRule.version : 'Chưa đề xuất')
   const review = step?.status === 'submitted'
   const decide = step?.status === 'reviewed'
   const propose = !review && !decide
@@ -39,9 +41,13 @@ function Workflow({ issue, scope, job, project, expertAccess, expert, mutate, bu
     <div className="oc-expert-step">
       <div className="oc-line">
         <strong>{scopes[scope]}</strong>
-        <Badge state={step?.status === 'approved' ? 'ok' : 'pending'}>{labels[step?.status] || 'Chưa đề xuất'}</Badge>
+        <Badge state={step?.status === 'approved' || (!step && appliedRule) ? 'ok' : 'pending'}>{statusLabel}</Badge>
       </div>
-      {rule && <p>Chỉ áp dụng cho hồ sơ tạo mới trên toàn hệ thống, cùng giá trị, điều kiện và phiên bản chỉ tiêu. Hồ sơ hiện tại cần quyết định riêng.</p>}
+      {rule && <p>
+        Quy tắc mới chỉ áp dụng cho hồ sơ tạo từ ngày có hiệu lực sau khi ban hành, cùng giá trị, điều kiện và phiên bản chỉ tiêu.{' '}
+        {appliedRule ? 'Hồ sơ này giữ phiên bản đã áp dụng khi tạo.' :
+          issue.decision ? 'Hồ sơ này giữ quyết định riêng đã duyệt.' : 'Hồ sơ hiện tại cần quyết định riêng.'}
+      </p>}
       {step && <p>{step.by} · {when(step.at)} · {step.score} điểm{rule && ' · v' + step.version + ' · Từ ' + step.effective}<br/>{step.note} · {step.basis}</p>}
       {proposal && <p>Đề xuất của {proposal.by} · {proposal.note}</p>}
       {decide && rule && project.role === 'approver' && !expertAccess.canPublish && <p>Cần quản trị viên cấp quyền duyệt quy tắc chung trong dự án.</p>}
@@ -58,7 +64,7 @@ function Workflow({ issue, scope, job, project, expertAccess, expert, mutate, bu
             {review ? 'Yêu cầu bổ sung' : 'Từ chối'}
           </button>}
           <button type="button" className="primary" disabled={!canSend} onClick={() => submit(review ? 'pass' : decide ? 'approve' : '')}>
-            {review ? 'Chuyển phê duyệt' : decide ? (rule ? 'Ban hành quy tắc' : 'Duyệt cho hồ sơ') : step?.status === 'approved' ? 'Đề xuất phiên bản mới' : 'Gửi soát xét'}
+            {review ? 'Chuyển phê duyệt' : decide ? (rule ? 'Ban hành quy tắc' : 'Duyệt cho hồ sơ') : appliedRule || step?.status === 'approved' ? 'Đề xuất phiên bản mới' : 'Gửi soát xét'}
           </button>
         </div>
       </>}
@@ -81,7 +87,11 @@ export default function ExpertReview(ctx) {
       <p><strong>{issue.bandStatus === 'GAP' ? 'Khoảng trống' : 'Chồng lấn'}</strong> · {issue.choices.map(n => n + ' điểm (' + job.rules[issue.code].bands[n-1] + ')').join(' hoặc ')}</p>
       <p>Phiếu {issue.workerCode} · {contextText(issue)} · {issue.formula}</p>
       <p>{issue.sources.length > 0 && 'Đo #' + issue.sources.join(', #') + ' · '}{issue.minutes} phút · {issue.reason}</p>
-      {issue.decision && <p className="oc-alert">{scopes[issue.decision.scope]} · {issue.decision.score} điểm · {issue.decision.by} · {issue.decision.basis}</p>}
+      {issue.decision && <p className="oc-alert">
+        {scopes[issue.decision.scope]} · {issue.decision.score} điểm
+        {issue.decision.scope === 'rule' && ' · v' + issue.decision.version + ' · Hiệu lực từ ' + issue.decision.effective}
+        {' · '}{issue.decision.by} · {issue.decision.basis}
+      </p>}
       {!issue.decision && <Workflow {...ctx} key={issue.key + '-case-' + job.revision} issue={issue} scope="case" />}
       {job.state === 'draft' && <Workflow {...ctx} key={issue.key + '-rule-' + job.revision} issue={issue} scope="rule" />}
     </Panel>)}

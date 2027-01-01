@@ -114,7 +114,7 @@ final class EnvironmentStandards
         $dates = array_map(fn ($t) => substr($t, 0, 10), $row['times']);
         if (($old['standardId'] ?? null) === $id && ($old['code'] ?? null) === $code &&
             ($old['twaBasis'] ?? '') === $basis && ($old['ppmWeight'] ?? '') === $mass &&
-            $old['times'] === $row['times'] && ($old['standardParameter'] ?? '') === ($row['standardParameter'] ?? '') &&
+            $old['times'] === $row['times'] && (string) ($old['standardParameter'] ?? '') === (string) ($row['standardParameter'] ?? '') &&
             ($old['standardVersion'] ?? null) === ($row['standardVersion'] ?? null)) {
             foreach (['standardLimit', 'standardRef', 'readingUnit', 'readingMode', 'appliedRef'] as $key) {
                 $row[$key] = $old[$key] ?? '';

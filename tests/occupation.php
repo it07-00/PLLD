@@ -330,6 +330,10 @@ foreach ([
     ['21.4', 1, 0, 0, 'ok'], ['21.4', 1, 30, 120, 'invalid'],
     ['21.4', 2, 30, 240, 'invalid'], ['21.4', 3, 30, 240, 'ok'],
     ['21.4', 4, 90, 120, 'ok'], ['21.4', 4, 90, 121, 'invalid'],
+    ['21.4', 4, 30, 120, 'invalid'], ['21.4', 5, 30, 241, 'invalid'],
+    ['21.4', 2, 30.1, 119, 'ok'], ['21.4', 3, 60, 120, 'ok'],
+    ['21.4', 4, 60, 121, 'ok'], ['21.4', 5, 60, 241, 'ok'],
+    ['21.4', 5, 61, 121, 'invalid'], ['21.4', 5, 90, 240, 'ok'],
     ['17.2', 50, null, 240.000001, 'invalid'],
 ] as [$code, $value, $angle, $observedMinutes, $expected]) {
     $answer = compact('value', 'angle', 'observedMinutes') + ['observations' => 'QA'];

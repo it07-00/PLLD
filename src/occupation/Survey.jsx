@@ -73,7 +73,7 @@ const Answer = React.memo(function Answer({
   onPhoto,
   onUpload,
   disabled,
-  bDevices,
+  groupDevices,
   shiftMinutes,
   surveyTimes,
 }) {
@@ -105,8 +105,8 @@ const Answer = React.memo(function Answer({
             empty: 'Nhập kết quả',
             options: { pending: 'Chưa đánh giá', na: 'Không áp dụng' },
           })}
-          {r.group === 'B' && !a.status && <DeviceField devices={bDevices} times={surveyTimes}
-            label="Thiết bị đo Nhóm B" data={a} set={set} disabled={disabled} />}
+          {['B', 'C'].includes(r.group) && !a.status && <DeviceField devices={groupDevices} times={surveyTimes}
+            label={r.group === 'C' ? 'Thiết bị đo Nhóm C' : 'Thiết bị đo Nhóm B'} data={a} set={set} disabled={disabled} />}
         </div>
         {f(
           'note',
@@ -297,13 +297,14 @@ export default function Survey(ctx) {
   function accept(w, inspection) {
     q.form = { ...w.payload, answers: w.payload.answers || {} }
     q.revision = w.revision
+    q.saved = !!w.modified
     q.done = w.done
     dirty.current = false
     inspect(inspection)
     set({ ...w, payload: q.form })
     fail('')
     compare(null)
-    tell(w.done ? 'Đã hoàn tất phiếu' : w.revision ? 'Đã lưu nháp' : 'Chưa nhập')
+    tell(w.done ? 'Đã hoàn tất phiếu' : w.modified ? 'Đã lưu nháp' : 'Chưa nhập')
   }
 
   useEffect(() => {
@@ -314,7 +315,9 @@ export default function Survey(ctx) {
       .then(v => {
         if (current) accept(v.worker, v.inspection)
       })
-      .catch(e => fail(e.message))
+      .catch(e => {
+        if (current) fail(e.message)
+      })
     const warn = e => {
       if (dirty.current) {
         e.preventDefault()
@@ -359,6 +362,7 @@ export default function Survey(ctx) {
       const r = await request('save', { worker, form, revision: q.revision, done })
       if (!q.active) return
       q.revision = r.revision
+      q.saved = true
       q.done = done
       ctx.markSurveySaved?.()
       inspect(r.inspection)
@@ -374,8 +378,13 @@ export default function Survey(ctx) {
       } else q.timer = setTimeout(() => save(), 300)
     } catch (e) {
       if (!q.active) return
+      if ([401, 419].includes(e.status)) {
+        tell('Chưa lưu')
+        fail('Phiên chưa được xác nhận. Phiếu vẫn đang mở, hãy đăng nhập lại rồi lưu.')
+        return
+      }
       const isValidationOnly = done && e.status >= 400 && e.status < 500 && e.status !== 409 && !dirty.current
-      tell(isValidationOnly ? (q.revision ? 'Đã lưu nháp · v' + q.revision : 'Chưa đủ điều kiện hoàn tất') : 'Chưa lưu')
+      tell(isValidationOnly ? (q.saved ? 'Đã lưu nháp · v' + q.revision : 'Chưa đủ điều kiện hoàn tất') : 'Chưa lưu')
       fail(isValidationOnly ? 'Chưa đủ điều kiện hoàn tất phiếu: ' + e.message : e.message)
       if (e.status === 409) {
         q.conflict = true
@@ -429,7 +438,7 @@ export default function Survey(ctx) {
 
   const missing = useMemo(() => new Set(allGroupRules
     .filter(r => missingAnswer(check?.answers[r.code], data?.payload.answers?.[r.code]))
-    .map(r => r.code)), [allGroupRules, check])
+    .map(r => r.code)), [allGroupRules, check, data?.payload.answers])
   const visible = useMemo(() => {
     const keyword = foldText(deferredQuery)
     return (scope === 'all' ? subFiltered : allGroupRules)
@@ -438,7 +447,7 @@ export default function Survey(ctx) {
       .sort(plannedFirst(roles))
   }, [subFiltered, allGroupRules, scope, roles, missing, deferredQuery])
 
-  const bDevices = useMemo(() => (ctx.devices || []).filter(d => d.group === 'B'), [ctx.devices])
+  const groupDevices = useMemo(() => (ctx.devices || []).filter(d => d.group === activeGroup), [ctx.devices, activeGroup])
   const resolvedCheckAnswers = useMemo(() => {
     const src = check?.answers
     if (!src) return {}
@@ -776,7 +785,7 @@ export default function Survey(ctx) {
             r={r}
             roleLabel={roles.get(r.code)}
             disabled={!edit}
-            bDevices={bDevices}
+            groupDevices={groupDevices}
             surveyTimes={form.times}
             shiftMinutes={data.minutes}
             a={form.answers[r.code] || EMPTY_ANSWER}

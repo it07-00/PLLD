@@ -88,6 +88,21 @@ final class ProjectIntegrityTest extends TestCase
         ];
     }
 
+    public function test_editing_an_unstarted_worker_invalidates_open_forms_without_creating_a_draft(): void
+    {
+        $job = $this->createJob();
+        $this->requestProject('workers', ['job' => $job, 'revision' => 1, 'rows' => $this->roster()])->assertOk();
+        $worker = $this->requestProject('open', compact('job'))->json('workers.0.id');
+        $key = compact('job', 'worker');
+        $edit = $key + ['revision' => 2, 'minutes' => 360] + $this->roster()[0];
+        $this->requestProject('editWorker', $edit)->assertOk();
+        $this->requestProject('editWorker', $edit)->assertConflict();
+        $this->requestProject('save', $key + ['revision' => 0, 'form' => ['answers' => []]])->assertConflict();
+        $this->requestProject('survey', $key)->assertOk()->assertJsonPath('worker.revision', 1)
+            ->assertJsonPath('worker.modified', null)->assertJsonPath('worker.minutes', 360)->assertJsonPath('worker.payload', []);
+        $this->requestProject('removeWorker', $key + ['revision' => 3])->assertOk();
+    }
+
     public function test_invalid_import_rolls_back_and_population_cannot_shrink_below_roster(): void
     {
         $job = $this->createJob();
@@ -250,7 +265,26 @@ final class ProjectIntegrityTest extends TestCase
         $send('approver', 'expertDecide', 9, 'approve', $rule)->assertOk();
         $this->requestProject('open', compact('job'))->assertJsonCount(0, 'check.lines');
         $send('technician', 'expertPropose', 10)->assertOk();
+        $tech = User::where('username', 'expert_technician')->firstOrFail();
+        $member = DB::table('occ_members')->where('project', $this->project)->where('user_id', $tech->id);
+        $member->update(['role' => 'reviewer']);
+        $send('technician', 'expertReview', 11, 'pass')->assertForbidden();
+        $member->update(['role' => 'technician']);
         $send('reviewer', 'expertReview', 11, 'pass')->assertOk();
+        $member->update(['role' => 'approver']);
+        $send('technician', 'expertDecide', 12, 'approve')->assertForbidden();
+        $member->update(['role' => 'technician']);
+        $slot = DB::table('plld_settings')->where('id', 'occ_expert:job:'.$job);
+        $original = $slot->value('payload');
+        $state = json_decode($original, true);
+        $last = array_key_last($state['history']);
+        $state['history'][$last]['proposer'] = (string) $user->id;
+        $slot->update(['payload' => json_encode($state)]);
+        $send('approver', 'expertDecide', 12, 'approve')->assertForbidden();
+        $state['history'][$last]['proposer'] = '999999';
+        $slot->update(['payload' => json_encode($state)]);
+        $send('approver', 'expertDecide', 12, 'approve')->assertForbidden();
+        $slot->update(['payload' => $original]);
         $send('approver', 'expertDecide', 12, 'approve', ['score' => 6])->assertUnprocessable();
         $send('approver', 'expertDecide', 12, 'approve', ['basis' => ''])->assertUnprocessable();
         $send('approver', 'expertDecide', 12, 'approve', ['score' => 3])->assertOk();
@@ -339,11 +373,24 @@ final class ProjectIntegrityTest extends TestCase
         $this->requestProject('removeWorker', compact('job', 'worker') + ['revision' => 4])->assertOk();
     }
 
+    public function test_shared_rule_and_device_versions_reject_stale_updates_independently(): void
+    {
+        $catalog = $this->requestProject('sharedCatalog')->assertOk()->json();
+        $rule = $catalog['rules']['5'];
+        $rule['version'] = 'QA-v2';
+        $input = ['sub' => 'rule', 'rule' => $rule, 'revision' => $catalog['rulesRevision']];
+        $this->requestProject('sharedCatalog', $input)->assertOk()->assertJsonPath('rulesRevision', 1);
+        $input['rule']['version'] = 'stale';
+        $this->requestProject('sharedCatalog', $input)->assertConflict();
+        $this->requestProject('sharedCatalog', ['sub' => 'devices', 'devices' => [], 'revision' => $catalog['devicesRevision']])->assertOk();
+        $this->requestProject('sharedCatalog')->assertJsonPath('rules.5.version', 'QA-v2')->assertJsonPath('devicesRevision', 1);
+    }
+
     public function test_calibration_is_verified_for_measurement_dates_and_archived_with_the_measurement(): void
     {
         $job = $this->createJob();
         $device = ['name' => 'Đo bụi', 'code' => 'TB1', 'group' => 'A', 'status' => 'Đạt hiệu chuẩn'];
-        $save = fn ($items) => $this->requestProject('sharedCatalog', ['sub' => 'devices', 'devices' => $items]);
+        $save = fn ($items, $revision = 0) => $this->requestProject('sharedCatalog', ['sub' => 'devices', 'devices' => $items, 'revision' => $revision]);
         $save([$device])->assertUnprocessable();
         $device += ['serial' => 'SN1', 'certificate' => 'HC1', 'calibratedOn' => '2026-01-01', 'calibrationDate' => '2026-02-01'];
         $save([$device, $device])->assertUnprocessable();
@@ -352,7 +399,8 @@ final class ProjectIntegrityTest extends TestCase
         $send = fn ($day) => $this->requestProject('measures', ['job' => $job, 'revision' => 1, 'rows' => [$measure + ['times' => [$day.'T08:00', $day.'T10:00', $day.'T12:00']]]]);
         $send('2026-02-02')->assertUnprocessable();
         $send('2026-02-01')->assertOk();
-        $save([])->assertOk();
+        $save([])->assertConflict();
+        $save([], 1)->assertOk();
         $this->requestProject('open', compact('job'))->assertJsonPath('measures.0.payload.device.serial', 'SN1');
     }
 
@@ -786,5 +834,43 @@ final class ProjectIntegrityTest extends TestCase
             ->assertJsonPath('project.company_rep', 'Ông TRẦN TÍN THÂM')
             ->assertJsonPath('jobs.0.job.description', '- Vận hành đầu máy tạo sóng.')
             ->assertJsonPath('jobs.0.job.characteristics', 'Đứng vận hành máy ca 8 giờ.');
+    }
+
+    public function test_group_c_device_is_verified_and_attached_to_group_c_survey_answer(): void
+    {
+        $job = $this->createJob();
+        $this->requestProject('workers', ['job' => $job, 'revision' => 1, 'rows' => [$this->roster()[0]]])->assertOk();
+        $worker = (int) $this->requestProject('open', compact('job'))->assertOk()->json('workers.0.id');
+        $device = [
+            'name' => 'Thước đo góc',
+            'code' => 'TBC1',
+            'group' => 'C',
+            'status' => 'Đạt hiệu chuẩn',
+            'serial' => 'SNC1',
+            'certificate' => 'HCC1',
+            'calibratedOn' => '2026-01-01',
+            'calibrationDate' => '2026-12-31',
+        ];
+        $this->requestProject('sharedCatalog', ['sub' => 'devices', 'devices' => [$device], 'revision' => 0])->assertOk();
+
+        $this->requestProject('save', [
+            'job' => $job,
+            'worker' => $worker,
+            'revision' => 0,
+            'done' => false,
+            'form' => [
+                'times' => ['2026-04-01T08:00', '2026-04-01T10:00', '2026-04-01T12:00'],
+                'note' => 'Khảo sát nhóm C',
+                'answers' => [
+                    '21.2' => ['value' => 10, 'deviceCode' => 'TBC1'],
+                ],
+            ],
+        ])->assertOk();
+
+        $saved = $this->requestProject('survey', ['job' => $job, 'worker' => $worker])
+            ->assertOk()
+            ->json('worker.payload.answers');
+        $this->assertSame('TBC1', $saved['21.2']['deviceCode'] ?? null);
+        $this->assertSame('SNC1', $saved['21.2']['device']['serial'] ?? null);
     }
 }

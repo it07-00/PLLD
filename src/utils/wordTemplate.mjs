@@ -1,3 +1,4 @@
+import { vietnamDateTime } from './datetime.mjs'
 import { factorCount, verifySummary } from './observation.mjs'
 import { fmt } from './occupationFormat.mjs'
 
@@ -173,14 +174,18 @@ function nationalHeaderBlock(agency, reportNumber, dateLine) {
   )
 }
 
+function vnDateLine(value = new Date()) {
+  const [year, month, day] = vietnamDateTime(value).date.split('-')
+  return `Thành phố Hồ Chí Minh, ngày ${day} tháng ${month} năm ${year}`
+}
+
 function buildIntroSection(project, meta, devices) {
   const agency = (project.agency || DEFAULT_AGENCY).trim()
   const agencyRep = (project.agency_rep || '—').trim()
   const agencyTitle = (project.agency_rep_title || '—').trim()
   const agencyAddress = (project.agency_address || '—').trim()
   const agencyPhone = (project.agency_phone || '—').trim()
-  const now = new Date()
-  const dateLine = `Thành phố Hồ Chí Minh, ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}`
+  const dateLine = vnDateLine()
 
   let out = nationalHeaderBlock(agency, project.report_number, dateLine)
   out += para('Căn cứ Bộ luật Lao động 2019 số 45/2019/QH14; Luật An toàn Vệ sinh Lao động 2015.', { before: 120, after: 60 })
@@ -229,7 +234,7 @@ function buildIntroSection(project, meta, devices) {
   if (Array.isArray(devices) && devices.length > 0) {
     out += para('2.6. Danh mục thiết bị hiệu chuẩn sử dụng trong đợt khảo sát:', { bold: true, keepNext: true })
     for (const d of devices) {
-      const parts = [d.code, d.name, d.serial ? `Serial: ${d.serial}` : '', d.validUntil ? `Hiệu lực HC: ${d.validUntil}` : ''].filter(Boolean)
+      const parts = [d.code, d.name, d.serial ? `Serial: ${d.serial}` : '', d.calibrationDate ? `Hiệu lực HC: ${d.calibrationDate}` : ''].filter(Boolean)
       out += para(`- ${parts.join(' · ')}`)
     }
   }
@@ -376,8 +381,7 @@ function buildJobSheet(item, index, project) {
 
 function buildSummarySection(jobs, project) {
   const agency = (project.agency || DEFAULT_AGENCY).trim()
-  const now = new Date()
-  const dateLine = `Thành phố Hồ Chí Minh, ngày ${String(now.getDate()).padStart(2, '0')} tháng ${String(now.getMonth() + 1).padStart(2, '0')} năm ${now.getFullYear()}`
+  const dateLine = vnDateLine()
 
   let out = para('', { before: 0, after: 0, line: 20, size: 2, pageBreakBefore: true })
   out += nationalHeaderBlock(agency, project.report_number, dateLine)

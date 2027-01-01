@@ -81,7 +81,12 @@ export default function ReactionTest({ kind, onComplete, onProgress, initialStat
   }, [cancel, changePhase])
 
   useEffect(() => {
-    const keydown = event => { if (event.code === 'Space') { event.preventDefault(); if (!event.repeat) press() } }
+    const keydown = event => {
+      if (event.code === 'Space' && ['waiting', 'active'].includes(phaseRef.current)) {
+        event.preventDefault()
+        if (!event.repeat) press()
+      }
+    }
     const pause = () => { if (['preparing', 'waiting', 'active'].includes(phaseRef.current)) { cancel(); changePhase('paused') } }
     const visibility = () => { if (document.hidden) pause() }
     window.addEventListener('keydown', keydown)

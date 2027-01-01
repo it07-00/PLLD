@@ -84,7 +84,10 @@ def exercise_projects(api, password):
     change('calculate','reviewer',plan=plan)
     x=j('open')
     assert x['job']['state']=='calculated',x['check']['errors']
-    assert x['check']['lines'][0]['value']==2 and x['check']['level']=='II'
+    # Two equal exposures at C/G = 1 and 3 give C/G = 2, excess = 1.
+    dust = x['check']['lines'][0]
+    assert (dust['code'], dust['ratio'], dust['value'], dust['base']) == ('4', 2, 1, 3)
+    assert x['check']['level']=='II'
     plan[1]['supplementaryCodes'] = ['14.2']
     change('calculate', 'reviewer', plan=plan, expect=409)
     change('return','reviewer',note='Bổ sung mã tham khảo')
@@ -463,10 +466,18 @@ def verify_reports(page, ui):
     import openpyxl, fitz, docx
     ui.locator('.oc-report').last.wait_for()
     with tempfile.TemporaryDirectory() as tmp:
-        for i in range(10):
+        with page.expect_download(timeout=20000) as info:
+            ui.get_by_role('button', name='Xuất Word mẫu', exact=True).click()
+        template = Path(tmp)/'project.docx'
+        info.value.save_as(template)
+        doc = docx.Document(template)
+        assert doc.tables and 'ĐƠN VỊ KIỂM THỬ' in ' '.join(p.text for p in doc.paragraphs)
+        reports = ui.locator('.oc-report').filter(has=page.locator('.oc-fmt-xlsx'))
+        assert reports.count() == 11
+        for i in range(reports.count()):
             for k,ext in enumerate(['docx','xlsx','pdf']):
                 with page.expect_download(timeout=20000) as info:
-                    ui.locator('.oc-report').nth(i).get_by_role('button').nth(k).click()
+                    reports.nth(i).locator('.oc-fmt-' + ext).click()
                 file=Path(tmp)/f'{i}.{ext}'
                 info.value.save_as(file)
                 assert info.value.suggested_filename.endswith('.'+ext)
@@ -488,4 +499,4 @@ def verify_reports(page, ui):
                     assert 'Chỉ tiêu tham khảo' in ' '.join(content.split()) and '14.2' in content, (i, ext)
                 if i == 5:
                     assert '14.2' not in content and '14.1' in content
-    print('10 reports × 3 file types verified')
+    print('Project Word template and 11 reports × 3 file types verified')

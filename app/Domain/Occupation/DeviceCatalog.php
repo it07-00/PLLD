@@ -50,7 +50,7 @@ final class DeviceCatalog
     {
         unset($row['device']);
         $code = field($row, 'deviceCode', 40, false);
-        if ($code === '' || ($group === 'B' && ! empty($row['status']))) {
+        if ($code === '' || (in_array($group, ['B', 'C'], true) && ! empty($row['status']))) {
             unset($row['deviceCode']);
 
             return $row;

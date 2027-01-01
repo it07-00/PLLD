@@ -29,7 +29,7 @@ final class AssessmentPlan
     {
         $settings = [];
         if (isset($row['limit']) && $row['limit'] !== '') {
-            $settings['limit'] = numberOf($row['limit'], 1, 1440);
+            $settings['limit'] = numberOf($row['limit'], 0.000001, 1440);
         }
         if (isset($row['reference']) && $row['reference'] !== '') {
             $settings['reference'] = field($row, 'reference', 500, false);

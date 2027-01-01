@@ -152,12 +152,22 @@ const display = v => String(v).replace('.', ',')
 
 // Preview the numeric bands from the job snapshot. PHP validates and scores on save.
 function matches(band, value) {
-  const m = band.replace(/\s/g, '').replaceAll(',', '.').match(/^([<>≤]?)(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?$/)
+  const s = String(band || '').replace(/\s/g, '').replaceAll(',', '.').replaceAll('Tới', '≤').replaceAll('Dưới', '<')
+  if (!s) return false
+  const m = s.match(/^([<>≤≥]?)(-?\d+(?:\.\d+)?)(?:-([<>]?)(-?\d+(?:\.\d+)?))?$/)
   if (!m) return false
-  const lo = Number(m[2])
-  if (m[1] === '<') return value < lo
-  if (m[1] === '≤') return value <= lo
-  return (m[1] === '>' ? value > lo : value >= lo) && (m[3] ? value <= Number(m[3]) : m[1] === '>' || value === lo)
+  const a = Number(m[2])
+  const b = m[4] !== undefined ? Number(m[4]) : null
+  const ok = m[1] === '>' ? value > a
+    : m[1] === '<' ? value < a
+    : m[1] === '≤' ? value <= a
+    : m[1] === '≥' ? value >= a
+    : b === null ? value === a : (a <= b ? value >= a : value <= a)
+  if (!ok) return false
+  if (b === null) return true
+  if (m[3] === '<') return value < b
+  if (m[3] === '>') return value > b
+  return a <= b ? value <= b : value >= b
 }
 
 export function averageLabel(code, mode) {

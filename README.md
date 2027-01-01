@@ -18,6 +18,8 @@ Hệ thống tổ chức theo kiến trúc **Không gian làm việc hai cấp (
   - Khảo sát viên vào **Việc của tôi** tại `/?page=tasks`. Chọn **Tiếp tục** để mở đúng người và nghề đang nhập. Trang `/viec-cua-toi` vẫn hỗ trợ lọc theo ca và chuyển sang người tiếp theo cùng ca sau khi hoàn tất.
   - Các thành viên dự án khác vào `/?page=projects`, cũng có thể mở trực tiếp `/du-an`. Tài khoản chưa tham gia dự án vào trang tổng quan. Phiếu và bản nháp được lưu trên máy chủ.
   - Mục **Dữ liệu & Sao lưu** tại `/?page=data` dùng cho hồ sơ đo lẻ và cài đặt cá nhân. Để lưu trọn dự án và phiếu nghề, cần sao lưu cơ sở dữ liệu máy chủ theo hướng dẫn triển khai.
+  - Tại cùng địa chỉ, nhân viên vào **Phiên nháp** để nhập tệp `plld-draft` phiên bản 1 và tiếp tục bài đo. Phiên thuộc tài khoản đang đăng nhập. Nếu đã có phiên khác hoặc mã hồ sơ trùng, máy chủ từ chối ghi đè. Chỉ quản trị viên được nhập hoặc sửa hồ sơ đo lẻ đã lưu.
+  - Khi lưu khảo sát gặp lỗi 419, trang thử lấy lại mã CSRF một lần. Giữ trang đang mở và đăng nhập lại đúng tài khoản nếu được yêu cầu. Nếu người khác đã sửa phiếu hoặc thông tin người lao động, đối chiếu bản trên máy chủ trước khi lưu lại.
 - **Cấp 2 — Không gian làm việc riêng từng dự án (`/?project=<id>`):**
   - Sáu bước gồm **Khởi tạo → Thu thập → Kiểm tra → Phân loại → Phê duyệt → Báo cáo**. Khởi tạo gồm nghề và phương án đánh giá. Thu thập gồm người lao động, thời gian và ba nhóm A, B, C.
   - Nhóm B tích hợp công cụ đo phản xạ thị giác, thính giác, trí nhớ và chú ý Schulte 5×5. Có thể xuất Word, Excel, PDF và Phụ lục II từ bước Báo cáo.
@@ -27,7 +29,8 @@ Hệ thống tổ chức theo kiến trúc **Không gian làm việc hai cấp (
 
 - **Strict Eloquent & DB Guardrails:** Kích hoạt `Model::shouldBeStrict()` trên môi trường phát triển/kiểm thử (chặn triệt để lỗi N+1 lazy loading, gán thừa thuộc tính hoặc đọc cột không tồn tại) và `DB::prohibitDestructiveCommands()` trên production.
 - **Security Headers & Request Correlation:** Mọi phản hồi HTTP gắn `X-Request-Id` (đồng bộ ngữ cảnh log), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy` và `Permissions-Policy`.
-- **Rate Limiting & Session Revocation:** Giới hạn chống dò mật khẩu (`8 lần/phút` theo IP + tài khoản), giới hạn tần suất API (`180 yêu cầu/phút`), thu hồi tức thời phiên Web lẫn Desktop qua Sanctum marker khi khóa tài khoản hoặc đổi mật khẩu.
+- **Giới hạn nội bộ trong 60 giây**. Đăng nhập sai tối đa 8 lần theo tài khoản và 40 lần theo địa chỉ IP. Khi đổi mật khẩu, giới hạn riêng là 5 lần nhập sai mật khẩu hiện tại theo tài khoản. Giới hạn API là 180 yêu cầu/phút. Khi khóa tài khoản hoặc đổi mật khẩu, hệ thống thu hồi các phiên cũ qua Sanctum.
+- **Logo và báo cáo**. Chỉ dùng PNG, JPEG, GIF hoặc WebP tối đa 2.000.000 byte. Trang làm việc áp dụng CSP và bỏ qua logo SVG cũ khi hiển thị. Việc mở trang không ghi lại cài đặt đã lưu.
 - **Chẩn đoán sức khỏe hệ thống:** Lệnh `php artisan plld:doctor` (hỗ trợ `--json`) tự động kiểm tra PHP runtime, khóa bảo mật, kết nối CSDL & 13 bảng nghiệp vụ, tính toàn vẹn 54 chỉ tiêu Thông tư `03/2025`, quyền ghi thư mục và manifest giao diện.
 
 ## Phát triển từ mã nguồn
@@ -80,6 +83,8 @@ Mở **Phê duyệt → Phê duyệt chuyên môn** trong nghề đang xử lý.
 
 **Riêng hồ sơ** gắn với chỉ tiêu, nguồn, phiên bản phiếu, dữ liệu, thời gian và căn cứ đại diện. Thay nguồn cần kiểm tra lại. Ví dụ 85,5 nhịp/phút giữ nguyên số gốc, không mặc định tra 86. Chỉ mức 3 hoặc 4 được đưa ra để xem xét. Điểm sau quyết định vẫn qua bước điều chỉnh thời gian.
 
+**Đối chiếu tư thế 21.4**. [Phụ lục I của Thông tư 03/2025/TT-BLĐTBXH](https://congbao.chinhphu.vn/van-ban/thong-tu-so-03-2025-tt-bldtbxh-44170/54874.htm) mô tả các mốc 30°, 60°, 90° và tỷ lệ thời gian trong ca. Khi có góc và số phút, phần mềm kiểm tra mức do người khảo sát chọn. Quy ước kiểm tra nội bộ tách nhánh trên 30° đến 60° để tránh khớp lặp với nhánh đến 30°. Góc trên 60° và dưới 90° cần xin ý kiến chuyên môn. Phần mềm không tự quy về 90° hoặc tự chọn điểm khi nhiều mô tả thời gian cùng khớp.
+
 **Quy tắc chung** có phiên bản theo đúng nội dung và phiên bản chỉ tiêu, giá trị đối chiếu, cách tổng hợp và điều kiện đo tương ứng. Quy tắc có hiệu lực cho hồ sơ nghề mới trên toàn hệ thống từ ngày đã chọn theo giờ Việt Nam và sau khi ban hành. Mỗi hồ sơ giữ phiên bản có hiệu lực khi tạo, kể cả khi nhân bản dự án hoặc lập phiên bản nghề mới. Để áp dụng cho hồ sơ nguồn đang chờ, cần duyệt riêng. Có thể đề xuất phiên bản kế tiếp từ một hồ sơ nháp có cùng trường hợp. Không nhập ngày hồi tố.
 
 Không cần di chuyển dữ liệu. Phân quyền, quyết định và phiên bản dùng các khóa `occ_expert:*` trong `plld_settings`, nhật ký dùng `occ_audit`. Sao lưu cả cơ sở dữ liệu khi chuyển máy chủ. Hồ sơ đã khóa tiếp tục dùng kết quả đã lưu.
@@ -109,7 +114,7 @@ npm.cmd test
 npm.cmd run build
 ```
 
-Kiểm thử tích hợp sau khi build cả hai giao diện. Cần Python, Playwright, Chrome, openpyxl, python-docx, PyMuPDF và MySQL 8 trên Windows. Đặt `MYSQL_BIN` nếu MySQL nằm ngoài đường dẫn mặc định trong `tests/online.py`. Kịch bản tạo MySQL tạm trên localhost, kiểm tra dữ liệu mẫu 1.500 người, sáu bước nghiệp vụ, lưu nháp khi có mạng trở lại và 10 báo cáo ở ba định dạng trên mỗi giao diện. Phần desktop chạy HTML đã build bằng Chrome với API tạm.
+Kiểm thử tích hợp sau khi build cả hai giao diện. Cần Python, Playwright, Chrome, openpyxl, python-docx, PyMuPDF và MySQL 8 trên Windows. Đặt `MYSQL_BIN` nếu MySQL nằm ngoài đường dẫn mặc định trong `tests/online.py`. Kịch bản tạo MySQL tạm trên localhost, kiểm tra dữ liệu mẫu 1.500 người, sáu bước nghiệp vụ, lưu nháp khi có mạng trở lại và 11 báo cáo ở ba định dạng cùng mẫu Word toàn dự án trên mỗi giao diện. Phần desktop chạy HTML đã build bằng Chrome với API tạm.
 
 ```powershell
 $env:QA_BROWSER='1'
@@ -117,6 +122,19 @@ $env:QA_WORKFLOW='1'
 $env:QA_DESKTOP='1'
 $env:PYTHONIOENCODING='utf-8'
 python -Bu tests/online.py
+```
+
+### Kiểm thử phê duyệt chuyên môn trên Chrome
+
+Sau khi build, chạy riêng kịch bản dưới đây trong PowerShell. Kịch bản dùng MySQL tạm, tạo phiếu và bộ đo giả, đăng nhập bảy tài khoản trong bảy phiên Chrome độc lập. Kịch bản kiểm tra khôi phục khi gặp 419, đăng nhập lại giữa lúc lưu phiếu, nhập phiên nháp của nhân viên và cả hai phạm vi duyệt, quyền ban hành, hồ sơ trước và sau thời điểm ban hành, chữ ký khóa hồ sơ, tệp Word và Excel. Dữ liệu kiểm thử được xóa cùng máy chủ tạm khi kết thúc.
+
+```powershell
+$env:QA_EXPERT='1'
+try {
+    python -X utf8 -Bu tests/online.py
+} finally {
+    Remove-Item Env:QA_EXPERT
+}
 ```
 
 ## Vận hành hồ sơ đánh giá

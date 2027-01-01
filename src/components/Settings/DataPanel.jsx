@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ArchiveRestore, CircleAlert, DatabaseBackup, Download, FileJson, FolderOpen, HardDrive, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { Button, Card } from '../UI/UI'
+import TestRunner from '../NewTest/TestRunner'
 import { useToast } from '../UI/Toast'
 import { downloadJSON } from '../../store/exports'
 import { newId } from '../../utils/session.mjs'
@@ -58,7 +59,7 @@ function Preview({ action, close, run, busy, onImport }) {
   const summary = useMemo(() => !source.draft && previewBackup(source.records, current, filters), [source, current, filters])
   const count = source.draft ? 1 : summary.added.length + (restore ? summary.trash.length : 0)
   const invalid = filters.from && filters.to && filters.from > filters.to
-  const apply = () => onImport(source.draft ? { draft: source.draft } : {
+  const apply = () => onImport(source.draft ? { draft: source.draft, draftRevision: action.draftRevision } : {
     records: summary.added, restore: restore ? references(summary.trash) : [],
     settings: preferences ? source.settings : null, settingsRevision,
   })
@@ -116,7 +117,10 @@ function Backups({ api, admin, busy, run, ask, hasSession }) {
 
   async function create() {
     createId.current ??= newId()
-    const { backup } = await api('backup_create', { id: createId.current })
+    const { backup } = await api('backup_create', { id: createId.current }).catch(error => {
+      if (error.status === 409) createId.current = null
+      throw error
+    })
     createId.current = null
     setCopies(list => [backup, ...list.filter(item => item.id !== backup.id)])
     return 'Đã sao lưu ' + backup.count + ' hồ sơ trên máy chủ lúc ' + formatTime(backup.exportedAt) + '.'
@@ -126,7 +130,9 @@ function Backups({ api, admin, busy, run, ask, hasSession }) {
     if (hasSession) throw new Error('Hãy hoàn tất phiên đang dở trước khi khôi phục.')
     const current = await api('workspace')
     if (current.draft.value) throw new Error('Tài khoản đang có phiên nháp trên máy chủ. Hãy tải lại và hoàn tất phiên trước.')
-    ask({ title: 'Xem trước khôi phục', source, current: current.records, settingsRevision: current.settings.revision, name })
+    if (source.draft && current.records.some(r => String(r.id) === source.draft.id)) throw new Error('Mã phiên này đã có hồ sơ trên máy chủ.')
+    ask({ title: 'Xem trước khôi phục', source, current: current.records, settingsRevision: current.settings.revision,
+      draftRevision: current.draft.revision, name })
   }
 
   function openFile(file) {
@@ -190,7 +196,7 @@ function Backups({ api, admin, busy, run, ask, hasSession }) {
   </div>
 }
 
-export default function DataPanel({ api, admin, records, archived, onImport, mutate, hasSession, loading, onBusy }) {
+export default function DataPanel({ api, admin, records, archived, onImport, mutate, draft, writer, reload, loading, onBusy }) {
   const [tab, setTab] = useState('backups')
   const [pending, setPending] = useState('')
   const [action, setAction] = useState(null)
@@ -200,6 +206,23 @@ export default function DataPanel({ api, admin, records, archived, onImport, mut
   const busy = pending || (loading ? 'Đang tải…' : '')
   const close = () => { setAction(null); setProblem('') }
   const ask = next => { setProblem(''); setAction(next) }
+  const hasSession = !!draft
+
+  const saveProgress = (results, progress) => {
+    writer.save({ ...draft, results, progress }).catch(err => setProblem(err.message))
+  }
+  const finish = tests => run('Đang lưu kết quả…', async () => {
+    const now = new Date()
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString()
+    await writer.finish({ id: draft.id, worker: draft.worker, tests,
+      date: local.slice(0, 10), time: local.slice(11, 16), createdAt: now.toISOString() })
+    await reload()
+    return 'Đã lưu kết quả lên máy chủ.'
+  }, true)
+  const pause = () => run('Đang lưu phiên…', async () => {
+    await writer.flush()
+    await reload()
+  }, true)
 
   async function run(label, task, dismiss = false) {
     if (lock.current || loading) return
@@ -228,10 +251,17 @@ export default function DataPanel({ api, admin, records, archived, onImport, mut
       {problem && <CircleAlert size={18} />}{problem || pending}
       {!pending && <button className={styles.icon} aria-label="Đóng thông báo" onClick={close}><X size={16} /></button>}
     </div>}
+    {draft && tab === 'backups' && <Card className={styles.primary}>
+      <h2>Phiên nháp · {draft.worker.name}</h2>
+      <p>{draft.worker.companyName} · {draft.worker.timeline}</p>
+      <Button disabled={!!busy} onClick={() => ask({ title: 'Tiếp tục phiên · ' + draft.worker.name, resume: true })}>Tiếp tục phiên</Button>
+    </Card>}
     {tab === 'backups' ? <Backups {...{ api, admin, run, ask, hasSession }} busy={!!busy} /> :
       <RecordManager key={tab} trash={tab === 'trash'} rows={tab === 'trash' ? archived : records} ask={ask} mutate={mutate} busy={!!busy} />}
-    {action && <Dialog title={action.title} busy={!!busy} close={close} problem={problem}>
-      {action.source ? <Preview {...{ action, close, run, busy, onImport }} /> : <Confirmation {...{ action, close, run, busy }} />}
+    {action && <Dialog title={action.title} busy={!!busy} close={action.resume ? pause : close} problem={problem}>
+      {action.resume ? draft && <TestRunner selectedTests={draft.worker.selectedTests}
+        initialResults={draft.results} initialProgress={draft.progress} onProgress={saveProgress} onComplete={finish} />
+        : action.source ? <Preview {...{ action, close, run, busy, onImport }} /> : <Confirmation {...{ action, close, run, busy }} />}
     </Dialog>}
   </section>
 }

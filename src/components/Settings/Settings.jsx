@@ -3,7 +3,7 @@ import { Card, Button, Input } from '../UI/UI'
 import { useToast } from '../UI/Toast'
 import DataPanel from './DataPanel'
 import History from '../History/History'
-import { normalizeWorker } from '../../utils/records.mjs'
+import { normalizeWorker, rasterLogo } from '../../utils/records.mjs'
 import {
   ShieldCheck,
   LogOut,
@@ -55,7 +55,7 @@ export default function Settings({
 }) {
   const isAdmin = authUser?.role === 'admin'
   const [activeTab, setActiveTab] = useState(
-    new URLSearchParams(location.search).get('page') === 'data' && isAdmin
+    new URLSearchParams(location.search).get('page') === 'data'
       ? 'data'
       : authUser
         ? 'account'
@@ -95,14 +95,19 @@ export default function Settings({
 
   const handleLogo = e => {
     const file = e.target.files[0]
+    e.target.value = ''
     if (!file) return
     if (file.size > 2000000) return setSaveError('Logo tối đa 2 MB.')
-    if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) {
-      setSaveError('Chọn ảnh PNG, JPEG, WebP, GIF hoặc SVG')
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      setSaveError('Chọn ảnh PNG, JPEG, WebP hoặc GIF')
       return
     }
     const reader = new FileReader()
-    reader.onload = ev => updateSetting('logo', ev.target.result)
+    reader.onload = ev => {
+      if (!rasterLogo(ev.target.result)) return setSaveError('Nội dung ảnh không hợp lệ.')
+      setSaveError('')
+      updateSetting('logo', ev.target.result)
+    }
     reader.onerror = () => setSaveError('Không đọc được ảnh logo')
     reader.readAsDataURL(file)
   }
@@ -136,9 +141,9 @@ export default function Settings({
     ...(!authUser || isAdmin
       ? [
           { key: 'general', label: 'Đơn vị & Biểu mẫu', icon: Building2 },
-          { key: 'data', label: 'Dữ liệu & Sao lưu', icon: Database },
         ]
       : []),
+    { key: 'data', label: isAdmin ? 'Dữ liệu & Sao lưu' : 'Phiên nháp', icon: Database },
     ...(records.length > 0 && (!authUser || isAdmin)
       ? [{ key: 'legacy', label: `Kho hồ sơ đo lẻ (${records.length})`, icon: ClipboardList }]
       : []),
@@ -310,7 +315,7 @@ export default function Settings({
                   </Button>
                   <span className={styles.logoHelp}>Nếu để trống, hệ thống sử dụng logo Môi Trường Bảo Châu mặc định.</span>
                 </div>
-                <input ref={fileRef} type="file" accept="image/*" onChange={handleLogo} style={{ display: 'none' }} />
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleLogo} style={{ display: 'none' }} />
               </div>
             </div>
 
@@ -349,7 +354,7 @@ export default function Settings({
               return false
             }
           } : null}
-          onUpdate={r => tools.mutate('edit', [r], { worker: normalizeWorker(r.worker) })}
+          onUpdate={tools.admin ? r => tools.mutate('edit', [r], { worker: normalizeWorker(r.worker) }) : undefined}
         />
       )}
     </div>

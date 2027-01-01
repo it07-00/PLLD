@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseBackup, previewBackup, readBackup, references, selectRecords } from './backup.mjs'
+import { rasterLogo } from './records.mjs'
+
+test('logos reject SVG, including a file mislabeled as PNG', () => {
+  const bytes = btoa('<svg/>')
+  for (const type of ['svg+xml', 'png', 'jpeg', 'webp', 'gif']) {
+    assert.equal(rasterLogo('data:image/' + type + ';base64,' + bytes), false)
+  }
+  assert.equal(rasterLogo('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+x1ZkAAAAASUVORK5CYII='), true)
+})
 
 function record(id, companyName = 'Công ty A', name = 'Đỗ Minh') {
   return { id, worker: { name, companyName }, date: '2026-12-24', time: '08:15', tests: { memory: { score: 0 } } }

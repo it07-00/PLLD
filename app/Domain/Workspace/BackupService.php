@@ -18,16 +18,29 @@ final class BackupService
             $prefix = 'backup:'.$user->id.':';
             $meta = 'backup-meta:'.$user->id.':';
             $settingsId = 'preferences:'.$user->id;
+            // All writers (including preferences) take the same owner lock first.
+            $user->newQuery()->lockForUpdate()->findOrFail($user->id);
             if ($action === 'backups') {
                 $backups = DB::table('plld_settings')->where('id', 'like', $meta.'%')->orderByDesc('server_updated_ms')->orderByDesc('id')
                     ->pluck('payload')->map(fn ($raw) => json_decode($raw, true, 512, JSON_THROW_ON_ERROR)['value'])->all();
 
                 return compact('backups');
             }
-            $user->newQuery()->lockForUpdate()->findOrFail($user->id);
             $id = $input['id'] ?? '';
             checkInput(is_string($id) && preg_match('/^[a-zA-Z0-9-]{12,36}$/D', $id), 'Mã bản sao không hợp lệ.');
+            $removed = 'backup-gone:'.$user->id.':'.$id;
+            $slots = DB::table('plld_settings')->whereIn('id', [$prefix.$id, $meta.$id, $removed])
+                ->orderBy('id')->lockForUpdate()->pluck('id');
+            if ($slots->contains($removed)) {
+                if ($action === 'backup_create') {
+                    conflict();
+                }
+                throw new DomainException('Bản sao đã bị xóa. Hãy tải lại danh sách.', 404);
+            }
             $info = $this->store->readSlot($meta.$id)['value'];
+            if ($slots->count() !== ($info ? 2 : 0)) {
+                throw new DomainException('Bản sao không đầy đủ. Không thể ghi đè.', 409);
+            }
             if ($action === 'backup_create') {
                 // Retrying a timed-out request with the same ID must not replace the first copy.
                 if (! $info) {
@@ -53,11 +66,14 @@ final class BackupService
                 if (DB::table('plld_settings')->whereIn('id', [$meta.$id, $prefix.$id])->delete() !== 2) {
                     conflict();
                 }
+                // Keep only the consumed request ID. A delayed retry must not recreate the copy.
+                $this->store->writeSlot($removed, null, $id);
 
                 return [];
             }
             $backup = $this->store->readSlot($prefix.$id)['value'];
-            checkInput($backup && count($backup['records']) === $info['count'], 'Bản sao không đầy đủ.');
+            checkInput(is_array($backup['records'] ?? null) && count($backup['records']) === $info['count']
+                && $backup['exportedAt'] === $info['exportedAt'], 'Bản sao không đầy đủ.');
 
             return compact('backup');
         }, 3);

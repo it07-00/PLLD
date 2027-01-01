@@ -35,7 +35,7 @@ final class WorkspaceActions
         if (! in_array($action, self::RECORDS, true)) {
             throw new DomainException('Thao tác hồ sơ không hợp lệ.', 404);
         }
-        if (in_array($action, ['archive', 'restore', 'assign', 'import', 'purge'], true)) {
+        if (in_array($action, ['edit', 'archive', 'restore', 'assign', 'import', 'purge'], true)) {
             Gate::forUser($user)->authorize('admin');
         }
 

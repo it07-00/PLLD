@@ -28,7 +28,7 @@ export default function Reports({job,wid,project,workers,request,run}){
       let after=0
       while(true){
         const {rows}=await request('reportPage',{after})
-        for(const r of rows)Object.assign(people.get(r.worker),r)
+        for(const r of rows){const person=people.get(r.worker);if(person)Object.assign(person,r)}
         if(rows.length<50)break
         after=rows.at(-1).worker
       }

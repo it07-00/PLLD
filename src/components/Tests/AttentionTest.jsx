@@ -29,6 +29,7 @@ export default function AttentionTest({ onComplete, onProgress, initialState, co
   const startRef = useRef(0)
   const accRef = useRef(initialState?.elapsedMs || 0)
   const tickRef = useRef(null)
+  const wrongTimerRef = useRef(null)
   const notify = useRef(onProgress)
   notify.current = onProgress
 
@@ -88,6 +89,13 @@ export default function AttentionTest({ onComplete, onProgress, initialState, co
     }
   }, [phase, stopTicker])
 
+  useEffect(() => () => {
+    if (wrongTimerRef.current) {
+      clearTimeout(wrongTimerRef.current)
+      wrongTimerRef.current = null
+    }
+  }, [])
+
   const handleCellClick = num => {
     if (phase !== 'running') return
     if (num === target) {
@@ -106,7 +114,11 @@ export default function AttentionTest({ onComplete, onProgress, initialState, co
     } else if (num > target) {
       setErrors(e => e + 1)
       setWrongCell(num)
-      setTimeout(() => setWrongCell(c => (c === num ? null : c)), 320)
+      if (wrongTimerRef.current) clearTimeout(wrongTimerRef.current)
+      wrongTimerRef.current = setTimeout(() => {
+        wrongTimerRef.current = null
+        setWrongCell(c => (c === num ? null : c))
+      }, 320)
     }
   }
 

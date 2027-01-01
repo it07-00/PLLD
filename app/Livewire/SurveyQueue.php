@@ -68,11 +68,12 @@ class SurveyQueue extends Component
         $shifts = (clone $base)->distinct()->orderBy('w.shift')->pluck('w.shift');
         $base->when($this->shift !== '', fn ($q) => $q->where('w.shift', $this->shift));
         $counts = (clone $base)->selectRaw('COUNT(*) as total, COALESCE(SUM(s.done),0) as done')->first();
-        $term = '%'.trim($this->query).'%';
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($this->query));
+        $term = '%'.$escaped.'%';
         $people = $base->when(! $this->all, fn ($q) => $q->where('s.done', false)->whereNotIn('j.state', ['approved', 'confirmed']))
             ->when(trim($this->query) !== '', fn ($q) => $q->where(fn ($q) => $q->where('w.name', 'like', $term)->orWhere('w.code', 'like', $term)))
             ->select(['w.id', 'w.code', 'w.name', 'w.shift', 'w.job', 'j.name as title', 'j.site', 's.revision', 's.done', 's.modified', 'j.state'])
-            ->orderBy('s.done')->orderByRaw('case when s.revision > 0 then 0 else 1 end')
+            ->orderBy('s.done')->orderByRaw('case when s.modified is not null then 0 else 1 end')
             ->orderByDesc('s.modified')->orderBy('w.id')->paginate(20);
 
         return view('livewire.survey-queue', compact('projects', 'current', 'jobs', 'shifts', 'counts', 'people'));

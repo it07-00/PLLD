@@ -17,10 +17,10 @@ function postureMatches(int $level, float $angle, float $percent): bool
     }
 
     return match ($level) {
-        2 => ($angle <= 30 && $percent < 50) || ($angle <= 60 && $percent < 25),
-        3 => ($angle <= 30 && $percent <= 50) || ($angle <= 60 && $percent <= 25),
-        4 => ($angle <= 30 && $percent > 50) || ($angle <= 60 && $percent <= 50) || ($angle === 90.0 && $percent <= 25),
-        5 => ($angle <= 60 && $percent > 50) || ($angle === 90.0 && $percent <= 50),
+        2 => ($angle <= 30 && $percent < 50) || ($angle > 30 && $angle <= 60 && $percent < 25),
+        3 => ($angle <= 30 && $percent <= 50) || ($angle > 30 && $angle <= 60 && $percent <= 25),
+        4 => ($angle <= 30 && $percent > 50) || ($angle > 30 && $angle <= 60 && $percent <= 50) || ($angle === 90.0 && $percent <= 25),
+        5 => ($angle > 30 && $angle <= 60 && $percent > 50) || ($angle === 90.0 && $percent <= 50),
         6 => $angle === 90.0 && $percent > 50,
         default => false,
     };

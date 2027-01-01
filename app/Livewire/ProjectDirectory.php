@@ -70,7 +70,8 @@ class ProjectDirectory extends Component
 
     public function render()
     {
-        $term = '%'.trim($this->query).'%';
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($this->query));
+        $term = '%'.$escaped.'%';
         $state = $this->state;
         $visible = Project::visibleTo(auth()->user());
         if ($this->mode === 'companies') {

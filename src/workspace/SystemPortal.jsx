@@ -1,7 +1,7 @@
 import { deviceWarning, deviceText } from '../utils/measurement.mjs'
 import EnvironmentCatalog from './EnvironmentCatalog'
 import { copyPlanLabel } from '../utils/assessmentPlan.mjs'
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Card, Button, Input, Select, Modal, ConfirmModal } from '../components/UI/UI'
 import { useToast } from '../components/UI/Toast'
 import TestRunner from '../components/NewTest/TestRunner'
@@ -232,6 +232,7 @@ export default function SystemPortal({
   const [auditLoading, setAuditLoading] = useState(false)
   const [auditDetail, setAuditDetail] = useState(null)
   const [auditDetailBusy, setAuditDetailBusy] = useState(false)
+  const auditDetailSeqRef = useRef(0)
 
   // Schedule inline edit
   const [editSchedule, setEditSchedule] = useState(null)
@@ -272,16 +273,18 @@ export default function SystemPortal({
   }, [section])
 
   useEffect(() => {
+    let active = true
     if (section === 'catalog' && !sharedData) {
       api('occupation', { op: 'sharedCatalog' })
-        .then(setSharedData)
-        .catch(e => setErr(e.message))
+        .then(res => { if (active) setSharedData(res) })
+        .catch(e => { if (active) setErr(e.message) })
     }
     if (section === 'staff' && admin) {
       api('users')
-        .then(r => setUsers(r.users || []))
-        .catch(e => setErr(e.message))
+        .then(r => { if (active) setUsers(r.users || []) })
+        .catch(e => { if (active) setErr(e.message) })
     }
+    return () => { active = false }
   }, [section, admin, api, sharedData])
 
   useEffect(() => {
@@ -300,9 +303,6 @@ export default function SystemPortal({
       .then(res => {
         if (!active) return
         setTaskData(res)
-        if (!taskFilter.project && res.currentProjectId) {
-          setTaskFilter(f => ({ ...f, project: Number(res.currentProjectId) }))
-        }
       })
       .catch(e => {
         if (active) setErr(e.message)
@@ -1640,8 +1640,8 @@ export default function SystemPortal({
           editDeviceIdx !== null
             ? devices.map((item, i) => (i === editDeviceIdx ? newDevice : item))
             : [...devices, newDevice]
-        const res = await api('occupation', { op: 'sharedCatalog', sub: 'devices', devices: next })
-        setSharedData(s => ({ ...s, devices: res.devices }))
+        const res = await api('occupation', { op: 'sharedCatalog', sub: 'devices', revision: sharedData.devicesRevision, devices: next })
+        setSharedData(s => ({ ...s, devices: res.devices, devicesRevision: res.devicesRevision }))
         setNewDevice({ code: '', name: '', group: 'A', model: '', calibrationDate: '', status: 'Chưa xác minh' })
         toast.success(editDeviceIdx !== null ? 'Đã cập nhật thông tin thiết bị.' : 'Đã lưu thiết bị vào danh mục chuẩn dùng chung.')
         setEditDeviceIdx(null)
@@ -1658,8 +1658,8 @@ export default function SystemPortal({
       setBusy(true)
       setErr('')
       try {
-        const res = await api('occupation', { op: 'sharedCatalog', sub: 'rule', rule: editingSharedRule })
-        setSharedData(s => ({ ...s, rules: res.rules }))
+        const res = await api('occupation', { op: 'sharedCatalog', sub: 'rule', revision: sharedData.rulesRevision, rule: editingSharedRule })
+        setSharedData(s => ({ ...s, rules: res.rules, rulesRevision: res.rulesRevision }))
         setSelectedRule(editingSharedRule.code)
         setEditingSharedRule(null)
         toast.success('Đã cập nhật quy tắc chuẩn toàn hệ thống.')
@@ -1676,8 +1676,8 @@ export default function SystemPortal({
       setErr('')
       try {
         const next = devices.filter((_, i) => i !== idx)
-        const res = await api('occupation', { op: 'sharedCatalog', sub: 'devices', devices: next })
-        setSharedData(s => ({ ...s, devices: res.devices }))
+        const res = await api('occupation', { op: 'sharedCatalog', sub: 'devices', revision: sharedData.devicesRevision, devices: next })
+        setSharedData(s => ({ ...s, devices: res.devices, devicesRevision: res.devicesRevision }))
         setDeletingDeviceIdx(null)
         toast.success('Đã xóa thiết bị khỏi danh mục chuẩn.')
       } catch (error) {
@@ -2937,7 +2937,7 @@ export default function SystemPortal({
                         <tbody>
                           {tRows.map(w => {
                             const isDone = Number(w.done) === 1
-                            const hasDraft = Number(w.revision) > 0
+                            const hasDraft = !!w.modified
                             const isLocked = ['approved', 'confirmed'].includes(w.state)
                             const readOnlyView = isDone || isLocked
                             return (
@@ -3026,17 +3026,26 @@ export default function SystemPortal({
     const aRows = auditData?.rows || []
     const aPager = auditData?.pagination || { page: 1, lastPage: 1, total: 0 }
 
+    const closeAuditDetail = () => {
+      auditDetailSeqRef.current += 1
+      setAuditDetail(null)
+      setAuditDetailBusy(false)
+    }
+
     const openAuditDetail = async row => {
+      const seq = ++auditDetailSeqRef.current
       setAuditDetail({ ...row, data: null })
       setAuditDetailBusy(true)
       setErr('')
       try {
         const res = await api('occupation', { op: 'systemAuditDetail', id: row.id })
+        if (seq !== auditDetailSeqRef.current) return
         setAuditDetail(res.audit)
       } catch (e) {
+        if (seq !== auditDetailSeqRef.current) return
         setErr(e.message)
       } finally {
-        setAuditDetailBusy(false)
+        if (seq === auditDetailSeqRef.current) setAuditDetailBusy(false)
       }
     }
 
@@ -3046,7 +3055,7 @@ export default function SystemPortal({
 
         <Modal
           open={Boolean(auditDetail)}
-          onClose={() => setAuditDetail(null)}
+          onClose={closeAuditDetail}
           title={
             auditDetail
               ? `Sự kiện #${auditDetail.id} — ${AUDIT_OP_LABELS[auditDetail.op] || auditDetail.op}`
@@ -3059,7 +3068,7 @@ export default function SystemPortal({
           }
           size="lg"
           footer={
-            <Button size="sm" variant="ghost" onClick={() => setAuditDetail(null)}>
+            <Button size="sm" variant="ghost" onClick={closeAuditDetail}>
               Đóng
             </Button>
           }

@@ -164,7 +164,7 @@ test('legacy JSON import deduplicates IDs inside the file and against existing d
 
 test('full backup restores settings and logo with records', async () => {
   mockLocalStorage([])
-  const settings = { companyName: 'B', defaultUnit: 'Xưởng B', logo: 'data:image/png;base64,YQ==' }
+  const settings = { companyName: 'B', defaultUnit: 'Xưởng B', logo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+x1ZkAAAAASUVORK5CYII=' }
   const result = await storage.importJSON(file({ format: 'plld-backup', version: 2, records: [record(1, 'B', {})], settings }))
   assert.equal(result.settingsRestored, true)
   assert.deepEqual(storage.getSettings(), settings)

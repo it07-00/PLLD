@@ -36,9 +36,14 @@ function isoTime(int $ms): string
 
 function checkWorker($worker, bool $requireCompany = false): void
 {
-    checkInput(is_array($worker) && is_string($worker['companyName'] ?? '') && is_string($worker['name'] ?? null) && trim($worker['name']) !== '', 'Thiếu họ tên.');
+    checkInput(is_array($worker) && count($worker) <= 20 && is_string($worker['companyName'] ?? '') && is_string($worker['name'] ?? null) && trim($worker['name']) !== '', 'Thiếu họ tên.');
     foreach ($worker as $key => $value) {
         if ($key === 'selectedTests') {
+            checkInput(is_array($value) && array_diff(array_keys($value), ['sound', 'visual', 'memory']) === [], 'Cấu hình bài kiểm tra không hợp lệ.');
+            foreach ($value as $flag) {
+                checkInput(is_bool($flag), 'Cấu hình bài kiểm tra không hợp lệ.');
+            }
+
             continue;
         }
         checkInput(is_scalar($value) && mb_strlen((string) $value) <= 255, 'Thông tin người lao động không hợp lệ hoặc quá dài.');
@@ -80,7 +85,9 @@ function checkRecord($record): void
 {
     checkInput(is_array($record) && (is_int($record['id'] ?? null) || is_string($record['id'] ?? null))
         && trim((string) $record['id']) !== '' && mb_strlen((string) $record['id']) <= 128 && empty($record['deletedAt']), 'Mã hồ sơ không hợp lệ.');
-    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $record['date'] ?? '');
+    checkInput(is_string($record['date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $record['date'])
+        && is_string($record['time'] ?? ''), 'Ngày giờ không hợp lệ.');
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $record['date']);
     checkInput($date && $date->format('Y-m-d') === $record['date'] && preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$|^$/D', $record['time'] ?? ''), 'Ngày giờ không hợp lệ.');
     if (isset($record['createdAt'])) {
         checkInput(is_string($record['createdAt']) && strtotime($record['createdAt']) !== false
@@ -106,6 +113,7 @@ function checkDraft($draft): void
         checkInput(in_array($key, $keys, true) && ($selected[$key] ?? null) === true);
     }
     foreach ($draft['progress'] as $key => $progress) {
+        checkInput(is_array($progress), 'Tiến độ kiểm tra không hợp lệ.');
         if ($key !== 'memory') {
             checkRounds($progress['rounds'] ?? null, 0);
 
@@ -119,6 +127,7 @@ function checkDraft($draft): void
             checkInput(is_array($shapes) && array_values($shapes) === $shapes);
             $seen = [];
             foreach ($shapes as $shape) {
+                checkInput(is_array($shape), 'Dữ liệu hình không hợp lệ.');
                 $id = $shape['id'] ?? null;
                 checkInput(is_int($id) && $id >= 0 && $id < 18 && ! isset($seen[$id]));
                 $seen[$id] = true;

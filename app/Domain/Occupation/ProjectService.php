@@ -68,8 +68,13 @@ final class ProjectService
         }
         if ($op === 'sharedCatalog') {
             $sub = field($b, 'sub', 20, false);
+            $revisionKey = 'occ_catalog:revisions';
             if ($sub === '') {
-                return ['rules' => $db->sharedRules(), 'devices' => $db->sharedDevices(), 'standards' => EnvironmentStandards::catalog($db)];
+                // Read versions first. A concurrent update can only make this editor stale.
+                $versions = $db->setting($revisionKey) ?? [];
+
+                return ['rulesRevision' => $versions['rulesRevision'] ?? 0, 'devicesRevision' => $versions['devicesRevision'] ?? 0,
+                    'rules' => $db->sharedRules(), 'devices' => $db->sharedDevices(), 'standards' => EnvironmentStandards::catalog($db)];
             }
             $this->occAccess($admin);
             if ($sub === 'standards') {
@@ -78,21 +83,26 @@ final class ProjectService
 
                 return ['standards' => EnvironmentStandards::save($db, $b)];
             }
+            insist(in_array($sub, ['rule', 'devices'], true), 'Thao tác danh mục chuẩn không hợp lệ.');
+            $clean = $sub === 'rule' ? $this->validatedRule($b['rule'] ?? null) : DeviceCatalog::validate($b['devices'] ?? null);
+            $settings = $this->db->table('plld_settings');
+            $settings->insertOrIgnore(['id' => $revisionKey, 'payload' => '{}', 'updated_at' => gmdate('c'), 'server_updated_ms' => 0]);
+            $versions = unpackOcc($settings->where('id', $revisionKey)->lockForUpdate()->value('payload'));
+            $key = $sub === 'rule' ? 'rulesRevision' : 'devicesRevision';
+            $version = $versions[$key] ?? 0;
+            $this->sameRevision($b, ['revision' => $version]);
+            $versions[$key] = $version + 1;
+            $db->saveSetting($revisionKey, $versions);
             if ($sub === 'rule') {
-                $r = $this->validatedRule($b['rule'] ?? null);
                 $rules = $db->sharedRules();
-                $rules[$r['code']] = $r;
+                $rules[$clean['code']] = $clean;
                 $db->saveSetting('occ_catalog:shared', $rules);
 
-                return ['rules' => $rules];
+                return ['rules' => $rules, $key => $versions[$key]];
             }
-            if ($sub === 'devices') {
-                $clean = DeviceCatalog::validate($b['devices'] ?? null);
-                $db->saveSetting('occ_devices:shared', $clean);
+            $db->saveSetting('occ_devices:shared', $clean);
 
-                return ['devices' => $clean];
-            }
-            insist(false, 'Thao tác danh mục chuẩn không hợp lệ.');
+            return ['devices' => $clean, $key => $versions[$key]];
         }
         if ($op === 'create') {
             $this->occAccess($admin);
@@ -330,7 +340,7 @@ final class ProjectService
             $db->one('SELECT id FROM occ_workers WHERE job=? AND id=?', [$jid, $worker]);
             $plan = AssessmentPlan::codes($job['result']['plan'] ?? []);
             unset($job['result'], $project['rules']);
-            $next = $db->scalar('SELECT w.id FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id WHERE w.job=? AND w.shift=(SELECT shift FROM occ_workers WHERE id=?) AND w.id<>? AND s.done=0 ORDER BY CASE WHEN s.revision>0 THEN 0 ELSE 1 END, s.modified DESC, w.id LIMIT 1', [$jid, $worker, $worker]);
+            $next = $db->scalar('SELECT w.id FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id WHERE w.job=? AND w.shift=(SELECT shift FROM occ_workers WHERE id=?) AND w.id<>? AND s.done=0 ORDER BY CASE WHEN s.modified IS NOT NULL THEN 0 ELSE 1 END, s.modified DESC, w.id LIMIT 1', [$jid, $worker, $worker]);
 
             return compact('project', 'job', 'next', 'plan') + ['devices' => $db->sharedDevices()];
         }
@@ -468,10 +478,11 @@ final class ProjectService
             if (is_array($b['form']['answers'] ?? null)) {
                 foreach ($b['form']['answers'] as $code => &$answer) {
                     insist(is_array($answer), 'Câu trả lời không hợp lệ.');
-                    if (($job['rules'][$code]['group'] ?? null) !== 'B') {
+                    $ruleGroup = $job['rules'][$code]['group'] ?? null;
+                    if (! in_array($ruleGroup, ['B', 'C'], true)) {
                         unset($answer['deviceCode']);
                     }
-                    $answer = DeviceCatalog::attach($devices, $answer, 'B', $b['form']['times'] ?? null, $b['done']);
+                    $answer = DeviceCatalog::attach($devices, $answer, is_string($ruleGroup) ? $ruleGroup : 'B', $b['form']['times'] ?? null, $b['done']);
                 }
                 unset($answer);
             }
@@ -806,7 +817,7 @@ final class ProjectService
         $d = $db->content($jid, $job['result']['plan'] ?? []);
         $state = (new ExpertReview($db, $this->db))->state($jid);
         foreach ($d['workers'] as &$person) {
-            if (! $person['revision']) {
+            if (! $person['author']) {
                 $person['missing'] = ['Chưa nhập phiếu'];
             }
         }
@@ -877,18 +888,25 @@ final class ProjectService
             insist($old, 'Không tìm thấy người lao động trong nghề.', 404);
             if ($op === 'removeWorker') {
                 insist(! in_array($id, array_column($job['result']['plan'] ?? [], 'worker')), 'Hãy bỏ chọn người đại diện trong phương án trước khi gỡ.');
-                insist(! $old['revision'] && ! $db->scalar('SELECT 1 FROM occ_exposures WHERE worker=?', [$id]) && ! $db->scalar('SELECT 1 FROM occ_photos WHERE worker=?', [$id]), 'Chỉ gỡ người chưa có phiếu khảo sát hoặc dữ liệu liên kết.');
+                insist(! $old['author'] && ! $old['payload'] && ! $old['done'] && ! $db->scalar('SELECT 1 FROM occ_exposures WHERE worker=?', [$id]) && ! $db->scalar('SELECT 1 FROM occ_photos WHERE worker=?', [$id]), 'Chỉ gỡ người chưa có phiếu khảo sát hoặc dữ liệu liên kết.');
                 $db->sql('DELETE FROM occ_surveys WHERE worker=?', [$id]);
                 $db->sql('DELETE FROM occ_workers WHERE id=?', [$id]);
             } else {
                 $newMinutes = whole($b['minutes'] ?? null, 1, 1440);
                 $exposureSum = (int) $db->scalar('SELECT COALESCE(SUM(minutes), 0) FROM occ_exposures WHERE worker=?', [$id]);
                 insist($exposureSum <= $newMinutes, "Tổng phút tiếp xúc đã phân bổ ($exposureSum phút) vượt quá thời lượng ca mới ($newMinutes phút).");
-                $db->sql('UPDATE occ_workers SET code=?,name=?,shift=?,minutes=? WHERE id=?', [field($b, 'code', 64), field($b, 'name', 160), field($b, 'shift', 64), $newMinutes, $id]);
-                if ($old['revision'] > 0 && $newMinutes !== (int) $old['minutes']) {
+                $fields = [field($b, 'code', 64), field($b, 'name', 160), field($b, 'shift', 64), $newMinutes];
+                if ($fields !== [$old['code'], $old['name'], $old['shift'], (int) $old['minutes']]) {
+                    $db->sql('UPDATE occ_workers SET code=?,name=?,shift=?,minutes=? WHERE id=?', [...$fields, $id]);
+                    // Invalidate open survey forms, including those opened before the first save.
+                    $db->sql('UPDATE occ_surveys SET revision=revision+1 WHERE worker=?', [$id]);
+                }
+                if ($old['payload'] && $newMinutes !== (int) $old['minutes']) {
                     $inspection = inspectSurvey($job['rules'], $old['payload'], $newMinutes);
                     $nextDone = $old['done'] && empty($inspection['errors']) ? 1 : 0;
-                    $db->sql('UPDATE occ_surveys SET missing=?,done=? WHERE worker=?', [packOcc($inspection['errors']), $nextDone, $id]);
+                    $db->sql('UPDATE occ_surveys SET b_count=?,c_count=?,missing=?,done=? WHERE worker=?', [
+                        $inspection['counts']['B'], $inspection['counts']['C'], packOcc($inspection['errors']), $nextDone, $id,
+                    ]);
                 }
             }
 
@@ -1111,7 +1129,7 @@ final class ProjectService
         $offset = ($safePage - 1) * $perPage;
 
         $rows = $db->rows(
-            "SELECT w.id,w.code,w.name,w.shift,w.job,j.name title,j.site,s.revision,s.done,s.modified,j.state FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id JOIN occ_jobs j ON j.id=w.job $whereList ORDER BY s.done ASC, CASE WHEN s.revision>0 THEN 0 ELSE 1 END ASC, s.modified DESC, w.id ASC LIMIT $perPage OFFSET $offset",
+            "SELECT w.id,w.code,w.name,w.shift,w.job,j.name title,j.site,s.revision,s.done,s.modified,j.state FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id JOIN occ_jobs j ON j.id=w.job $whereList ORDER BY s.done ASC, CASE WHEN s.modified IS NOT NULL THEN 0 ELSE 1 END ASC, s.modified DESC, w.id ASC LIMIT $perPage OFFSET $offset",
             $argsList
         );
 

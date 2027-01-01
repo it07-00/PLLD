@@ -58,7 +58,7 @@ export function buildReport(i,ctx,wid){
     if(!subject)throw Error('Chọn một người lao động.')
     description.push(subject.name+' · '+subject.code+' · Ca '+subject.shift+' · '+subject.minutes+' phút', 'Phiếu #'+wid+' v'+subject.revision+' · '+text(subject.username)+' · '+when(subject.modified))
   }
-  if([7,9].includes(i))add('Danh sách mẫu',['Phiếu','Mã','Họ tên','Ca','Phút','Trạng thái','Người ghi','Thời gian'],ws.map(w=>[w.id+' v'+w.revision,w.code,w.name,w.shift,w.minutes,w.done?'Hoàn tất':w.revision?'Nháp':'Chưa nhập',w.username,when(w.modified)]))
+  if([7,9].includes(i))add('Danh sách mẫu',['Phiếu','Mã','Họ tên','Ca','Phút','Trạng thái','Người ghi','Thời gian'],ws.map(w=>[w.id+' v'+w.revision,w.code,w.name,w.shift,w.minutes,w.done?'Hoàn tất':w.modified?'Nháp':'Chưa nhập',w.username,when(w.modified)]))
   if([1,8].includes(i))add('Số liệu môi trường',['Mã đo','Chỉ tiêu','Vị trí / ca','Ba thời điểm và kết quả','Đại diện','Căn cứ'],ms.map(m=>[
     '#'+m.id,m.code+' '+rules[m.code].name,m.positionName+' / '+m.shift,m.payload.times.map((t,k)=>t+' · '+measurementText(rules[m.code],m.payload,m.payload.values[k])).join('\n'),reading(m),[m.payload.standardRef || m.payload.appliedRef,m.payload.scope,m.payload.basis,deviceText(m.payload.device)].filter(Boolean).join(' · ')]))
   if([0,2,8].includes(i)){

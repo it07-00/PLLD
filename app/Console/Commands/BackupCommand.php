@@ -23,16 +23,23 @@ final class BackupCommand extends Command
 
             return self::FAILURE;
         }
-        $dir = $this->option('directory') ?: storage_path('app/private/mysql');
+        $dir = (string) ($this->option('directory') ?: storage_path('app/private/mysql'));
         $partial = null;
+        $defaultsFile = null;
         $oldMask = umask(0077);
         try {
+            $public = realpath(public_path());
+            $resolvedTarget = $this->resolveTargetPath($dir);
+            if (! $resolvedTarget || ! $public || $this->isInsidePath($resolvedTarget, $public)) {
+                $this->error('Chọn thư mục riêng, nằm ngoài thư mục web.');
+
+                return self::FAILURE;
+            }
             if (! is_dir($dir)) {
                 mkdir($dir, 0700, true);
             }
             $folder = realpath($dir);
-            $public = realpath(public_path());
-            if (! $folder || ! $public || str_starts_with(strtolower($folder.DIRECTORY_SEPARATOR), strtolower($public.DIRECTORY_SEPARATOR))) {
+            if (! $folder || $this->isInsidePath($folder, $public)) {
                 $this->error('Chọn thư mục riêng, nằm ngoài thư mục web.');
 
                 return self::FAILURE;
@@ -40,14 +47,18 @@ final class BackupCommand extends Command
             $out = $folder.DIRECTORY_SEPARATOR.'plld-'.now()->format('Ymd-His').'-'.bin2hex(random_bytes(5)).'.sql';
             $partial = $out.'.partial';
             $config = $db->getConfig();
+            $defaultsFile = $folder.DIRECTORY_SEPARATOR.'.plld-cnf-'.bin2hex(random_bytes(8)).'.cnf';
+            $password = str_replace(['\\', '"', "\r", "\n"], ['\\\\', '\\"', '', ''], (string) ($config['password'] ?? ''));
+            file_put_contents($defaultsFile, "[client]\npassword=\"$password\"\n");
+            @chmod($defaultsFile, 0600);
             $dump = new Process([
-                $this->option('mysqldump') ?: 'mysqldump', '--no-defaults',
+                $this->option('mysqldump') ?: 'mysqldump', '--defaults-file='.$defaultsFile,
                 '--host='.$config['host'], '--port='.($config['port'] ?: 3306),
                 '--user='.$config['username'], '--single-transaction', '--quick',
                 '--no-tablespaces', '--hex-blob', '--default-character-set=utf8mb4',
                 '--set-gtid-purged=OFF', '--skip-add-drop-table', '--result-file='.$partial,
                 '--', $db->getDatabaseName(),
-            ], null, ['MYSQL_PWD' => (string) $config['password']]);
+            ]);
             $dump->setTimeout(1800);
             $dump->mustRun();
             if (! is_file($partial) || ! filesize($partial) || ! rename($partial, $out)) {
@@ -64,10 +75,59 @@ final class BackupCommand extends Command
 
             return self::FAILURE;
         } finally {
+            if ($defaultsFile && is_file($defaultsFile)) {
+                unlink($defaultsFile);
+            }
             if ($partial && is_file($partial)) {
                 unlink($partial);
             }
             umask($oldMask);
         }
+    }
+
+    private function resolveTargetPath(string $path): ?string
+    {
+        $real = realpath($path);
+        if ($real !== false) {
+            return $real;
+        }
+
+        $tail = [];
+        $cursor = $path;
+        while ($cursor !== '' && $cursor !== dirname($cursor)) {
+            $base = basename($cursor);
+            $parent = dirname($cursor);
+            if ($base === '..') {
+                array_unshift($tail, $base);
+            } elseif ($base !== '' && $base !== '.') {
+                array_unshift($tail, $base);
+            }
+            $realParent = realpath($parent);
+            if ($realParent !== false) {
+                $parts = explode(DIRECTORY_SEPARATOR, $realParent);
+                foreach ($tail as $segment) {
+                    if ($segment === '..') {
+                        if (count($parts) > 1) {
+                            array_pop($parts);
+                        }
+                    } else {
+                        $parts[] = $segment;
+                    }
+                }
+
+                return implode(DIRECTORY_SEPARATOR, $parts);
+            }
+            $cursor = $parent;
+        }
+
+        return null;
+    }
+
+    private function isInsidePath(string $candidate, string $base): bool
+    {
+        $c = strtolower(rtrim($candidate, '/\\'));
+        $b = strtolower(rtrim($base, '/\\'));
+
+        return $c === $b || str_starts_with($c.DIRECTORY_SEPARATOR, $b.DIRECTORY_SEPARATOR);
     }
 }

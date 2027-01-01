@@ -18,7 +18,7 @@ test('buildBaoChauWordZip generates Bao Chau Word report matching template struc
       agency_phone: '0915 549 148',
     },
     meta: { projectCode: 'PLLD-2026-001' },
-    devices: [{ code: 'TSI-01', name: 'Máy đo vi khí hậu TSI', serial: 'SN-123', validUntil: '2027-01-01' }],
+    devices: [{ code: 'TSI-01', name: 'Máy đo vi khí hậu TSI', serial: 'SN-123', calibrationDate: '2027-01-01' }],
     jobs: [
       {
         job: {
@@ -82,6 +82,7 @@ test('buildBaoChauWordZip generates Bao Chau Word report matching template struc
   assert.match(docXml, /Ông TRẦN TÍN THÂM/)
   assert.match(docXml, /1\. Phương pháp đo, lấy mẫu:/)
   assert.match(docXml, /TSI-01/)
+  assert.match(docXml, /Hiệu lực HC: 2027-01-01/)
   assert.match(docXml, /PHIẾU GHI TỔNG HỢP KẾT QUẢ ĐO, ĐÁNH GIÁ ĐIỀU KIỆN LAO ĐỘNG/)
   assert.match(docXml, /w:gridSpan w:val="2"/)
   assert.match(docXml, /w:vMerge w:val="restart"/)

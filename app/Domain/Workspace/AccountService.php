@@ -16,22 +16,28 @@ final class AccountService
 {
     public const TEAM = ['users', 'create_user', 'update_user', 'toggle_user', 'reset_password'];
 
+    private const DUMMY_HASH = '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
+
     public function authenticate(string $rawUsername, string $password, string $ip): User
     {
         $username = strtolower(trim($rawUsername));
-        $key = 'plld-login:'.$ip.':'.$username;
+        $key = 'plld-login:user:'.hash('sha256', $username);
+        $ipKey = 'plld-login:ip:'.$ip;
 
-        if (RateLimiter::tooManyAttempts($key, 8)) {
+        if (RateLimiter::tooManyAttempts($key, 8) || RateLimiter::tooManyAttempts($ipKey, 40)) {
             throw new DomainException('Đăng nhập sai nhiều lần. Vui lòng thử lại sau một phút.', 429);
         }
 
         $user = User::query()->where('username', $username)->first();
-        if (! $user || ! Hash::check($password, $user->password_hash)) {
+        $valid = Hash::check($password, $user ? $user->password_hash : self::DUMMY_HASH);
+        if (! $user || ! $valid) {
             RateLimiter::hit($key, 60);
+            RateLimiter::hit($ipKey, 60);
             throw new DomainException('Sai tên đăng nhập hoặc mật khẩu.', 401);
         }
 
         if (! $user->is_active) {
+            RateLimiter::hit($ipKey, 60);
             throw new DomainException('Tài khoản đã bị khóa.', 403);
         }
 
@@ -61,19 +67,32 @@ final class AccountService
     public function password(User $actor, array $input): User
     {
         $data = Validator::make($input, [
-            'currentPassword' => 'required|string',
+            'currentPassword' => 'required|string|max:1024',
             'newPassword' => 'required|string|min:6|max:72',
         ])->validate();
 
-        return DB::transaction(function () use ($actor, $data): User {
+        $key = 'plld-change-password:'.$actor->id;
+        $updated = DB::transaction(function () use ($actor, $data, $key): ?User {
             $user = User::query()->lockForUpdate()->findOrFail($actor->id);
+            if (RateLimiter::tooManyAttempts($key, 5)) {
+                throw new DomainException('Đổi mật khẩu sai nhiều lần. Vui lòng thử lại sau một phút.', 429);
+            }
             if (! Hash::check($data['currentPassword'], $user->password_hash)) {
-                throw new DomainException('Mật khẩu hiện tại không đúng.', 400);
+                // Commit the failure counter even with the database cache driver.
+                RateLimiter::hit($key, 60);
+
+                return null;
             }
             $user->update(['password_hash' => Hash::make($data['newPassword'])]);
+            RateLimiter::clear($key);
 
             return $user;
         });
+        if (! $updated) {
+            throw new DomainException('Mật khẩu hiện tại không đúng.', 400);
+        }
+
+        return $updated;
     }
 
     /**
@@ -137,6 +156,12 @@ final class AccountService
                 if ($target->id === $actor->id && isset($data['role']) && $data['role'] !== $target->role) {
                     throw new DomainException('Không thể tự hạ quyền quản trị của chính mình.', 400);
                 }
+                if ($target->isAdmin() && $target->is_active && isset($data['role']) && $data['role'] !== 'admin') {
+                    $activeAdmins = User::query()->where('role', 'admin')->where('is_active', true)->lockForUpdate()->count();
+                    if ($activeAdmins <= 1) {
+                        throw new DomainException('Hệ thống phải còn ít nhất một quản trị viên đang hoạt động.', 400);
+                    }
+                }
                 $target->update([
                     'full_name' => trim($data['fullName']),
                     'role' => $data['role'] ?? $target->role,
@@ -154,6 +179,12 @@ final class AccountService
         return DB::transaction(function () use ($input, $action, $targetId): array {
             $target = $this->teamMemberForUpdate($targetId);
             if ($action === 'toggle_user') {
+                if ($target->isAdmin() && $target->is_active) {
+                    $activeAdmins = User::query()->where('role', 'admin')->where('is_active', true)->lockForUpdate()->count();
+                    if ($activeAdmins <= 1) {
+                        throw new DomainException('Hệ thống phải còn ít nhất một quản trị viên đang hoạt động.', 400);
+                    }
+                }
                 $target->update(['is_active' => ! $target->is_active]);
             } else {
                 Validator::make($input, ['newPassword' => 'required|string|min:6|max:72'])->validate();

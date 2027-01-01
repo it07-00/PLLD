@@ -31,6 +31,13 @@ final class SecurityHeaders
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=()');
         $response->headers->set('X-Permitted-Cross-Domain-Policies', 'none');
+        $policy = "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'";
+        if ($request->routeIs('workspace') && ! (app()->isLocal() && is_file(public_path('hot')))) {
+            $policy .= "; default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; media-src 'self' blob: data:";
+        }
+        if (! $response->headers->has('Content-Security-Policy')) {
+            $response->headers->set('Content-Security-Policy', $policy);
+        }
 
         return $response;
     }

@@ -285,8 +285,8 @@ export function Workers(ctx) {
         rows={list.map(w => () => [
           person(w),
           w.shift + ' · ' + w.minutes + ' phút',
-          <Badge state={w.done ? 'ok' : w.revision ? 'pending' : 'empty'}>
-            {w.done ? 'Hoàn tất' : w.revision ? 'Nháp' : 'Chưa khảo sát'}
+          <Badge state={w.done ? 'ok' : w.modified ? 'pending' : 'empty'}>
+            {w.done ? 'Hoàn tất' : w.modified ? 'Nháp' : 'Chưa khảo sát'}
           </Badge>,
           w.username,
           when(w.modified),
@@ -310,7 +310,7 @@ export function Workers(ctx) {
                 Sửa
               </button>
             )}
-            {edit && !w.revision && (
+            {edit && !w.modified && (
               <button
                 className="danger"
                 onClick={() => {

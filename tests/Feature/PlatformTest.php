@@ -29,6 +29,77 @@ class PlatformTest extends TestCase
             ->assertOk()->assertJsonMissingPath('token')->assertSessionHas('plld_token_id');
     }
 
+    public function test_portal_constrains_active_content_and_staff_cannot_edit_records(): void
+    {
+        $user = $this->account('employee');
+        $this->signIn($user);
+        $this->get('/')->assertOk()->assertHeader('Content-Security-Policy');
+        Livewire::test(Workspace::class)->call('records', 'edit', ['items' => []])
+            ->assertReturned(['status' => 403, 'error' => 'Bạn không có quyền thực hiện thao tác này.']);
+        $this->withToken($user->issueToken())->postJson('/api/v1/edit', [])->assertForbidden();
+    }
+
+    public function test_logos_require_supported_raster_content(): void
+    {
+        $this->withToken($this->account()->issueToken());
+        foreach (['svg+xml', 'png', 'jpeg'] as $mime) {
+            $this->postJson('/api/v1/preferences', ['settingsRevision' => '', 'settings' => ['logo' => 'data:image/'.$mime.';base64,'.base64_encode('<svg/>')]])->assertUnprocessable();
+        }
+        $this->postJson('/api/v1/preferences', ['settingsRevision' => '', 'settings' => ['logo' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+x1ZkAAAAASUVORK5CYII=']])->assertOk();
+    }
+
+    public function test_invalid_record_dates_are_validation_errors(): void
+    {
+        $this->withToken($this->account()->issueToken());
+        foreach ([['date' => []], ['time' => []], ['date' => "2026-01-01\0"]] as $invalid) {
+            $record = $invalid + ['id' => 'QA', 'date' => '2026-01-01', 'time' => '09:00'];
+            $this->postJson('/api/v1/import', ['records' => [$record]])->assertUnprocessable();
+        }
+        $this->postJson('/api/v1/assign', ['items' => [['id' => 'QA']], 'companyName' => []])->assertUnprocessable();
+        $this->postJson('/api/v1/purge', ['items' => [['id' => []]], 'emptyTrash' => true, 'confirm' => 'purge_trash'])->assertUnprocessable();
+    }
+
+    public function test_backup_retries_cannot_overwrite_or_resurrect_a_removed_snapshot(): void
+    {
+        $admin = $this->account();
+        $this->withToken($admin->issueToken());
+        $this->postJson('/api/v1/preferences', ['settingsRevision' => '', 'settings' => ['companyName' => 'QA']])->assertOk();
+        $id = ['id' => 'qa-0123456789'];
+        $first = $this->postJson('/api/v1/backup_create', $id)->assertOk()->json('backup');
+        $this->travel(1)->seconds();
+        $this->postJson('/api/v1/backup_create', $id)->assertOk()->assertJsonPath('backup', $first);
+        $this->postJson('/api/v1/backup_remove', $id + ['confirm' => 'remove_backup'])->assertOk();
+        $this->postJson('/api/v1/backup_create', $id)->assertConflict();
+        $this->postJson('/api/v1/backup_read', $id)->assertNotFound();
+        $id = ['id' => 'qa-0123456790'];
+        $this->postJson('/api/v1/backup_create', $id)->assertOk();
+        DB::table('plld_settings')->where('id', 'backup-meta:'.$admin->id.':'.$id['id'])->delete();
+        $this->postJson('/api/v1/backup_create', $id)->assertConflict();
+    }
+
+    public function test_login_limit_follows_the_account_across_addresses(): void
+    {
+        $this->account('employee');
+        for ($i = 1; $i <= 8; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.'.$i])
+                ->postJson('/dang-nhap', ['username' => 'EMPLOYEE', 'password' => 'wrong'])->assertUnauthorized();
+        }
+        $this->postJson('/dang-nhap', ['username' => 'employee', 'password' => 'test-password-111'])->assertStatus(429);
+    }
+
+    public function test_password_attempts_are_limited_independently_of_login(): void
+    {
+        $employee = $this->account('employee');
+        $this->withToken($employee->issueToken());
+        $body = ['currentPassword' => 'incorrect', 'newPassword' => 'changed-password'];
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/v1/change_password', $body)->assertStatus(400);
+        }
+        $this->postJson('/api/v1/change_password', $body)->assertStatus(429);
+        $this->travel(61)->seconds();
+        $this->postJson('/api/v1/change_password', $body)->assertStatus(400);
+    }
+
     public function test_web_sessions_do_not_expose_tokens_or_allow_cross_account_actions(): void
     {
         $staff = $this->account('employee');
@@ -337,6 +408,10 @@ class PlatformTest extends TestCase
         ])->assertOk()->json();
         $this->assertSame($jobId, $combinedHome['detail']['job']['id']);
         $this->assertSame('NV01-A', $combinedHome['detail']['workers'][0]['code']);
+        $this->postJson($url, [
+            'op' => 'save', 'project' => $pid2026, 'job' => $jobId, 'worker' => $wid,
+            'revision' => 1, 'form' => ['answers' => []], 'done' => false,
+        ])->assertConflict();
 
         // Update staff account info & delete draft job/project
         $staff = $this->account('staff_edit');

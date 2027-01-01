@@ -8,6 +8,7 @@ import Topbar from './components/Layout/Topbar'
 import Settings from './components/Settings/Settings'
 import Login from './components/Auth/Login'
 import { useRecords } from './hooks/useRecords'
+import { draftWriter } from './store/drafts.mjs'
 import { Button, Card } from './components/UI/UI'
 import { ToastProvider } from './components/UI/Toast'
 import { webPortal, createApi, onSessionChange, readSession, remember } from '@plld/session'
@@ -17,12 +18,24 @@ import './App.css'
 export default function App() {
   const [auth, setAuth] = useState(readSession)
   const [expired, setExpired] = useState('')
-  const api = useMemo(() => auth && createApi(auth, setExpired), [auth])
+  const waiting = useRef(null)
+  const api = useMemo(() => auth && createApi(auth, session => {
+    setExpired(session)
+    if (!webPortal) return
+    if (!waiting.current) {
+      let finish
+      const promise = new Promise(resolve => { finish = resolve })
+      waiting.current = { promise, finish }
+    }
+    return waiting.current.promise
+  }), [auth])
   useEffect(() => onSessionChange(setAuth), [])
   const login = session => {
     if (session && auth && session.user.id !== auth.user.id) {
       throw new Error('Hãy đăng nhập lại đúng tài khoản đang làm việc.')
     }
+    waiting.current?.finish(!!session)
+    waiting.current = null
     if (!session && webPortal) return location.replace('/')
     remember(session)
     setExpired('')
@@ -43,8 +56,10 @@ export default function App() {
         <Login
           previous={auth}
           onSuccess={login}
-          onCancel={() => {
-            if (confirm('Đăng xuất sẽ mất phần kết quả chưa gửi được lên máy chủ. Tiếp tục?')) login(null)
+          onCancel={async () => {
+            if (!confirm('Đăng xuất sẽ mất phần kết quả chưa gửi được lên máy chủ. Tiếp tục?')) return
+            if (webPortal && api) await api('logout', {}).catch(() => {})
+            login(null)
           }}
         />
       )}
@@ -98,9 +113,12 @@ function Workspace({ api, auth, locked, login }) {
   const [projectsLoading, setProjectsLoading] = useState(false)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
+  const [occRefreshKey, setOccRefreshKey] = useState(0)
   const [open, setOpen] = useState(() => window.innerWidth > 900)
   const [online, setOnline] = useState(navigator.onLine)
   const pending = useRef(false)
+  const busyRef = useRef(false)
+  busyRef.current = busy
   const records = useMemo(() => data?.records.filter(r => !r.deletedAt) || [], [data?.records])
   const admin = (data?.user || auth.user)?.role === 'admin'
 
@@ -209,14 +227,14 @@ function Workspace({ api, auth, locked, login }) {
   }, [])
 
   useEffect(() => {
-    if (!busy && !occDirty.current) return
     const warn = e => {
+      if (!busyRef.current && !occDirty.current) return
       e.preventDefault()
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [busy])
+  }, [])
 
   async function run(action) {
     if (pending.current) return false
@@ -309,7 +327,12 @@ function Workspace({ api, auth, locked, login }) {
     login(null)
   }
 
-  async function importBackup({ records: recs, settings: st, restore, settingsRevision }) {
+  async function importBackup({ draft, draftRevision, records: recs, settings: st, restore, settingsRevision }) {
+    if (draft) {
+      await draftWriter(draftRevision, api).save(draft)
+      await load()
+      return 'Đã khôi phục phiên nháp trên máy chủ.'
+    }
     const result = await api('import', { records: recs, settings: st, restore, settingsRevision })
     await load()
     return (
@@ -325,6 +348,11 @@ function Workspace({ api, auth, locked, login }) {
 
   const refresh = () => {
     if (occDirty.current && !confirm('Tải lại sẽ bỏ phần phiếu chưa lưu. Vẫn tải lại?')) return
+    occDirty.current = false
+    if (activeProjectId) {
+      projectCacheRef.current.delete(Number(activeProjectId))
+      setOccRefreshKey(k => k + 1)
+    }
     load()
   }
 
@@ -482,7 +510,7 @@ function Workspace({ api, auth, locked, login }) {
             </Card>
           ) : activeProjectId ? (
             <Occupation
-              key={activeProjectId}
+              key={`${activeProjectId}-${occRefreshKey}`}
               api={api}
               admin={admin}
               dirty={occDirty}
@@ -518,7 +546,9 @@ function Workspace({ api, auth, locked, login }) {
                 archived: data.records.filter(r => r.deletedAt),
                 onImport: importBackup,
                 mutate,
-                hasSession: false,
+                draft: data.draft,
+                writer: data.writer,
+                reload: load,
                 loading,
                 setBusy: value => {
                   pending.current = value

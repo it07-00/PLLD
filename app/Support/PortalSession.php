@@ -29,7 +29,8 @@ final class PortalSession
     public static function renew(User $user): void
     {
         // Only the row ID stays in the Laravel session. Account changes revoke all sessions.
-        $marker = $user->createToken('web', [], now()->addDays(30))->accessToken;
+        $ttlMinutes = max((int) config('session.lifetime', 120), 60) + 60;
+        $marker = $user->createToken('web', [], now()->addMinutes($ttlMinutes))->accessToken;
         session()->put('plld_token_id', $marker->getKey());
     }
 

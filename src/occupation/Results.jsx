@@ -397,7 +397,7 @@ export function Check({ workers, measures, exposures, check, go, job, openIssue 
             const t = exposureMinutesByWorker.get(w.id) || 0
             return [
               person(w),
-              <Badge state={w.done ? 'ok' : w.revision ? 'pending' : 'empty'} />,
+              <Badge state={w.done ? 'ok' : w.modified ? 'pending' : 'empty'} />,
               <Badge state={t === w.minutes ? 'ok' : 'invalid'}>
                 {t} / {w.minutes}
               </Badge>,

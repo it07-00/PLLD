@@ -54,6 +54,20 @@ final class RecordService
         ]);
     }
 
+    private function sameWorker(array $left, array $right): bool
+    {
+        ksort($left);
+        ksort($right);
+        if (isset($left['selectedTests']) && is_array($left['selectedTests'])) {
+            ksort($left['selectedTests']);
+        }
+        if (isset($right['selectedTests']) && is_array($right['selectedTests'])) {
+            ksort($right['selectedTests']);
+        }
+
+        return $left === $right;
+    }
+
     private function findLocked($id): ?array
     {
         checkInput(is_string($id) || is_int($id));
@@ -128,7 +142,15 @@ final class RecordService
             checkInput(is_string($settings[$key] ?? ''));
         }
         $logo = $settings['logo'] ?? '';
-        checkInput(strlen($logo) <= 2800000 && (! $logo || preg_match('~^data:image/(png|jpe?g|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=\s]+$~D', $logo)), 'Logo không hợp lệ hoặc vượt 2 MB.');
+        if ($logo !== '') {
+            $message = 'Logo phải là ảnh PNG, JPEG, WebP hoặc GIF hợp lệ, tối đa 2 MB.';
+            checkInput(strlen($logo) <= 2800000, $message);
+            checkInput(preg_match('~^data:image/(png|jpe?g|webp|gif);base64,~D', $logo, $matches) === 1, $message);
+            $bytes = base64_decode(substr($logo, strlen($matches[0])), true);
+            checkInput($bytes !== false && strlen($bytes) <= 2000000, $message);
+            $image = @getimagesizefromstring($bytes);
+            checkInput($image && $image['mime'] === 'image/'.($matches[1] === 'jpg' ? 'jpeg' : $matches[1]), $message);
+        }
         $next = bin2hex(random_bytes(16));
         $this->writeSlot($id, $settings, $next);
 
@@ -143,8 +165,8 @@ final class RecordService
 
         if ($action === 'draft' || $action === 'finish') {
             $autoCode = $action === 'draft' && ($input['autoCode'] ?? false) === true;
-            if ($autoCode) {
-                // Serialize allocation before the first consistent read in this transaction.
+            if ($action === 'draft' && ($input['draft'] ?? null) !== null) {
+                // Serialize code allocation and manual code writes before the first consistent read in this transaction.
                 DB::table('plld_settings')->upsert([['id' => 'worker-number-lock', 'payload' => '{}', 'updated_at' => isoTime(nowMs()), 'server_updated_ms' => 0]], ['id'], ['updated_at']);
             }
             $slot = $this->readSlot($draftId);
@@ -174,7 +196,10 @@ final class RecordService
                     if ($slot['revision'] !== $revision) {
                         conflict();
                     }
-                    if ($slot['value'] && $draft && ($slot['value']['id'] !== $draft['id'] || $slot['value']['worker'] != $draft['worker'])) {
+                    if (! $slot['value'] && $draft && $this->findLocked($draft['id'])) {
+                        throw new \DomainException('Mã phiên này đã có hồ sơ trên máy chủ.', 409);
+                    }
+                    if ($slot['value'] && $draft && ($slot['value']['id'] !== $draft['id'] || ! $this->sameWorker($slot['value']['worker'], $draft['worker']))) {
                         conflict();
                     }
                     $this->writeSlot($draftId, $draft, $next);
@@ -217,7 +242,8 @@ final class RecordService
             $restore = $input['restore'] ?? [];
             checkInput(is_array($restore));
             foreach ($restore as $item) {
-                $row = $this->findLocked($item['id'] ?? null);
+                checkInput(is_array($item) && (is_string($item['id'] ?? null) || is_int($item['id'] ?? null)), 'Mã hồ sơ không hợp lệ.');
+                $row = $this->findLocked($item['id']);
                 if (! $row || ! $row['deleted_at'] || $row['updated_at'] !== ($item['updatedAt'] ?? null)) {
                     conflict();
                 }
@@ -241,6 +267,12 @@ final class RecordService
         } else {
             $items = $input['items'] ?? null;
             checkInput(is_array($items) && count($items) && ($action !== 'edit' || count($items) === 1));
+            foreach ($items as $item) {
+                checkInput(is_array($item) && (is_string($item['id'] ?? null) || is_int($item['id'] ?? null)), 'Mã hồ sơ không hợp lệ.');
+            }
+            if ($action === 'assign') {
+                checkInput(is_string($input['companyName'] ?? null), 'Tên công ty không hợp lệ.');
+            }
             if ($action === 'purge') {
                 checkInput(($input['confirm'] ?? null) === 'purge_trash', 'Chưa xác nhận xóa vĩnh viễn.');
                 if (($input['emptyTrash'] ?? false) === true) {

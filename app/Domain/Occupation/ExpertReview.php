@@ -98,6 +98,13 @@ final class ExpertReview
         ];
     }
 
+    private function participant(mixed $id): int
+    {
+        insist((is_int($id) || is_string($id)) && (int) $id > 0 && (string) (int) $id === (string) $id, 'Lịch sử duyệt thiếu định danh hợp lệ.', 403);
+
+        return (int) $id;
+    }
+
     public function act(array $job, array $user, array $input, array $issues): array
     {
         $scope = field($input, 'scope', 8);
@@ -105,6 +112,7 @@ final class ExpertReview
         $issue = array_column($issues, null, 'key')[field($input, 'key', 64)] ?? null;
         insist($issue && ($scope === 'rule' || ! $issue['decision']), 'Nguồn đã thay đổi hoặc đã được xử lý. Hãy tải lại.', 409);
         $last = $issue['steps'][$scope] ?? [];
+        $state = $this->state($job['id']);
         $status = $last['status'] ?? null;
         $event = array_intersect_key($issue, array_flip(['key', 'ruleKey', 'code', 'value', 'choices', 'mode', 'conditions', 'bandStatus', 'catalogVersion', 'unit']));
         $event += ['scope' => $scope, 'actor' => $this->db->uid, 'by' => $user['username'], 'at' => now('UTC')->toIso8601String(), 'note' => field($input, 'note')];
@@ -124,12 +132,27 @@ final class ExpertReview
             $event += array_intersect_key($last, array_flip(['proposer', 'score', 'basis', 'effective', 'version']));
             if ($op === 'expertReview') {
                 insist($status === 'submitted', 'Chưa có đề xuất cần soát xét.', 409);
-                insist($last['actor'] !== $this->db->uid, 'Người đề xuất không tự soát xét.', 403);
+                $proposer = $this->participant($last['actor'] ?? null);
+                insist($proposer === $this->participant($last['proposer'] ?? null) && $proposer !== $this->db->uid, 'Người đề xuất không tự soát xét.', 403);
+                $event['proposer'] = $proposer;
                 insist(in_array($action, ['pass', 'return'], true), 'Chọn kết quả soát xét.');
                 $event['status'] = $action === 'pass' ? 'reviewed' : 'returned';
             } else {
                 insist($status === 'reviewed', 'Phải hoàn tất soát xét trước khi duyệt.', 409);
-                insist(! in_array($this->db->uid, [$last['actor'], $last['proposer']], true), 'Người duyệt phải độc lập với người đề xuất và soát xét.', 403);
+                $reviewer = $this->participant($last['actor'] ?? null);
+                $proposer = $this->participant($last['proposer'] ?? null);
+                // Other scopes and criteria may have interleaved events.
+                $proposal = null;
+                foreach ($state['history'] ?? [] as $entry) {
+                    if ($entry['key'] === $issue['key'] && $entry['scope'] === $scope && $entry['status'] === 'submitted') {
+                        $proposal = $entry;
+                    }
+                }
+                insist($this->participant($proposal['actor'] ?? null) === $proposer
+                    && $this->participant($proposal['proposer'] ?? null) === $proposer, 'Người đề xuất không khớp lịch sử soát xét.', 403);
+                $participants = [$proposer, $reviewer, $this->db->uid];
+                insist(min($participants) > 0 && count(array_unique($participants)) === 3, 'Người duyệt phải độc lập với người đề xuất và soát xét.', 403);
+                $event['reviewer'] = $reviewer;
                 if ($scope === 'rule') {
                     insist($this->access($job['project'], false)['canPublish'], 'Chưa được cấp quyền duyệt quy tắc chung.', 403);
                 }
@@ -147,10 +170,9 @@ final class ExpertReview
             insist($event['effective'] >= self::today(), 'Ngày hiệu lực đã qua. Từ chối để đề xuất lại.');
             insist($event['version'] === $this->nextVersion($registry, $issue['ruleKey'], $event['effective']), 'Quy tắc đã thay đổi. Từ chối để đề xuất lại.', 409);
             // Keep local workflow identifiers and the original proposal in the source project.
-            $registry[] = array_diff_key($event, array_flip(['key', 'proposer', 'actor']));
+            $registry[] = array_diff_key($event, array_flip(['key', 'proposer', 'reviewer', 'actor']));
             $this->db->saveSetting(self::REGISTRY, $registry);
         }
-        $state = $this->state($job['id']);
         $state['history'][] = $event;
         $this->db->saveSetting('occ_expert:job:'.$job['id'], $state);
 

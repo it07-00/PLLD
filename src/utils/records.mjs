@@ -116,9 +116,25 @@ export function mergeRecords(existing, incoming) {
   return { records: sortRecords(Array.from(byId.values())), added, updated, skipped }
 }
 
+export function rasterLogo(logo) {
+  if (typeof logo !== 'string' || logo.length > 2800000) return false
+  const header = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/.exec(logo)
+  if (!header) return false
+  try {
+    const bytes = atob(logo.slice(header[0].length))
+    if (bytes.length > 2000000) return false
+    switch (header[1]) {
+      case 'png': return bytes.startsWith('\x89PNG\r\n\x1a\n')
+      case 'gif': return /^GIF8[79]a/.test(bytes)
+      case 'webp': return bytes.startsWith('RIFF') && bytes.slice(8,12) === 'WEBP'
+      default: return bytes.startsWith('\xff\xd8\xff')
+    }
+  } catch { return false }
+}
+
 export function normalizeSettings(value) {
   if (!object(value)) throw new Error('Cài đặt không hợp lệ')
-  if (value.logo && (typeof value.logo !== 'string' || !/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/.test(value.logo))) throw new Error('Logo phải là ảnh PNG, JPEG, WebP, GIF hoặc SVG')
+  if (value.logo && !rasterLogo(value.logo)) throw new Error('Logo phải là ảnh PNG, JPEG, WebP hoặc GIF hợp lệ, tối đa 2 MB.')
   return { companyName: text(value.companyName), defaultUnit: text(value.defaultUnit), logo: value.logo || '' }
 }
 

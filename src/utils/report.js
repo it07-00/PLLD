@@ -1,4 +1,4 @@
-import { normalizeRecord } from './records.mjs'
+import { normalizeRecord, rasterLogo } from './records.mjs'
 
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]))
 const escapeValues = value => typeof value === 'string' ? escapeHTML(value) : Array.isArray(value) ? value.map(escapeValues) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, escapeValues(item)])) : value
@@ -12,7 +12,7 @@ export function generateReportHTML(record, settings = {}) {
     <div class="print-report">
       <div class="report-header">
         <div class="report-logo">
-          ${settings.logo ? `<img src="${escapeHTML(settings.logo)}" alt="Logo" style="max-height:60px"/>` : ''}
+          ${rasterLogo(settings.logo) ? `<img src="${escapeHTML(settings.logo)}" alt="Logo" style="max-height:60px"/>` : ''}
           <div class="company-name">${record.worker.companyName || 'Chưa có công ty'}</div>
         </div>
         <div class="report-title-block">

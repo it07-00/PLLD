@@ -80,6 +80,7 @@ final class Workspace extends Component
     {
         return $this->perform(function (User $user) use ($input) {
             $updated = app(AccountService::class)->password($user, $input);
+            session()->migrate(true);
             PortalSession::renew($updated);
 
             return [];

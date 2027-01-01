@@ -2,9 +2,29 @@ export const webPortal = true
 
 const csrf = () => document.querySelector('meta[name="csrf-token"]')
 
+function syncCsrf(token) {
+  const meta = csrf()
+  if (meta) meta.content = token
+  document.querySelectorAll?.('[data-csrf]')?.forEach(el => el.setAttribute('data-csrf', token))
+}
+
 export function readSession() {
   const user = JSON.parse(document.getElementById('root').dataset.profile)
   return user ? { user } : null
+}
+
+let refreshing
+async function refreshToken() {
+  refreshing ??= (async () => {
+    const page = await fetch('/', { cache: 'no-store', redirect: 'error', credentials: 'same-origin' })
+    if (!page.ok) return null
+    const doc = new DOMParser().parseFromString(await page.text(), 'text/html')
+    const token = doc.querySelector('meta[name="csrf-token"]')?.content
+    if (!token) return null
+    syncCsrf(token)
+    return JSON.parse(doc.getElementById('root')?.dataset.profile || 'null')
+  })().finally(() => { refreshing = null })
+  return refreshing
 }
 
 async function sessionRequest(path, body, retry = true) {
@@ -17,12 +37,8 @@ async function sessionRequest(path, body, retry = true) {
   })
   if (response.status === 419 && retry && path === '/dang-nhap') {
     // Refresh the expired form token without reloading an unsaved survey.
-    const page = await fetch('/', { cache: 'no-store', redirect: 'error' })
-    const next = new DOMParser().parseFromString(await page.text(), 'text/html').querySelector('meta[name="csrf-token"]')
-    if (next) {
-      csrf().content = next.content
-      return sessionRequest(path, body, false)
-    }
+    await refreshToken()
+    return sessionRequest(path, body, false)
   }
   if (response.status === 204) return {}
   const data = await response.json().catch(() => ({}))
@@ -32,7 +48,7 @@ async function sessionRequest(path, body, retry = true) {
 
 export async function loginWithServer({ username, password, resume }) {
   const data = await sessionRequest('/dang-nhap', { username: username.trim(), password, resume })
-  csrf().content = data.csrf
+  if (data.csrf) syncCsrf(data.csrf)
   return { user: data.user, home: data.home }
 }
 
@@ -70,7 +86,7 @@ async function webAction(action, body = {}) {
         result = await wire.records(action, body)
     }
   } catch (failure) {
-    const status = failure?.status
+    const status = failure?.status ?? failure?.response?.status
     throw Object.assign(Error(status === 419 ? 'Phiên làm việc đã hết hạn.' : 'Không thể xử lý yêu cầu. Vui lòng thử lại.'), { status })
   }
   if (result?.error) throw Object.assign(Error(result.error), { status: result.status })
@@ -87,7 +103,23 @@ export function createApi(session, expired) {
     try {
       return await webAction(action, body)
     } catch (error) {
-      if ([401, 419].includes(error.status)) expired(session)
+      if (action === 'logout' || ![401, 419].includes(error.status)) throw error
+      // Only a rejected CSRF check is safe to retry transparently.
+      if (error.status === 419) {
+        const owner = await refreshToken()
+        if (owner?.id === session.user.id) {
+          try {
+            return await webAction(action, body)
+          } catch (retryError) {
+            if (![401, 419].includes(retryError.status)) throw retryError
+            error = retryError
+          }
+        }
+      }
+      const resumed = await expired(session)
+      if (resumed && action === 'occupation' && ['save', 'survey', 'task'].includes(body?.op)) {
+        return webAction(action, body)
+      }
       throw error
     }
   }

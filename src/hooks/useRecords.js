@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { normalizeSettings, sortRecords, validateRecords } from '../utils/records.mjs'
+import { normalizeSettings, rasterLogo, sortRecords, validateRecords } from '../utils/records.mjs'
 import { validateSession } from '../utils/session.mjs'
 import { references } from '../utils/backup.mjs'
 import { draftWriter } from '../store/drafts.mjs'
@@ -22,7 +22,7 @@ export function useRecords(api, userId) {
       const { user, draft, settings } = response
       setData({
         user, records: sortRecords(validateRecords(response.records)),
-        settings: normalizeSettings(settings.value ?? {}), settingsRevision: settings.revision,
+        settings: normalizeSettings({ ...settings.value, logo: rasterLogo(settings.value?.logo) ? settings.value.logo : '' }), settingsRevision: settings.revision,
         draft: validateSession(draft.value),
         writer: draftWriter(draft.revision, (...args) => request.current(...args)),
         projects: Array.isArray(response.projects) ? response.projects : null,
