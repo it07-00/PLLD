@@ -1208,7 +1208,11 @@ export default function SystemPortal({
         ) : (
           <div className={styles.projectList}>
             {filteredProjects.map(p => {
-              const st = p.progress === 100 ? SCHEDULE_LABELS.completed : SCHEDULE_LABELS[p.meta?.scheduleStatus] || SCHEDULE_LABELS.in_progress
+              const st = p.progress === 100
+                ? SCHEDULE_LABELS.completed
+                : p.meta?.scheduleStatus === 'completed' && p.jobsCount > 0 && p.approvedJobs < p.jobsCount
+                  ? { text: 'Xong khảo sát · Chờ duyệt', cls: styles.tagAmber }
+                  : SCHEDULE_LABELS[p.meta?.scheduleStatus] || SCHEDULE_LABELS.in_progress
               const allJobs = p.jobsSummary || []
               const visibleJobs = projectStateFilter
                 ? allJobs.filter(j => j.state === projectStateFilter)
@@ -2886,7 +2890,7 @@ export default function SystemPortal({
                       type="search"
                       aria-label="Tìm người lao động"
                       className={styles.searchBox}
-                      placeholder="Tìm nhanh theo mã nhân viên hoặc họ tên người lao động..."
+                      placeholder="Tìm theo mã hoặc tên NLĐ…"
                       value={taskFilter.query}
                       onChange={e => setTaskFilter(f => ({ ...f, query: e.target.value, page: 1 }))}
                     />

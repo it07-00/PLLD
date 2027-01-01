@@ -55,11 +55,12 @@ export function Times({data,set}){
     const times=[...(data.times||[])]; times[i]=v;set({...data,times})
   }}/>)}</div>
 }
-export const choices=r=>Object.fromEntries(r.bands.map((b,i)=>[i+1,b?(i+1)+' điểm · '+b:'']).filter(x=>x[1]))
+export const formatBand=s=>String(s??'').replace(/(\d+)o\b/g,'$1°')
+export const choices=r=>Object.fromEntries(r.bands.map((b,i)=>[i+1,b?(i+1)+' điểm · '+formatBand(b):'']).filter(x=>x[1]))
 export const Scale = React.memo(function Scale({r}){
   return <details><summary>Thang điểm · {r.unit} · {types[r.type]}</summary>
     <p>{r.method} · {r.condition} · {r.legal} · {r.version}</p>
-    {r.bands.map((b,i)=>b&&<div key={i}><b>{i+1} điểm</b> · {b}</div>)}<p>{r.note} {r.evidence} {r.weight}</p></details>
+    {r.bands.map((b,i)=>b&&<div key={i}><b>{i+1} điểm</b> · {formatBand(b)}</div>)}<p>{r.note} {r.evidence} {r.weight}</p></details>
 })
 export function Values({r,data,set,measure=false}){
   const f=bind(data,set)

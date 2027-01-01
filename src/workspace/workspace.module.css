@@ -597,6 +597,8 @@
 /* ── Clean Tables & Level Grid ── */
 .tableWrap {
   overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
 }
 
 .table {
@@ -627,9 +629,18 @@
 }
 
 .table td:first-child,
-.table td:nth-child(2),
 .table td:last-child {
   white-space: nowrap;
+}
+
+.table td:nth-child(2) {
+  min-width: 180px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.twoCol > * {
+  min-width: 0;
 }
 
 .table tbody tr:hover {

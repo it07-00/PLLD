@@ -343,7 +343,10 @@ export default function Occupation({
     () =>
       home?.jobs?.length
         ? Object.fromEntries(
-            home.jobs.map(j => [j.id, `${jobTitle(j)} (${j.level ? 'Loại ' + j.level : 'Nháp'})`])
+            home.jobs.map(j => [
+              j.id,
+              `${j.name}${j.site ? ' · ' + j.site : ''}${j.department ? ' · ' + j.department : ''} (${j.level ? 'Loại ' + j.level : 'Nháp'})`,
+            ])
           )
         : {},
     [home?.jobs]

@@ -48,11 +48,13 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
         }
       >
         <Table
-          heads={['Nhà máy', 'Bộ phận', 'Nghề, công việc', 'Nơi đánh giá', 'Cỡ mẫu n / N', 'Phương án', 'Trạng thái', 'Thao tác']}
+          heads={['Nghề, công việc', 'Nhà máy / Bộ phận', 'Nơi đánh giá', 'Cỡ mẫu n / N', 'Phương án', 'Trạng thái', 'Thao tác']}
           rows={jobs.map(j => [
-            j.factory,
-            j.department,
             <b>{j.name}</b>,
+            <div style={{ minWidth: 160 }}>
+              <div style={{ fontWeight: 500 }}>{j.department || '—'}</div>
+              {j.factory && <div style={{ fontSize: 12, color: '#6c7486' }}>{j.factory}</div>}
+            </div>,
             j.site,
             j.required + ' / ' + j.population,
             j.planCount ? `${j.planCount} yếu tố` : 'Chưa lập',
@@ -781,11 +783,16 @@ export function Dashboard({ jobs, allWorkers, go }) {
           ))}
         </div>
         <Table
-          heads={['Nhà máy / Bộ phận / Nghề / Nơi đánh giá', 'Mẫu cần', 'Phiếu xong', 'Số người đã liên kết A / có dữ liệu B / C', 'Xếp loại', 'Hồ sơ', 'Thao tác']}
+          heads={['Nghề, công việc & Nơi đánh giá', 'Mẫu cần', 'Phiếu xong', 'Số người đã liên kết A / có dữ liệu B / C', 'Xếp loại', 'Hồ sơ', 'Thao tác']}
           rows={list.map(j => () => {
             const ws = workersByJob.get(j.id) || { total: 0, done: 0, a: 0, b: 0, c: 0 }
             return [
-              jobTitle(j),
+              <div>
+                <b>{j.name}</b>
+                <div style={{ fontSize: 12, color: '#6c7486' }}>
+                  {[j.site, j.department, j.factory].filter(Boolean).join(' · ')}
+                </div>
+              </div>,
               j.required,
               ws.done + ' / ' + ws.total,
               <span>A {ws.a} · B {ws.b} · C {ws.c}</span>,

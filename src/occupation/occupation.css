@@ -174,7 +174,8 @@
 @media(max-width:660px){
  .occ .oc-project-context,.field-task .oc-panel{padding:12px}
  .occ nav.oc-process button{font-size:12.5px}
- .occ nav.oc-sections button{flex:1;min-height:42px}
+ .occ nav.oc-sections{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-bottom:2px}
+ .occ nav.oc-sections button{flex:0 0 auto;white-space:nowrap;min-height:40px;padding:0 12px}
  .occ.field-task{padding-inline:8px}
  .field-task .oc-save span{flex-basis:100%;text-align:center}
  .field-task .oc-save button{flex:1;font-size:14px}

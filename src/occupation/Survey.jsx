@@ -1,7 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { useToast } from '../components/UI/Toast'
-import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind } from './ui'
+import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind, formatBand } from './ui'
 import { Picker } from './Inputs'
 import { foldText, plannedFirst, selectionRoles, missingAnswer } from '../utils/assessmentPlan.mjs'
 import { DeviceField } from './ui'
@@ -9,6 +9,14 @@ import { measuredValue } from '../utils/measurement.mjs'
 import { matchesBand } from '../utils/environment.mjs'
 import { observations, observationValue } from '../utils/observation.mjs'
 import TestRunner from '../components/NewTest/TestRunner'
+
+const fmtPct = n => Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+
+function answerBadgeState(x) {
+  if (!x) return 'empty'
+  if (x.status === 'zero' && x.base != null) return 'ok'
+  return x.status || 'empty'
+}
 
 const EMPTY_ANSWER = {}
 
@@ -52,8 +60,8 @@ function livePreview(r, a) {
     const hits = (r.bands || []).map((b, i) => (matchesBand(b, Number(evalPct.toPrecision(12))) ? i + 1 : null)).filter(Boolean)
     const verb = r.type === 'increase' ? 'Tăng' : 'Giảm'
     const delta = rawPct < 0 && r.code !== '13'
-      ? `Cải thiện (${fmt(Math.abs(rawPct))}%) → 0%`
-      : `${verb}: ${fmt(rawPct)}%`
+      ? `Cải thiện (${fmtPct(Math.abs(rawPct))}%) → 0%`
+      : `${verb}: ${fmtPct(rawPct)}%`
     return {
       text: `${delta} → ${hits.length === 1 ? `Tạm tính: ${hits[0]} điểm` : 'Cần đối chiếu thang điểm'}`,
       tone: hits.length === 1 ? 'ok' : 'warn',
@@ -170,7 +178,7 @@ const Answer = React.memo(function Answer({
           {roleLabel && <span className="oc-indicator-role" data-role={roleLabel}>{roleLabel}</span>}
         </h4>
         <div className="oc-card-head-right">
-          <Badge state={x?.status || 'empty'} />
+          <Badge state={answerBadgeState(x)} />
         </div>
       </div>
       <Scale r={r} />
@@ -417,7 +425,7 @@ const Answer = React.memo(function Answer({
       {x?.status === 'expert' && <p className="oc-alert">Đã ghi nhận số liệu. Nếu dùng làm nguồn chính, cần phê duyệt chuyên môn trước khi chấm.</p>}
       {x?.base != null && (
         <p className="oc-server-score">
-          {x.formula} · {r.type === 'choice' ? x.band : fmt(x.value) + ' ' + r.unit} ·{' '}
+          {x.formula} · {r.type === 'choice' ? formatBand(x.band) : fmt(x.value) + ' ' + r.unit} ·{' '}
           <b>{x.base} điểm trước điều chỉnh</b>
         </p>
       )}
@@ -705,7 +713,7 @@ export default function Survey(ctx) {
       onPhoto={handlePhoto}
     />
     return ctx.field && visible.length > 1 ? <details key={r.code} className="oc-field-rule">
-      <summary>{r.code} · {r.name} {roles.has(r.code) && <span className="oc-indicator-role" data-role={roles.get(r.code)}>{roles.get(r.code)}</span>} <Badge state={resolvedCheckAnswers[r.code]?.status || 'empty'} /></summary>
+      <summary>{r.code} · {r.name} {roles.has(r.code) && <span className="oc-indicator-role" data-role={roles.get(r.code)}>{roles.get(r.code)}</span>} <Badge state={answerBadgeState(resolvedCheckAnswers[r.code])} /></summary>
       {item}
     </details> : item
   }
