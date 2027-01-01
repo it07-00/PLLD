@@ -23,7 +23,7 @@ export function Field({label,id,name,value,onChange,options,children,empty='Ch�
 }
 export function DeviceField({ devices, data, set, times, label, disabled }) {
   const code = data.deviceCode
-  if (!devices.length && !code) return label.includes('Nhóm B') ? null : <small>Chưa có thiết bị trong danh mục. Ghi rõ thiết bị và biên bản gốc khi nhập tay.</small>
+  if (!devices.length && !code) return label.includes('Nhóm B') || label.includes('Nhóm C') ? null : <small>Chưa có thiết bị trong danh mục. Ghi rõ thiết bị và biên bản gốc khi nhập tay.</small>
   const device = devices.find(d => d.code === code)
   const warning = code && deviceWarning(device, times)
   return <div>

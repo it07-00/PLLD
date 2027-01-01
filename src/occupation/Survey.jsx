@@ -6,10 +6,75 @@ import { Picker } from './Inputs'
 import { foldText, plannedFirst, selectionRoles, missingAnswer } from '../utils/assessmentPlan.mjs'
 import { DeviceField } from './ui'
 import { measuredValue } from '../utils/measurement.mjs'
+import { matchesBand } from '../utils/environment.mjs'
 import { observations, observationValue } from '../utils/observation.mjs'
 import TestRunner from '../components/NewTest/TestRunner'
 
 const EMPTY_ANSWER = {}
+
+function parseDecimal(v) {
+  if (v == null || v === '') return NaN
+  const s = String(v).trim()
+  if (!/^-?\d+(?:[.,]\d+)?$/.test(s)) return NaN
+  return Number(s.replace(',', '.'))
+}
+
+function livePreview(r, a) {
+  if (!a || a.status) return null
+  if (r.code === '12.1' && a.individual) {
+    const v = parseDecimal(a.value)
+    return Number.isFinite(v) ? { text: `Mẫu cá nhân: ${fmt(v)} ${r.unit} (tính bình quân cùng ca)`, tone: 'info' } : null
+  }
+  if (r.type === 'choice') {
+    const score = Number(a.value)
+    return score >= 1 && score <= 6 && r.bands?.[score - 1]
+      ? { text: `Tạm tính: ${score} điểm`, tone: 'ok' }
+      : null
+  }
+  if (r.type === 'difference') {
+    const v1 = parseDecimal(a.value)
+    const v2 = parseDecimal(a.end)
+    if (!Number.isFinite(v1) || !Number.isFinite(v2)) return null
+    const diff = Number((v2 - v1).toPrecision(12))
+    const sign = diff > 0 ? '+' : ''
+    const hits = (r.bands || []).map((b, i) => (matchesBand(b, diff) ? i + 1 : null)).filter(Boolean)
+    return {
+      text: `Chênh lệch: ${sign}${fmt(diff)} ${r.unit} → ${hits.length === 1 ? `Tạm tính: ${hits[0]} điểm` : 'Cần đối chiếu thang điểm'}`,
+      tone: hits.length === 1 ? 'ok' : 'warn',
+    }
+  }
+  if (r.type === 'increase' || r.type === 'decrease') {
+    const v1 = parseDecimal(a.value)
+    const v2 = parseDecimal(a.end)
+    if (!Number.isFinite(v1) || !Number.isFinite(v2) || v1 <= 0) return null
+    const rawPct = r.type === 'increase' ? ((v2 - v1) / v1) * 100 : ((v1 - v2) / v1) * 100
+    const evalPct = r.code === '13' ? rawPct : Math.max(0, rawPct)
+    const hits = (r.bands || []).map((b, i) => (matchesBand(b, Number(evalPct.toPrecision(12))) ? i + 1 : null)).filter(Boolean)
+    const verb = r.type === 'increase' ? 'Tăng' : 'Giảm'
+    const delta = rawPct < 0 && r.code !== '13'
+      ? `Cải thiện (${fmt(Math.abs(rawPct))}%) → 0%`
+      : `${verb}: ${fmt(rawPct)}%`
+    return {
+      text: `${delta} → ${hits.length === 1 ? `Tạm tính: ${hits[0]} điểm` : 'Cần đối chiếu thang điểm'}`,
+      tone: hits.length === 1 ? 'ok' : 'warn',
+    }
+  }
+  const v = parseDecimal(a.value)
+  if (!Number.isFinite(v)) return null
+  const hits = (r.bands || []).map((b, i) => (matchesBand(b, v) ? i + 1 : null)).filter(Boolean)
+  return {
+    text: `${fmt(v)} ${r.unit} → ${hits.length === 1 ? `Tạm tính: ${hits[0]} điểm` : 'Cần đối chiếu thang điểm'}`,
+    tone: hits.length === 1 ? 'ok' : 'warn',
+  }
+}
+
+function summarizeTimes(times) {
+  const valid = (times || []).filter(Boolean)
+  if (!valid.length) return ''
+  const hours = valid.map(t => (t.includes('T') ? t.split('T')[1].slice(0, 5) : t))
+  const day = valid[0].includes('T') ? valid[0].split('T')[0].split('-').reverse().join('/') : ''
+  return `3 thời điểm (${hours.join(' · ')}${day ? ' ngày ' + day : ''})`
+}
 
 async function jpeg(file) {
   const bitmap = await createImageBitmap(file)
@@ -76,89 +141,156 @@ const Answer = React.memo(function Answer({
   groupDevices,
   shiftMinutes,
   surveyTimes,
+  defaultObs,
 }) {
   const [test, start] = useState('')
   const [image, show] = useState('')
+  const [previewUrl, setPreviewUrl] = useState('')
+  const [previewName, setPreviewName] = useState('')
   const set = useCallback(next => onAnswerChange(r.code, next), [onAnswerChange, r.code])
   const f = bind(a, set)
   const testName = tests[r.code]
   const method = observations[r.code]
   const derived = method && (a[method[0]] != null || a[method[2]] != null || a.derive)
+  const preview = useMemo(() => livePreview(r, a), [r, a])
   const inputObservation = (key, value) => {
-    const next = {...a, [key]:value}
-    set({...next, value:observationValue(r.code,next)})
+    const next = { ...a, [key]: value }
+    set({ ...next, value: observationValue(r.code, next) })
   }
 
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl)
+  }, [previewUrl])
+
   return (
-    <div className="oc-item">
-      <div className="oc-line">
+    <div className="oc-item oc-card-compact">
+      <div className="oc-line oc-card-head">
         <h4>
           {r.code} · {r.name}
           {roleLabel && <span className="oc-indicator-role" data-role={roleLabel}>{roleLabel}</span>}
         </h4>
-        <Badge state={x?.status || 'empty'} />
+        <div className="oc-card-head-right">
+          <Badge state={x?.status || 'empty'} />
+        </div>
       </div>
       <Scale r={r} />
       <fieldset disabled={disabled}>
-        <div className="oc-grid">
+        <div className="oc-card-row1">
           {f('status', 'Đánh giá', {
             empty: 'Nhập kết quả',
             options: { pending: 'Chưa đánh giá', na: 'Không áp dụng' },
           })}
-          {['B', 'C'].includes(r.group) && !a.status && <DeviceField devices={groupDevices} times={surveyTimes}
-            label={r.group === 'C' ? 'Thiết bị đo Nhóm C' : 'Thiết bị đo Nhóm B'} data={a} set={set} disabled={disabled} />}
+          {!a.status && (
+            <div className="oc-card-measure">
+              {derived ? (
+                <div className="oc-grid">
+                  {!!r.options?.length && f('scope', 'Điều kiện áp dụng', { options: Object.fromEntries(r.options.map(v => [v, v])) })}
+                  {[0, 2].map(i => (
+                    <Field
+                      key={method[i]}
+                      label={method[i + 1]}
+                      value={a[method[i]] ?? ''}
+                      inputMode="decimal"
+                      onChange={v => inputObservation(method[i], v)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <Values
+                  r={r}
+                  data={a}
+                  set={v => {
+                    if (v.value !== a.value) delete v.valueTest
+                    if (v.end !== a.end) delete v.endTest
+                    set(v)
+                  }}
+                />
+              )}
+            </div>
+          )}
+          {f(
+            'note',
+            a.status === 'na' ? 'Lý do không áp dụng' : r.evidence || 'Ghi chú / thiết bị / nguồn số liệu',
+            { type: 'text', placeholder: a.status === 'na' ? 'Nhập lý do không áp dụng…' : 'Thiết bị, nguồn số liệu, ghi chú…' }
+          )}
+          {['B', 'C'].includes(r.group) && !a.status && (
+            <DeviceField
+              devices={groupDevices}
+              times={surveyTimes}
+              label={r.group === 'C' ? 'Thiết bị đo Nhóm C' : 'Thiết bị đo Nhóm B'}
+              data={a}
+              set={set}
+              disabled={disabled}
+            />
+          )}
         </div>
-        {f(
-          'note',
-          a.status === 'na' ? 'Lý do không áp dụng' : r.evidence || 'Ghi chú / thiết bị / nguồn số liệu',
-          { area: true, rows: 2 }
-        )}
         {!a.status && (
           <>
-            {method && <label className="oc-check-inline"><input type="checkbox" checked={!!derived} onChange={e => {
-              const next = {...a, derive:e.target.checked, value:''}
-              delete next[method[0]]
-              delete next[method[2]]
-              set(next)
-            }}/> Tính từ số liệu quan sát</label>}
-            {derived ? <>
-              <div className="oc-grid">
-                {!!r.options?.length && f('scope','Điều kiện áp dụng',{options:Object.fromEntries(r.options.map(v=>[v,v]))})}
-                {[0,2].map(i => <Field key={method[i]} label={method[i+1]} value={a[method[i]] ?? ''} inputMode="decimal"
-                  onChange={v => inputObservation(method[i],v)}/>)}
+            {(preview || (derived && a.value !== '')) && (
+              <div className="oc-live-row">
+                {preview && (
+                  <span className={`oc-live-pill ${preview.tone}`}>{preview.text}</span>
+                )}
+                {derived && a.value === '' && (
+                  <span className="oc-live-pill warn">Kiểm tra đủ hai số liệu hợp lệ.</span>
+                )}
               </div>
-              <p>{a.value === '' ? 'Kiểm tra đủ hai số liệu hợp lệ.' : 'Kết quả '+fmt(a.value)+' '+r.unit}</p>
-            </> : <Values
-              r={r}
-              data={a}
-              set={v => {
-                if (v.value !== a.value) delete v.valueTest
-                if (v.end !== a.end) delete v.endTest
-                set(v)
-              }}
-            />}
-            {r.code === '16.1' && <p>Ghi căn cứ độ rọi và lý do công nghệ hoặc kỹ thuật không thể khắc phục. Chỉ tính khi có thiếu sáng.</p>}
-            {r.code === '15.2' && f('shapeCount','Số hình của bài thử thủ công (nếu có)',{inputMode:'numeric'})}
-            {r.code === '12.1' && <>
-              <label className="oc-check-inline"><input type="checkbox" checked={!!a.individual}
-                onChange={e => set({...a, individual:e.target.checked})}/> Số đo cá nhân để tính bình quân cùng ca</label>
-              <p>{a.individual ? 'Lưu số đo gốc và nguồn đo. Chấm điểm sau khi tính bình quân nhóm.' : 'Nhập bình quân nhóm đã xác định trong biên bản.'}</p>
-            </>}
-            {r.code === '22.1' && <p>Chọn theo chế độ luân ca và làm đêm. Số giờ của một ca ghi tại 22.2.</p>}
-            {r.code === '22.2' && <button type="button" onClick={() => set({...a,value:shiftMinutes/60})}>Dùng thời lượng ca đã khai báo · {shiftMinutes} phút</button>}
-            {['17.2','21.4','21.6'].includes(r.code) && <>
-              <div className="oc-grid">
-                {r.code === '21.4' && f('angle','Góc cúi (độ)',{inputMode:'decimal'})}
-                <Field label={r.code === '21.4' ? 'Phút duy trì góc cúi' : r.code === '21.6' ? 'Phút thao tác trong ca' : 'Phút tập trung trong ca'}
-                  inputMode="decimal" value={a.observedMinutes ?? ''} onChange={v=>{
-                    const n=Number(v.replace(',','.'))
-                    set({...a,observedMinutes:v,...(r.code==='17.2'?{value:v.trim() && Number.isFinite(n)?100*n/shiftMinutes:''}:{})})
-                  }}/>
+            )}
+            {method && (
+              <label className="oc-check-inline">
+                <input
+                  type="checkbox"
+                  checked={!!derived}
+                  onChange={e => {
+                    const next = { ...a, derive: e.target.checked, value: '' }
+                    delete next[method[0]]
+                    delete next[method[2]]
+                    set(next)
+                  }}
+                />{' '}
+                Tính từ số liệu quan sát
+              </label>
+            )}
+            {r.code === '16.1' && <p className="oc-hint">Ghi căn cứ độ rọi và lý do công nghệ hoặc kỹ thuật không thể khắc phục. Chỉ tính khi có thiếu sáng.</p>}
+            {r.code === '15.2' && f('shapeCount', 'Số hình của bài thử thủ công (nếu có)', { inputMode: 'numeric' })}
+            {r.code === '12.1' && (
+              <div className="oc-inline-meta">
+                <label className="oc-check-inline">
+                  <input
+                    type="checkbox"
+                    checked={!!a.individual}
+                    onChange={e => set({ ...a, individual: e.target.checked })}
+                  />{' '}
+                  Số đo cá nhân để tính bình quân cùng ca
+                </label>
+                <small>{a.individual ? 'Lưu số đo gốc và nguồn đo. Chấm điểm sau khi tính bình quân nhóm.' : 'Nhập bình quân nhóm đã xác định trong biên bản.'}</small>
               </div>
-              {a.observedMinutes && <p>{fmt(100*Number(String(a.observedMinutes).replace(',','.'))/shiftMinutes)}% ca · {shiftMinutes} phút/ca</p>}
-              {r.code === '21.4' && <p>Đối chiếu góc cúi và tỷ lệ thời gian với thang điểm trước khi chọn mức tư thế.</p>}
-              {r.code === '21.6' && <p>Phải ghi số phút thao tác trên 25% ca (trên {fmt(shiftMinutes / 4)} phút).</p>}
-            </>}
+            )}
+            {r.code === '22.1' && <p className="oc-hint">Chọn theo chế độ luân ca và làm đêm. Số giờ của một ca ghi tại 22.2.</p>}
+            {r.code === '22.2' && (
+              <button type="button" onClick={() => set({ ...a, value: shiftMinutes / 60 })}>
+                Dùng thời lượng ca đã khai báo · {shiftMinutes} phút
+              </button>
+            )}
+            {['17.2', '21.4', '21.6'].includes(r.code) && (
+              <>
+                <div className="oc-grid">
+                  {r.code === '21.4' && f('angle', 'Góc cúi (độ)', { inputMode: 'decimal' })}
+                  <Field
+                    label={r.code === '21.4' ? 'Phút duy trì góc cúi' : r.code === '21.6' ? 'Phút thao tác trong ca' : 'Phút tập trung trong ca'}
+                    inputMode="decimal"
+                    value={a.observedMinutes ?? ''}
+                    onChange={v => {
+                      const n = Number(v.replace(',', '.'))
+                      set({ ...a, observedMinutes: v, ...(r.code === '17.2' ? { value: v.trim() && Number.isFinite(n) ? (100 * n) / shiftMinutes : '' } : {}) })
+                    }}
+                  />
+                </div>
+                {a.observedMinutes && <p className="oc-hint">{fmt((100 * Number(String(a.observedMinutes).replace(',', '.'))) / shiftMinutes)}% ca · {shiftMinutes} phút/ca</p>}
+                {r.code === '21.4' && <p className="oc-hint">Đối chiếu góc cúi và tỷ lệ thời gian với thang điểm trước khi chọn mức tư thế.</p>}
+                {r.code === '21.6' && <p className="oc-hint">Phải ghi số phút thao tác trên 25% ca (trên {fmt(shiftMinutes / 4)} phút).</p>}
+              </>
+            )}
             {['value', 'end'].some(k => {
               const trial = a[k + 'Test']
               if (!trial) return false
@@ -172,7 +304,7 @@ const Answer = React.memo(function Answer({
               </div>
             )}
             {testName && ['increase', 'decrease'].includes(r.type) && (
-              <div className="oc-actions" style={{ margin: '10px 0' }}>
+              <div className="oc-actions" style={{ margin: '8px 0' }}>
                 <button type="button" onClick={() => start('value')}>
                   ▶ Đo đầu ca bằng công cụ tích hợp
                 </button>
@@ -210,34 +342,62 @@ const Answer = React.memo(function Answer({
                 />
               </Modal>
             )}
-            <div className="oc-grid">
-              {f('observations', 'Ghi nhận ba thời điểm hoặc mã biên bản (bắt buộc khi hoàn tất)', {
-                area: true,
-              })}
-              <div className="oc-field">
+            <div className="oc-card-row2">
+              <div className="oc-obs-cell">
+                {f('observations', 'Ghi nhận ba thời điểm hoặc mã biên bản (bắt buộc khi hoàn tất)', {
+                  type: 'text',
+                  placeholder: defaultObs || 'VD: BB-01/2027 · 3 thời điểm cùng ca',
+                })}
+                {!disabled && defaultObs && !a.observations && (
+                  <button
+                    type="button"
+                    className="oc-obs-quick"
+                    onClick={() => set({ ...a, observations: defaultObs })}
+                  >
+                    Dùng mã chung
+                  </button>
+                )}
+              </div>
+              <div className="oc-field oc-photo-field">
                 <span>Ảnh minh chứng</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  aria-label={'Ảnh minh chứng ' + r.code}
-                  style={{ padding: '7px 10px' }}
-                  onChange={e => {
-                    const file = e.target.files[0]
-                    if (file) onUpload(r.code, file)
-                    show('')
-                    e.target.value = ''
-                  }}
-                />
+                <div className="oc-photo-row">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    aria-label={'Ảnh minh chứng ' + r.code}
+                    onChange={e => {
+                      const file = e.target.files[0]
+                      if (file) {
+                        if (previewUrl) URL.revokeObjectURL(previewUrl)
+                        setPreviewUrl(URL.createObjectURL(file))
+                        setPreviewName(file.name)
+                        onUpload(r.code, file)
+                      }
+                      show('')
+                      e.target.value = ''
+                    }}
+                  />
+                  {previewUrl && (
+                    <button
+                      type="button"
+                      className="oc-photo-thumb"
+                      title={previewName || 'Xem ảnh vừa chọn'}
+                      onClick={() => show(previewUrl)}
+                    >
+                      <img src={previewUrl} alt={'Xem trước ' + r.code} />
+                    </button>
+                  )}
+                  {a.photo && (
+                    <button type="button" onClick={async () => show(await onPhoto(a.photo))}>
+                      Xem #{a.photo}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </>
         )}
       </fieldset>
-      {a.photo && (
-        <button type="button" onClick={async () => show(await onPhoto(a.photo))}>
-          Xem ảnh minh chứng #{a.photo}
-        </button>
-      )}
       {Boolean(image) && (
         <Modal
           open
@@ -256,7 +416,7 @@ const Answer = React.memo(function Answer({
       {x?.error && <p className="oc-error">{x.error}</p>}
       {x?.status === 'expert' && <p className="oc-alert">Đã ghi nhận số liệu. Nếu dùng làm nguồn chính, cần phê duyệt chuyên môn trước khi chấm.</p>}
       {x?.base != null && (
-        <p>
+        <p className="oc-server-score">
           {x.formula} · {r.type === 'choice' ? x.band : fmt(x.value) + ' ' + r.unit} ·{' '}
           <b>{x.base} điểm trước điều chỉnh</b>
         </p>
@@ -281,6 +441,7 @@ export default function Survey(ctx) {
   const [confirmOverwrite, setConfirmOverwrite] = useState(false)
   const [remote, compare] = useState(null)
   const [reason, explain] = useState('')
+  const [bulkObs, setBulkObs] = useState('')
   const [pending, wait] = useState(false)
   const ref = useRef({})
   const worker = Number(wid)
@@ -504,6 +665,50 @@ export default function Survey(ctx) {
   if (!data) return <Panel title={err || 'Đang mở phiếu khảo sát…'} />
 
   const form = data.payload
+  const defaultObs = bulkObs.trim() || summarizeTimes(form.times)
+  const applyBulkObs = overwrite => {
+    const text = defaultObs
+    if (!text) return
+    const answers = { ...form.answers }
+    let updated = 0
+    for (const r of visible) {
+      const cur = answers[r.code] || {}
+      if (cur.status) continue
+      if (!overwrite && cur.observations && String(cur.observations).trim() !== '') continue
+      answers[r.code] = { ...cur, observations: text }
+      updated++
+    }
+    if (updated > 0) {
+      change({ ...form, answers })
+      toast.success(`Đã áp dụng mã biên bản / thời điểm cho ${updated} chỉ tiêu.`)
+    } else {
+      toast.info('Tất cả chỉ tiêu đang hiển thị đều đã có ghi nhận thời điểm.')
+    }
+  }
+  const plannedVisible = scope === 'all' ? visible.filter(r => roles.has(r.code)) : []
+  const otherVisible = scope === 'all' ? visible.filter(r => !roles.has(r.code)) : []
+  const splitSections = scope === 'all' && plannedVisible.length > 0 && otherVisible.length > 0
+  const renderRule = r => {
+    const item = <Answer
+      key={r.code}
+      r={r}
+      roleLabel={roles.get(r.code)}
+      disabled={!edit}
+      groupDevices={groupDevices}
+      surveyTimes={form.times}
+      shiftMinutes={data.minutes}
+      defaultObs={defaultObs}
+      a={form.answers[r.code] || EMPTY_ANSWER}
+      x={resolvedCheckAnswers[r.code]}
+      onAnswerChange={handleAnswerChange}
+      onUpload={handleUpload}
+      onPhoto={handlePhoto}
+    />
+    return ctx.field && visible.length > 1 ? <details key={r.code} className="oc-field-rule">
+      <summary>{r.code} · {r.name} {roles.has(r.code) && <span className="oc-indicator-role" data-role={roles.get(r.code)}>{roles.get(r.code)}</span>} <Badge state={resolvedCheckAnswers[r.code]?.status || 'empty'} /></summary>
+      {item}
+    </details> : item
+  }
   const empty = visible.filter(
     r => !form.answers[r.code] || Object.values(form.answers[r.code]).every(v => v === '')
   )
@@ -540,6 +745,24 @@ export default function Survey(ctx) {
           <summary>Thời điểm khảo sát · {form.times?.filter(Boolean).length || 0}/3</summary>
           <fieldset disabled={!edit}><Times data={form} set={change} /></fieldset>
         </details> : <fieldset disabled={!edit}><Times data={form} set={change} /></fieldset>}
+        {edit && (
+          <div className="oc-obs-bulk">
+            <Field
+              label="Mã biên bản / ghi nhận thời điểm chung cho phiếu"
+              value={bulkObs}
+              onChange={setBulkObs}
+              placeholder={summarizeTimes(form.times) || 'VD: BB-01/2027 · 3 thời điểm cùng ca'}
+            />
+            <div className="oc-actions">
+              <button type="button" disabled={!defaultObs} onClick={() => applyBulkObs(false)}>
+                Áp dụng cho mục trống
+              </button>
+              <button type="button" disabled={!defaultObs} onClick={() => applyBulkObs(true)}>
+                Áp dụng tất cả
+              </button>
+            </div>
+          </div>
+        )}
       </Panel>
 
       <Modal
@@ -609,16 +832,19 @@ export default function Survey(ctx) {
       </div>}
       <div className="oc-save">
         {!ctx.field && <>
+        <span className="oc-save-worker" title={person(data) + ' · ' + data.shift}>
+          Đang nhập: <b>{person(data)}</b> ({data.shift})
+        </span>
         <span className="oc-tag ok">
-          Nhóm {activeGroup} đã ghi nhận: {check?.counts[activeGroup] || 0}/{allGroupRules.length} chỉ tiêu
+          Nhóm {activeGroup}: {check?.counts[activeGroup] || 0}/{allGroupRules.length}
         </span>
         {activeGroup === 'B' ? (
           <button type="button" onClick={() => go('group-c', wid)}>
-            Chuyển sang Nhóm C ({check?.counts.C || 0}/{cTotalCount}) →
+            Nhóm C ({check?.counts.C || 0}/{cTotalCount}) →
           </button>
         ) : (
           <button type="button" onClick={() => go('group-b', wid)}>
-            ← Mở Nhóm B ({check?.counts.B || 0}/{bTotalCount})
+            ← Nhóm B ({check?.counts.B || 0}/{bTotalCount})
           </button>
         )}
         </>}
@@ -779,26 +1005,22 @@ export default function Survey(ctx) {
           <Field label="Căn cứ loại trừ / lý do không áp dụng chung *" area value={reason} onChange={explain} />
         </Modal>
         {!visible.length && <p>Không có chỉ tiêu phù hợp trong nhóm {activeGroup}.</p>}
-        {visible.map(r => {
-          const item = <Answer
-            key={r.code}
-            r={r}
-            roleLabel={roles.get(r.code)}
-            disabled={!edit}
-            groupDevices={groupDevices}
-            surveyTimes={form.times}
-            shiftMinutes={data.minutes}
-            a={form.answers[r.code] || EMPTY_ANSWER}
-            x={resolvedCheckAnswers[r.code]}
-            onAnswerChange={handleAnswerChange}
-            onUpload={handleUpload}
-            onPhoto={handlePhoto}
-          />
-          return ctx.field && visible.length>1 ? <details key={r.code} className="oc-field-rule">
-            <summary>{r.code} · {r.name} {roles.has(r.code) && <span className="oc-indicator-role" data-role={roles.get(r.code)}>{roles.get(r.code)}</span>} <Badge state={resolvedCheckAnswers[r.code]?.status || 'empty'}/></summary>
-            {item}
-          </details> : item
-        })}
+        {splitSections ? (
+          <>
+            <div className="oc-group-divider">
+              <span>Chỉ tiêu theo phương án</span>
+              <small>{plannedVisible.length} chỉ tiêu (Chính / Tham khảo)</small>
+            </div>
+            {plannedVisible.map(renderRule)}
+            <div className="oc-group-divider">
+              <span>Chỉ tiêu khác trong nhóm {activeGroup}</span>
+              <small>{otherVisible.length} chỉ tiêu</small>
+            </div>
+            {otherVisible.map(renderRule)}
+          </>
+        ) : (
+          visible.map(renderRule)
+        )}
         {check?.errors.length > 0 && (
           <details>
             <summary>Các mục còn thiếu để hoàn tất phiếu ({check.errors.length})</summary>

@@ -151,7 +151,7 @@ const numeric = v => typeof v === 'number' && v >= 0 ? v : /^\d+(?:[.,]\d+)?$/.t
 const display = v => String(v).replace('.', ',')
 
 // Preview the numeric bands from the job snapshot. PHP validates and scores on save.
-function matches(band, value) {
+export function matchesBand(band, value) {
   const s = String(band || '').replace(/\s/g, '').replaceAll(',', '.').replaceAll('Tới', '≤').replaceAll('Dưới', '<')
   if (!s) return false
   const m = s.match(/^([<>≤≥]?)(-?\d+(?:\.\d+)?)(?:-([<>]?)(-?\d+(?:\.\d+)?))?$/)
@@ -168,6 +168,10 @@ function matches(band, value) {
   if (m[3] === '<') return value < b
   if (m[3] === '>') return value > b
   return a <= b ? value <= b : value >= b
+}
+
+function matches(band, value) {
+  return matchesBand(band, value)
 }
 
 export function averageLabel(code, mode) {
