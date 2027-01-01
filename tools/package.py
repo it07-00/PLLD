@@ -35,7 +35,7 @@ def prepare(dest):
     replacements = {
         'APP_ENV': 'production', 'APP_URL': 'https://example.com', 'APP_DEBUG': 'false',
         'LOG_LEVEL': 'warning', 'DB_USERNAME': '', 'DB_PASSWORD': '', 'APP_KEY': '',
-        'SESSION_DRIVER': 'file\nSESSION_SECURE_COOKIE=true',
+        'SESSION_DRIVER': 'database\nSESSION_SECURE_COOKIE=true',
     }
     lines = []
     for line in env.splitlines():
