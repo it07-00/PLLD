@@ -25,17 +25,14 @@ final class ReferenceSheet
             'sheet' => $sheet['stt'], 'sum' => $original['sum'], 'counted' => $original['n'],
             'level' => $original['level'] ?? $original['grade'], 'rows' => $rows,
             'warning' => $sheet['sourceWarning'] ?? null,
+            'evidence' => $sheet['evidence'] ?? [],
         ];
     }
 
-    public static function differences(?array $reference, array $check): array
+    public static function scoredRows(array $check): array
     {
-        if (! $reference || ! empty($check['errors']) || empty($check['level'])) {
-            return [];
-        }
-        $differences = [];
         $actual = [];
-        foreach ($check['lines'] as $line) {
+        foreach ($check['lines'] ?? [] as $line) {
             if (empty($line['excluded'])) {
                 $actual[$line['code']] = [
                     'base' => $line['base'] ?? null,
@@ -44,7 +41,21 @@ final class ReferenceSheet
                 ];
             }
         }
-        foreach (array_keys($reference['rows'] + $actual) as $code) {
+
+        return $actual;
+    }
+
+    public static function differences(?array $reference, array $check): array
+    {
+        if (! $reference) {
+            return [];
+        }
+        $actual = self::scoredRows($check);
+        // Unresolved or duplicate indicators are not missing scores.
+        $complete = empty($check['errors']) && ! empty($check['level']);
+        $codes = $complete ? $reference['rows'] + $actual : array_intersect_key($reference['rows'], $actual);
+        $differences = [];
+        foreach (array_keys($codes) as $code) {
             $word = $reference['rows'][$code] ?? null;
             $engine = $actual[$code] ?? null;
             if ($word !== $engine) {

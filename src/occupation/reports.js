@@ -25,6 +25,9 @@ export function buildReport(i,ctx,wid){
   const sections=[]
   const projCode=meta?.projectCode||('PLLD-'+p.id)
   const description=[p.agency,p.company+' · '+p.name+' · Mã dự án: '+projCode]
+  if ((i === 6 || i === 9) && jobs.some(x => x.state !== 'approved')) {
+    description.push('BẢN NHÁP · Dự án còn hồ sơ chưa phê duyệt')
+  }
   if(i!==6)description.push(jobTitle(j)+' · Hồ sơ #'+j.id+' · v'+j.revision,states[j.state]+(j.state==='approved'?'':' · CHƯA PHÊ DUYỆT'))
   if(meta?.legacyApproval)description.push('Hồ sơ cũ chưa lưu thông tin đơn vị khi duyệt. Đối chiếu với bản đã phát hành trước khi sử dụng.')
   const add=(...a)=>sections.push(section(...a))
@@ -176,14 +179,15 @@ export async function excel({title,description,sections}){
       })
       row.height=Math.min(405,Math.max(!k?30:26,...data.map((v,j)=>18*(Math.ceil(v.length/(s.columns[j].width-3))+v.split('\n').length-1))))
     })
-    s.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}
+    s.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,
+      printTitlesRow:`1:${description.length+3}`}
   })
   return new Blob([await wb.xlsx.writeBuffer()])
 }
-async function pdf({title,description,sections}){
+export async function pdf({title,description,sections}){
   const [{ default: pdfMake }, { default: fonts }] = await Promise.all([
-    import('pdfmake/build/pdfmake'),
-    import('pdfmake/build/vfs_fonts'),
+    import('pdfmake/build/pdfmake.js'),
+    import('pdfmake/build/vfs_fonts.js'),
   ])
   const content=[{text:title,fontSize:16,bold:true,color:'#000000',margin:[0,0,0,7]},...description]
   for(const {name,rows} of sections){
@@ -198,7 +202,9 @@ async function pdf({title,description,sections}){
         paddingBottom:()=>5,
       }})
   }
-  return new Promise(resolve=>pdfMake.createPdf({pageSize:'A4',pageOrientation:'landscape',defaultStyle:{font:'Roboto',fontSize:9,color:'#000000'},content,
+  return new Promise(resolve=>pdfMake.createPdf({pageSize:'A4',pageOrientation:'landscape',pageMargins:[40,52,40,40],
+    header:description.some(s=>/BẢN NHÁP|CHƯA PHÊ DUYỆT/.test(s)) ? {text:'BẢN NHÁP',alignment:'right',margin:[0,20,40,0],bold:true} : undefined,
+    defaultStyle:{font:'Roboto',fontSize:9,color:'#000000'},content,
     footer:(n,total)=>({text:n+' / '+total,alignment:'center',fontSize:8})},null,null,fonts.pdfMake?.vfs||fonts).getBlob(resolve))
 }
 export async function download(report,format,id){

@@ -24,7 +24,6 @@ class ThermtrolProjectSeeder extends Seeder
 {
     use RefreshesReferenceProject;
 
-    use RefreshesReferenceProject;
     private const DATA_FILE = __DIR__.'/data/thermtrol_2026.json';
 
     private const SHIFT_NAME = 'Ca 8 giờ';
@@ -40,6 +39,7 @@ class ThermtrolProjectSeeder extends Seeder
 
         /** @var array{project: array<string, mixed>, sheets: list<array<string, mixed>>} $dataset */
         $dataset = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        $dataset['sheets'] = $this->withSourceEvidence($dataset['sheets'], self::DATA_FILE);
         $proj = $dataset['project'];
 
         $existing = DB::table('occ_projects')

@@ -182,4 +182,10 @@ php artisan plld:doctor
 
 ## Đóng lại gói hosting từ mã nguồn
 
-Sau khi vượt qua `composer quality` và `npm.cmd test`, chạy `python tools/package.py` tại thư mục gốc để đóng gói `release/PLLD-BC-Laravel-iNET.zip` kèm kiểm tra CRC và cô lập `vendor` chỉ gồm thư viện production.
+Chạy `composer quality`, `npm.cmd test`, `php artisan test tests/Release`, `composer audit --locked` và `npm.cmd audit`. Dùng `python tools/package.py` để tạo ZIP iNET và `npm.cmd run build:exe` để tạo EXE trong `release/<version>/` theo package.json. ZIP chỉ gồm thư viện production và không đóng gói bộ dữ liệu tham khảo, seeder hay bản sao CSDL. Khi triển khai qua Git, giữ thư mục gốc ngoài vùng web, chỉ công khai public và đồng bộ cả build, Filament, Livewire.
+
+## Lịch sao lưu và diễn tập
+
+Đặt `PLLD_BACKUP_DIRECTORY` ở thư mục riêng ngoài vùng web và `PLLD_MYSQLDUMP` là đường dẫn tuyệt đối tới mysqldump. Chạy thử `php artisan plld:backup`, kiểm tra quyền truy cập và dung lượng. Đặt `PLLD_BACKUP_ENABLED=true`, cập nhật cache cấu hình tương ứng với môi trường, kiểm tra `php artisan schedule:list`. Cron chạy `php artisan schedule:run` mỗi phút. Lịch tạo bản sao lúc 02 giờ Việt Nam, tránh chạy chồng và ghi log critical nếu lệnh thất bại. Mặc định lịch tắt. Phải giám sát cả trường hợp cron không chạy, chuyển bản sao sang kho mã hóa độc lập và áp dụng thời hạn lưu theo chính sách của đơn vị. Ứng dụng không tự xóa bản sao.
+
+Trên Windows có MySQL 8, chạy `python tools/rehearse_mysql.py C:/laragon/bin/mysql/mysql-8.4.3-winx64/bin` từ mã nguồn để thử máy chủ tạm trên loopback, tạo dữ liệu giả, sao lưu, phục hồi sang CSDL thứ hai và đối chiếu checksum từng bảng. Lần thử này không thay thế diễn tập với bản sao được bảo vệ của hosting.

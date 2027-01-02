@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { useToast } from '../components/UI/Toast'
 import { Field, Panel, Table, Times, Scale, Badge, Values, when, person, fmt, jobTitle, bind, formatBand, RuleTooltip } from './ui'
@@ -182,6 +182,9 @@ const Answer = React.memo(function Answer({
         </div>
       </div>
       <Scale r={r} />
+      {Object.entries(x?.warnings || {}).map(([kind, message]) =>
+        <p className="oc-alert" key={kind} role="status">{message}</p>
+      )}
       <fieldset disabled={disabled}>
         <div className="oc-card-row1">
           {f('status', 'Đánh giá', {
@@ -216,6 +219,10 @@ const Answer = React.memo(function Answer({
               )}
             </div>
           )}
+          {!a.status && ['increase', 'decrease'].includes(r.type) &&
+            f('reportedPercent', 'Tỷ lệ trên biên bản (%)', { type: 'text', inputMode: 'decimal', placeholder: 'Để trống nếu không có' })}
+          {!a.status && ['22.1', '22.2'].includes(r.code) &&
+            f('sourceCode', 'Chỉ tiêu ghi trên biên bản', { empty: 'Không có biên bản đối chiếu', options: { '22.1': '22.1 · Ca kíp', '22.2': '22.2 · Số giờ mỗi ca' } })}
           {f(
             'note',
             a.status === 'na' ? 'Lý do không áp dụng' : r.evidence || 'Ghi chú / thiết bị / nguồn số liệu',
@@ -396,7 +403,11 @@ const Answer = React.memo(function Answer({
                     </button>
                   )}
                   {a.photo && (
-                    <button type="button" onClick={async () => show(await onPhoto(a.photo))}>
+                    <button
+                      type="button"
+                      aria-label={'Xem ảnh minh chứng #' + a.photo}
+                      onClick={async () => show(await onPhoto(a.photo))}
+                    >
                       Xem #{a.photo}
                     </button>
                   )}
@@ -582,7 +593,6 @@ export default function Survey(ctx) {
     }
   }
 
-  const deferredQuery = useDeferredValue(query)
   const activeGroup = fixedGroup || group
   const plan = ctx.plan || ctx.check?.plan
   const roles = useMemo(() => selectionRoles(plan), [plan])
@@ -609,12 +619,12 @@ export default function Survey(ctx) {
     .filter(r => missingAnswer(check?.answers[r.code], data?.payload.answers?.[r.code]))
     .map(r => r.code)), [allGroupRules, check, data?.payload.answers])
   const visible = useMemo(() => {
-    const keyword = foldText(deferredQuery)
+    const keyword = foldText(query)
     return (scope === 'all' ? subFiltered : allGroupRules)
       .filter(r => scope === 'all' || (scope === 'plan' ? roles.has(r.code) : missing.has(r.code)))
       .filter(r => !keyword || foldText(r.code + ' ' + r.name).includes(keyword))
       .sort(plannedFirst(roles))
-  }, [subFiltered, allGroupRules, scope, roles, missing, deferredQuery])
+  }, [subFiltered, allGroupRules, scope, roles, missing, query])
 
   const groupDevices = useMemo(() => (ctx.devices || []).filter(d => d.group === activeGroup), [ctx.devices, activeGroup])
   const resolvedCheckAnswers = useMemo(() => {

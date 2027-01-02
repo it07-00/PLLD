@@ -23,7 +23,7 @@ final class BackupCommand extends Command
 
             return self::FAILURE;
         }
-        $dir = (string) ($this->option('directory') ?: storage_path('app/private/mysql'));
+        $dir = (string) ($this->option('directory') ?: config('plld.backup.directory') ?: storage_path('app/private/mysql'));
         $partial = null;
         $defaultsFile = null;
         $oldMask = umask(0077);
@@ -52,7 +52,7 @@ final class BackupCommand extends Command
             file_put_contents($defaultsFile, "[client]\npassword=\"$password\"\n");
             @chmod($defaultsFile, 0600);
             $dump = new Process([
-                $this->option('mysqldump') ?: 'mysqldump', '--defaults-file='.$defaultsFile,
+                $this->option('mysqldump') ?: config('plld.backup.binary'), '--defaults-file='.$defaultsFile,
                 '--host='.$config['host'], '--port='.($config['port'] ?: 3306),
                 '--user='.$config['username'], '--single-transaction', '--quick',
                 '--no-tablespaces', '--hex-blob', '--default-character-set=utf8mb4',

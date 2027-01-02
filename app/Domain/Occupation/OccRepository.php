@@ -279,12 +279,57 @@ final class OccRepository
             if (! $jobs) {
                 return;
             }
+            $shiftJobs = [];
+            $neededWorkers = [];
+            foreach ($jobs as &$job) {
+                $job['rules'] = unpackOcc($job['rules']);
+                $job['result'] = unpackOcc($job['result']);
+                if ($job['state'] === 'approved') {
+                    continue;
+                }
+                $plan = $job['result']['plan'] ?? [];
+                if (array_filter($plan, static fn (array $row): bool => ($row['code'] ?? '') === '12.1' && ($row['pulseMode'] ?? '') === 'shift')) {
+                    $shiftJobs[] = (int) $job['id'];
+                } else {
+                    foreach ($plan as $row) {
+                        $wid = isset($row['worker']) && is_numeric($row['worker']) ? (int) $row['worker'] : 0;
+                        if ($wid > 0) {
+                            $neededWorkers[$wid] = $wid;
+                        }
+                    }
+                }
+            }
+            unset($job);
+            $neededWorkers = array_values($neededWorkers);
+
+            $conditions = [];
+            $payloadArgs = [];
+            if ($shiftJobs !== []) {
+                $inShift = implode(',', array_fill(0, count($shiftJobs), '?'));
+                $conditions[] = "w.job IN ($inShift)";
+                array_push($payloadArgs, ...$shiftJobs);
+            }
+            if ($neededWorkers !== []) {
+                $inWorkers = implode(',', array_fill(0, count($neededWorkers), '?'));
+                $conditions[] = "w.id IN ($inWorkers)";
+                array_push($payloadArgs, ...$neededWorkers);
+            }
+            $payloadSelect = $conditions !== []
+                ? 'CASE WHEN '.implode(' OR ', $conditions).' THEN s.payload END AS payload'
+                : 'NULL AS payload';
+
             $ids = array_column($jobs, 'id');
             $in = implode(',', array_fill(0, count($ids), '?'));
             $batch = [];
-            foreach ($this->rows("SELECT w.*,s.revision,s.done,s.modified,s.author,s.missing,s.payload FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id WHERE w.job IN ($in) ORDER BY w.id", $ids) as $w) {
+            foreach ($this->rows("SELECT w.*,s.revision,s.done,s.modified,s.author,s.missing,CASE WHEN s.payload LIKE '%\"sourceMode\":\"summary\"%' THEN 1 ELSE 0 END AS is_summary,$payloadSelect FROM occ_workers w JOIN occ_surveys s ON s.worker=w.id WHERE w.job IN ($in) ORDER BY w.id", [...$payloadArgs, ...$ids]) as $w) {
                 $w['missing'] = unpackOcc($w['missing']);
-                $w['payload'] = unpackOcc($w['payload']);
+                if (isset($w['payload'])) {
+                    $w['payload'] = unpackOcc($w['payload']);
+                } else {
+                    unset($w['payload']);
+                }
+                $w['isSummary'] = ! empty($w['is_summary']) || (($w['payload']['sourceMode'] ?? '') === 'summary');
+                unset($w['is_summary']);
                 if (! $w['author']) {
                     $w['missing'] = ['Chưa nhập phiếu'];
                 }
@@ -306,14 +351,37 @@ final class OccRepository
             $settings = $this->db->table('plld_settings')->whereIn('id', $keys)->pluck('payload', 'id');
             foreach ($jobs as $row) {
                 $after = (int) $row['id'];
-                $row['rules'] = unpackOcc($row['rules']);
-                $row['result'] = unpackOcc($row['result']);
                 $content = ($batch[$after] ?? []) + ['workers' => [], 'measures' => [], 'exposures' => []];
                 yield [$row, $content, $this->decodeSetting($settings->get('occ_expert:job:'.$after)) ?? [],
                     $this->decodeSetting($settings->get('occ_reference:job:'.$after)),
                     $this->decodeSetting($settings->get('occ_report:'.$after))];
             }
         } while (count($jobs) === 40);
+    }
+
+    public function completedSurveys(int $job, array $workers): \Generator
+    {
+        $missing = false;
+        foreach ($workers as $worker) {
+            if (! $worker['done']) {
+                continue;
+            }
+            if (isset($worker['payload'])) {
+                yield $worker;
+            } else {
+                $missing = true;
+            }
+        }
+        if (! $missing) {
+            return;
+        }
+        $loaded = array_column(array_filter($workers, fn ($worker) => isset($worker['payload'])), 'id');
+        $rows = $this->db->table('occ_workers as w')->join('occ_surveys as s', 's.worker', '=', 'w.id')
+            ->whereNotIn('w.id', $loaded)
+            ->where('w.job', $job)->where('s.done', true)->select('w.minutes', 's.payload')->cursor();
+        foreach ($rows as $row) {
+            yield ['minutes' => (int) $row->minutes, 'payload' => unpackOcc($row->payload)];
+        }
     }
 
     public function content(int $job, array $plan): array

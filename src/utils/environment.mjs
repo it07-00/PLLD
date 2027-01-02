@@ -174,6 +174,39 @@ function matches(band, value) {
   return matchesBand(band, value)
 }
 
+export async function stripXlsxComments(buffer) {
+  const { default: JSZip } = await import('jszip')
+  let zip
+  try {
+    zip = await JSZip.loadAsync(buffer)
+  } catch {
+    return buffer
+  }
+  let touched = false
+  for (const name of Object.keys(zip.files)) {
+    if (/^xl\/(comments|drawings\/(vmlDrawing|commentsDrawing))/i.test(name)) {
+      zip.remove(name)
+      touched = true
+    }
+  }
+  if (!touched) return buffer
+  for (const name of Object.keys(zip.files)) {
+    const entry = zip.file(name)
+    if (!entry || entry.dir) continue
+    if (/^xl\/worksheets\/_rels\/.*\.rels$/i.test(name)) {
+      const xml = await entry.async('string')
+      zip.file(name, xml.replace(/<Relationship\b[^>]*\/relationships\/(comments|vmlDrawing)"[^>]*\/>/g, ''))
+    } else if (/^xl\/worksheets\/[^/]+\.xml$/i.test(name)) {
+      const xml = await entry.async('string')
+      if (xml.includes('legacyDrawing')) zip.file(name, xml.replace(/<legacyDrawing\b[^>]*\/>/g, ''))
+    } else if (name === '[Content_Types].xml') {
+      const xml = await entry.async('string')
+      zip.file(name, xml.replace(/<Override\b[^>]*spreadsheetml\.comments\+xml"[^>]*\/>/g, ''))
+    }
+  }
+  return zip.generateAsync({ type: 'arraybuffer' })
+}
+
 export function averageLabel(code, mode) {
   if (String(code).startsWith('1.1.')) return 'Trung bình ba lần'
   if (mode !== 'raw') return ''

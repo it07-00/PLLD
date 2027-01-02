@@ -50,6 +50,7 @@ export default function QualityAudit({ request, go, openIssue, initialView = 're
     return data.reconciliation.filter(row => {
       if (filter === 'blocked' && !row.blockers.length) return false
       if (filter === 'different' && !row.differences.length) return false
+      if (filter === 'evidence' && !row.findings?.length) return false
       if (filter === 'legacy' && row.provenance !== 'unknown') return false
       if (filter === 'gap' && row.unresolvedIssues.length === 0) return false
       if (filter === 'dup' && !row.duplicateFactor) return false
@@ -131,6 +132,7 @@ export default function QualityAudit({ request, go, openIssue, initialView = 're
               ['all', 'Tất cả'],
               ['blocked', `Chưa thể phát hành (${c.blocked})`],
               ['different', `Lệch báo cáo gốc (${c.referenceMismatch})`],
+              ['evidence', `Cần đối chiếu số liệu (${c.evidenceWarnings ?? 0})`],
               ['legacy', `Nguồn cũ cần kiểm tra (${c.legacy})`],
               ['gap', `Khoảng điểm GAP (${c.pendingExpertGap})`],
               ['dup', `Trùng yếu tố (${c.duplicateFactor})`],
@@ -177,9 +179,10 @@ export default function QualityAudit({ request, go, openIssue, initialView = 're
                     {' · '}Phần mềm {engine ? `${engine.base} − ${engine.minus} = ${engine.score}` : 'không chọn'}
                   </div>
                 ))}
-                {r.reference && !r.differences.length && <div>{r.errorCount || !r.level ? 'Chưa đủ dữ liệu đối chiếu' : 'Khớp từng dòng tính điểm'}</div>}
+                {r.reference && !r.differences.length && <div>{r.errorCount || !r.level ? 'Chưa đủ dữ liệu đối chiếu' : 'Điểm từng dòng khớp báo cáo gốc'}</div>}
+                {r.reference && !r.reference.evidence && <div>Phiếu cũ thiếu dữ liệu đối chiếu biên bản.</div>}
                 {!r.blockers.length && <div>Đã duyệt</div>}
-                {r.warnings.length > 0 && <details open={!!r.reference?.warning}>
+                {r.warnings.length > 0 && <details open={!!r.reference?.warning || !!r.findings?.length}>
                   <summary>{r.warnings.length} cảnh báo</summary>
                   {r.warnings.map((w, i) => <div key={i}>{w}</div>)}
                 </details>}

@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
 import { plannedFirst, selectionRoles } from '../utils/assessmentPlan.mjs'
-import { averageLabel, conversionKind, dustCondition, dustOptions, importReading, importStandard, matchesStandard, measurementText, readingFields, readingText, representative, resolveStandard, standardLabel } from '../utils/environment.mjs'
+import { averageLabel, conversionKind, dustCondition, dustOptions, importReading, importStandard, matchesStandard, measurementText, readingFields, readingText, representative, resolveStandard, standardLabel, stripXlsxComments } from '../utils/environment.mjs'
 import { Modal, ConfirmModal, Button } from '../components/UI/UI'
 import { DeviceField, Panel, Badge, Table, Field, Times, Values, Scale, bind, person, when } from './ui'
 
@@ -84,7 +84,7 @@ function ExcelImportModal({ open, onClose, op, mutate, run, busy, error, standar
     set([])
     const { default: ExcelJS } = await import('exceljs')
     const wb = new ExcelJS.Workbook()
-    await wb.xlsx.load(await file.arrayBuffer())
+    await wb.xlsx.load(await stripXlsxComments(await file.arrayBuffer()))
     const sheet = wb.worksheets[0]
     const list = []
     const seen = new Set()

@@ -118,7 +118,13 @@ test('Word checks final summaries before rendering and uses the approved employe
   const doc=await zip.file('word/document.xml').async('string')
   const draftHdr=await zip.file('word/header1.xml').async('string')
   assert.match(draftHdr,/BẢN NHÁP/)
-  const officialZip=await buildBaoChauWordZip({project,approvedOnly:true,jobs:[{job,check}]})
+  const release={project,approvedOnly:true,jobs:[{job:{...job,id:1},check}]}
+  const counts={total:1,approved:1}
+  await assert.rejects(buildBaoChauWordZip(release),/không khớp/)
+  await assert.rejects(buildBaoChauWordZip({...release,validation:{counts,readyForRelease:false}}),/không khớp/)
+  const partial=await buildBaoChauWordZip({...release,validation:{counts:{...counts,total:3},readyForRelease:false}})
+  assert.match(await partial.file('word/header1.xml').async('string'),/TRÍCH XUẤT 1\/3/)
+  const officialZip=await buildBaoChauWordZip({...release,validation:{counts,readyForRelease:true}})
   const officialHdr=await officialZip.file('word/header1.xml').async('string')
   assert.doesNotMatch(officialHdr,/BẢN NHÁP/)
   assert.match(doc,/OLDQA/)

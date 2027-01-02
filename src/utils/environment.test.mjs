@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readingFields, readingText, importReading, resolveStandard, importStandard, activeStandards, matchesStandard, dustCondition, dustOptions } from './environment.mjs'
+import { readingFields, readingText, importReading, resolveStandard, importStandard, activeStandards, matchesStandard, dustCondition, dustOptions, stripXlsxComments } from './environment.mjs'
 
 test('dust limits require the composition group and measured fraction, including when only one option remains', () => {
   const rows = [1,2,3,4].flatMap(g => [0,1].map(f => ({
@@ -104,4 +104,29 @@ test('concentration scores exclude ratios up to one and score only the excess', 
     assert.match(readingText(rule,{pick:1,values:[1]}), /0 điểm/)
     assert.match(readingText(rule,{pick:1,values:[2]}), /Vượt 1 lần · 3 điểm/)
   }
+})
+
+test('stripXlsxComments allows ExcelJS to load openpyxl/LibreOffice workbooks with relocated comments', async () => {
+  const [{ default: ExcelJS }, { default: JSZip }] = await Promise.all([import('exceljs'), import('jszip')])
+  const wb = new ExcelJS.Workbook()
+  const sh = wb.addWorksheet('Nhập liệu')
+  sh.addRow(['Chỉ tiêu', 'Vị trí'])
+  sh.getCell('A1').note = 'Ghi chú mẫu'
+  sh.addRow(['4', 'Máy A'])
+  const raw = await wb.xlsx.writeBuffer()
+  const zip = await JSZip.loadAsync(raw)
+  const commentXml = await zip.file('xl/comments1.xml').async('string')
+  zip.remove('xl/comments1.xml')
+  zip.file('xl/comments/comment1.xml', commentXml)
+  const relsName = 'xl/worksheets/_rels/sheet1.xml.rels'
+  const relsXml = await zip.file(relsName).async('string')
+  zip.file(relsName, relsXml.replace('../comments1.xml', '/xl/comments/comment1.xml'))
+  const brokenBuf = await zip.generateAsync({ type: 'arraybuffer' })
+
+  const checkBroken = new ExcelJS.Workbook()
+  await assert.rejects(checkBroken.xlsx.load(brokenBuf))
+
+  const checkClean = new ExcelJS.Workbook()
+  await checkClean.xlsx.load(await stripXlsxComments(brokenBuf))
+  assert.equal(checkClean.worksheets[0].getCell(2, 2).text, 'Máy A')
 })

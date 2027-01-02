@@ -22,6 +22,31 @@ const staleRow = (draft, job, plan) => !!draft && (
   draft.revision !== job.revision || plan[draft.idx]?.code !== draft.code
 )
 
+function EvidenceNotes({ check, rules }) {
+  const { origin, findings = [], suggestions = [], differences = [] } = check
+  return <>
+    {origin && <p className="oc-hint">
+      {origin.correction ? 'Hiệu chỉnh' : 'Tạo mới'} từ hồ sơ #{origin.fromJob} v{origin.fromRevision} · {origin.by} · {when(origin.at)}
+      {origin.basis && ' · ' + origin.basis}
+    </p>}
+    {!!(findings.length || differences.length) && <div className="oc-alert">
+      <strong>Đối chiếu biên bản trước khi ký</strong>
+      {findings.map(({code, kind, message}) => <p key={code+kind}>{code} · {message}</p>)}
+      {differences.map(({code, word, engine}) => <p key={code}>
+        {code} · Gốc {word ? `${word.base} − ${word.minus} = ${word.score}` : 'không chọn'}
+        {' · '}Hiện tại {engine ? `${engine.base} − ${engine.minus} = ${engine.score}` : 'không chọn'}
+      </p>)}
+    </div>}
+    {!!suggestions.length && <details className="oc-alert" open>
+      <summary>Yếu tố độc lập có dữ liệu để xem xét ({suggestions.length})</summary>
+      <p>Kiểm tra tính đại diện trước khi chọn. Mỗi yếu tố chỉ chọn một chỉ tiêu chính.</p>
+      {suggestions.map(s => <div key={s.factor}>
+        Nhóm {s.group} · Yếu tố {s.factor} · {s.codes.map(code => code + ' ' + (rules[code]?.name || '')).join(' hoặc ')} {s.missingGroup && <b>· Nhóm còn thiếu</b>}
+      </div>)}
+    </details>}
+  </>
+}
+
 export function AssessmentPlan(ctx) {
   const { job, check, allow, locked, mutate, go, busy, error, clearError } = ctx
   const canEditSample = allow('manager') && job.state === 'draft'
@@ -54,6 +79,7 @@ export function AssessmentPlan(ctx) {
 
   return (
     <>
+      <EvidenceNotes check={check} rules={job.rules} />
       <Panel
         title="1. Cỡ mẫu đại diện theo Điều 4 Thông tư 03/2025/TT-BLĐTBXH"
         sub="Công thức: n = N / (1 + N × e²). Doanh nghiệp < 1.000 NLĐ làm nghề: e ≤ 20%; từ 1.000 NLĐ trở lên: e ≤ 10%."
@@ -382,6 +408,7 @@ export function Check({ workers, measures, exposures, check, go, job, openIssue 
         <p>
           Cỡ mẫu theo N / (1 + N × e²) · N = {job.population} · e = {job.margin}% · {job.basis}
         </p>
+        <EvidenceNotes check={check} rules={job.rules} />
         {check.errors.length ? (
           <Table
             heads={['Các mục chưa đủ điều kiện phê duyệt', 'Thao tác']}
@@ -513,6 +540,7 @@ export function Calculation(ctx) {
 
   return (
     <>
+      <EvidenceNotes check={check} rules={job.rules} />
       {job.result.returned && (
         <p className="oc-alert">
           Hồ sơ được trả về sửa · {job.result.returned.by} · {job.result.returned.note}
@@ -793,6 +821,7 @@ export function Review(ctx) {
 
       {subTab === 'approval' && (
         <>
+          <EvidenceNotes check={ctx.check} rules={job.rules} />
           <Trace {...ctx} />
           <Panel
             title="Soát xét nội bộ và phê duyệt hồ sơ"

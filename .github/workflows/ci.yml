@@ -36,6 +36,9 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Audit runtime dependencies
+        run: composer audit --locked --no-dev
+
       - name: Prepare test environment
         run: |
           cp .env.example .env
@@ -53,6 +56,17 @@ jobs:
       - name: Run PHPUnit feature & architecture tests
         run: composer test
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Check draft reports across both runtimes
+        run: |
+          npm ci
+          python3 tests/reference_reports.py
+          python3 tests/reference_evidence.py
+          php artisan test tests/Release
+
   frontend:
     name: React & Vite (Unit Tests, Web & Desktop Builds)
     runs-on: ubuntu-latest
@@ -69,6 +83,9 @@ jobs:
 
       - name: Install Node dependencies
         run: npm ci
+
+      - name: Audit application and build dependencies
+        run: npm audit --audit-level=high
 
       - name: Run frontend unit tests
         run: npm test

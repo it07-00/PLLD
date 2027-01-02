@@ -42,6 +42,7 @@ final class ProjectQuality
             'total' => 0,
             'blocked' => 0,
             'referenceMismatch' => 0,
+            'evidenceWarnings' => 0,
             'legacy' => 0,
             'approved' => 0,
             'confirmed' => 0,
@@ -70,6 +71,10 @@ final class ProjectQuality
 
             $rules = $row['rules'];
             $check = self::check($row, $content, $expertState);
+            $findings = $state === 'approved' ? ($check['findings'] ?? []) : EvidenceReview::findings($rules, $check, $reference);
+            if ($findings) {
+                $counts['evidenceWarnings']++;
+            }
             $differences = ReferenceSheet::differences($reference, $check);
             if ($differences) {
                 $counts['referenceMismatch']++;
@@ -81,7 +86,7 @@ final class ProjectQuality
 
             $summaryWorkers = [];
             foreach ($content['workers'] as $worker) {
-                if (($worker['payload']['sourceMode'] ?? '') === 'summary') {
+                if (! empty($worker['isSummary']) || ($worker['payload']['sourceMode'] ?? '') === 'summary') {
                     $summaryWorkers[$worker['id']] = true;
                 }
             }
@@ -184,6 +189,13 @@ final class ProjectQuality
             }
 
             $jobWarnings = [];
+            if (! empty($check['origin']['correction'])) {
+                $origin = $check['origin'];
+                $jobWarnings[] = 'Hiệu chỉnh từ hồ sơ #'.$origin['fromJob'].' v'.$origin['fromRevision'].' · '.$origin['basis'];
+            }
+            foreach ($findings as $finding) {
+                $jobWarnings[] = $finding['code'].' · '.$finding['message'];
+            }
             if ($differences) {
                 $jobWarnings[] = 'Điểm khác báo cáo gốc ở chỉ tiêu '.implode(', ', array_column($differences, 'code')).'.';
             }
@@ -285,6 +297,7 @@ final class ProjectQuality
                 'provenance' => $legacy ? 'unknown' : ($hasSummary ? 'summary' : ($workerCount || $content['measures'] ? 'field' : 'empty')),
                 'reference' => $reference,
                 'differences' => $differences,
+                'findings' => $findings,
                 'blockers' => $jobBlockers,
                 'warnings' => $jobWarnings,
                 'adjustedLines' => $adjustedLines,

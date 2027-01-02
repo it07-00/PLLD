@@ -17,6 +17,16 @@ function createWindow() {
   })
 
   Menu.setApplicationMenu(null)
+  // Chỉ cho phép cửa sổ trống dùng để in báo cáo.
+  win.webContents.setWindowOpenHandler(({ url }) =>
+    url === 'about:blank' ? { action: 'allow' } : { action: 'deny' })
+  win.webContents.on('will-navigate', event => event.preventDefault())
+  win.webContents.on('did-create-window', child => {
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    child.webContents.on('will-navigate', event => event.preventDefault())
+  })
+  win.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false))
+  win.webContents.session.setPermissionCheckHandler(() => false)
   win.loadFile(path.join(__dirname, 'dist', 'index.html'))
 }
 

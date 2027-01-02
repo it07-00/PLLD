@@ -263,7 +263,7 @@ final class ProjectService
             insist($lockedCount === 0, 'Dự án đã có hồ sơ nghề được xác nhận hoặc phê duyệt, không thể xóa.', 409);
             $jobIds = array_column($db->rows('SELECT id FROM occ_jobs WHERE project=?', [$pid]), 'id');
             if ($jobIds) {
-                foreach (['occ_expert:job:', 'occ_reference:job:'] as $prefix) {
+                foreach (['occ_expert:job:', 'occ_reference:job:', 'occ_version:job:'] as $prefix) {
                     $this->db->table('plld_settings')->whereIn('id', array_map(fn ($id) => $prefix.$id, $jobIds))->delete();
                 }
                 $inJ = implode(',', array_fill(0, count($jobIds), '?'));
@@ -417,6 +417,12 @@ final class ProjectService
             $this->occAccess($manager);
             insist($job['state'] === 'approved', 'Chỉ tạo phiên bản mới từ hồ sơ nghề đã phê duyệt.');
             $newSite = field($b, 'site', 140);
+            $correction = ($b['correction'] ?? false) === true;
+            $version = [
+                'fromJob' => $jid, 'fromRevision' => $job['revision'], 'site' => $newSite,
+                'correction' => $correction, 'basis' => field($b, 'basis', 1000, $correction),
+                'by' => $user['username'], 'at' => gmdate('c'),
+            ];
             $cleanPlan = AssessmentPlan::structure($job['result']['plan'] ?? [], $project['rules']);
             $newJobId = $db->insert(
                 'INSERT INTO occ_jobs(project,factory,department,name,site,population,margin,basis,description,characteristics,rules,state,result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -427,7 +433,8 @@ final class ProjectService
                 $db->position($newJobId, $pos['name']);
             }
             $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
-            $db->log($pid, $newJobId, 'forkJob', ['fromJob' => $jid, 'site' => $newSite]);
+            $db->saveSetting('occ_version:job:'.$newJobId, $version);
+            $db->log($pid, $newJobId, 'forkJob', $version);
 
             return ['id' => $newJobId];
         }
@@ -585,6 +592,7 @@ final class ProjectService
                         insist(($b['verified'] ?? false) === true, 'Cần kiểm tra căn cứ áp dụng và tính đại diện trước khi ký.');
                         $state = $op === 'approve' ? 'approved' : 'confirmed';
                         if ($op === 'approve') {
+                            $result += $this->reviewDetails($db, $job, $result);
                             $result['identity'] = $this->reportIdentity($project, $db->projectMeta($pid));
                         }
                         $result['signatures'] = $existing['signatures'] ?? [];
@@ -607,7 +615,7 @@ final class ProjectService
                     $db->sql('DELETE FROM occ_positions WHERE job=?', [$jid]);
                     $db->sql('UPDATE occ_audit SET job=NULL WHERE job=?', [$jid]);
                     $db->sql('DELETE FROM occ_jobs WHERE id=?', [$jid]);
-                    $db->sql('DELETE FROM plld_settings WHERE id IN (?,?)', ['occ_expert:job:'.$jid, 'occ_reference:job:'.$jid]);
+                    $db->sql('DELETE FROM plld_settings WHERE id IN (?,?,?)', ['occ_expert:job:'.$jid, 'occ_reference:job:'.$jid, 'occ_version:job:'.$jid]);
                     $db->sql('UPDATE occ_projects SET revision=revision+1 WHERE id=?', [$pid]);
                     $db->log($pid, null, 'deleteJob', ['deletedJob' => $jid, 'name' => $job['name'], 'site' => $job['site']]);
 
@@ -791,7 +799,7 @@ final class ProjectService
     private function surveyInspection(array $job, int $worker, array $form, int $minutes): array
     {
         if ($job['state'] !== 'approved') {
-            return inspectSurvey($job['rules'], $form, $minutes);
+            return EvidenceReview::survey($job['rules'], $form, $minutes);
         }
 
         // Only selected answers have a stored score. Never replay a later engine on a locked form.
@@ -820,6 +828,22 @@ final class ProjectService
         return compact('answers', 'counts') + ['errors' => []];
     }
 
+    private function reviewDetails(OccRepository $db, array $job, array $check): array
+    {
+        $reference = $db->setting('occ_reference:job:'.$job['id']);
+        $origin = $db->setting('occ_version:job:'.$job['id']);
+        if (! empty($origin['correction'])) {
+            $original = $db->one("SELECT result FROM occ_jobs WHERE project=? AND id=? AND state='approved'", [$job['project'], $origin['fromJob']]);
+            $reference = ['rows' => ReferenceSheet::scoredRows(unpackOcc($original['result']))];
+        }
+
+        return [
+            'findings' => EvidenceReview::findings($job['rules'], $check, $reference),
+            'differences' => ReferenceSheet::differences($reference, $check),
+            'origin' => $origin,
+        ];
+    }
+
     private function openJobPayload(OccRepository $db, int $pid, int $jid, ?array $preloadedJob = null): array
     {
         if ($preloadedJob === null) {
@@ -838,6 +862,12 @@ final class ProjectService
         }
         unset($person);
         $check = ProjectQuality::check($job, $d, $state);
+        if ($job['state'] !== 'approved') {
+            $check += $this->reviewDetails($db, $job, $check);
+            if ($job['state'] === 'draft' && $check['errors']) {
+                $check['suggestions'] = EvidenceReview::suggestions($job['rules'], $check, $d, $db->completedSurveys($jid, $d['workers']));
+            }
+        }
         foreach ($d['workers'] as &$w) {
             unset($w['payload']);
         }
@@ -866,13 +896,15 @@ final class ProjectService
         foreach ($form['answers'] as $code => $a) {
             insist(is_array($a) && isset($job['rules'][$code]) && $job['rules'][$code]['group'] !== 'A', 'Sai chỉ tiêu khảo sát.');
             field($a, 'note', 1000, false);
+            field($a, 'reportedPercent', 32, false);
+            insist(in_array($a['sourceCode'] ?? '', ['', '22.1', '22.2'], true), 'Sai mã chế độ lao động trên biên bản.');
             insist(is_string($a['observations'] ?? '') && mb_strlen($a['observations'] ?? '') <= 2000, 'Ghi nhận khảo sát tối đa 2.000 ký tự.');
             insist(in_array($a['status'] ?? '', ['', 'pending', 'na'], true), 'Trạng thái phiếu không hợp lệ.');
             if (! empty($a['photo'])) {
                 $db->one('SELECT id FROM occ_photos WHERE id=? AND worker=? AND code=?', [whole($a['photo']), $w['id'], $code]);
             }
         }
-        $inspection = inspectSurvey($job['rules'], $form, $w['minutes']);
+        $inspection = EvidenceReview::survey($job['rules'], $form, $w['minutes']);
         $done = $b['done'];
         if ($done) {
             insist(! $inspection['errors'], implode(' · ', array_slice($inspection['errors'], 0, 5)));
@@ -1010,7 +1042,7 @@ final class ProjectService
                     $pos = $db->position($jid, field($row, 'position', 140));
                     $rows[$i] = $row = DeviceCatalog::attach($devices, $row, 'A', $row['times']);
                     $rows[$i]['id'] = $db->insert('INSERT INTO occ_measures(job,position_id,shift,code,measured,payload) VALUES(?,?,?,?,?,?)',
-                        [$jid, $pos, field($row, 'shift', 64), $code, $row['times'][0], packOcc($row)]);
+                        [$jid, $pos, field($row, 'shift', 64), $code, $row['times'][0] ?? '', packOcc($row)]);
                 } elseif ($op === 'exposure') {
                     $minutes = whole($row['minutes'] ?? null, 1, $w['minutes']);
                     $totalMinutes += $minutes;

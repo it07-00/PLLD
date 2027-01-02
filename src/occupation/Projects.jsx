@@ -268,10 +268,11 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
               type="button"
               variant="primary"
               size="sm"
-              disabled={busy || !forkingJob?.site?.trim()}
+              disabled={busy || !forkingJob?.site?.trim() || (forkingJob.correction && !forkingJob.basis?.trim())}
               onClick={async () => {
                 if (!forkingJob?.site?.trim()) return
-                if (await mutate('forkJob', { job: forkingJob.job.id, site: forkingJob.site.trim() }, 'plan')) {
+                if (await mutate('forkJob', { job: forkingJob.job.id, site: forkingJob.site.trim(),
+                  correction: !!forkingJob.correction, basis: forkingJob.basis?.trim() || '' }, 'plan')) {
                   setForkingJob(null)
                 }
               }}
@@ -282,11 +283,22 @@ export function Projects({ project, meta, members, allow, admin, jobs, mutate, g
         }
       >
         {forkingJob && (
+          <>
           <Field
             label="Tên nơi đánh giá / Ký hiệu phiên bản mới *"
             value={forkingJob.site}
             onChange={v => setForkingJob(s => ({ ...s, site: v }))}
           />
+          <label className="oc-check-inline">
+            <input type="checkbox" checked={!!forkingJob.correction}
+              onChange={e => { const correction = e.target.checked; setForkingJob(s => ({ ...s, correction })) }} />
+            Hiệu chỉnh hồ sơ đã duyệt
+          </label>
+          <Field area label={'Căn cứ và nội dung thay đổi' + (forkingJob.correction ? ' *' : '')}
+            maxLength={1000} value={forkingJob.basis || ''}
+            onChange={basis => setForkingJob(s => ({ ...s, basis }))} />
+          <p className="oc-hint">Bản gốc vẫn khóa. Nhập lại số liệu và trình duyệt bản mới.</p>
+          </>
         )}
       </Modal>
 

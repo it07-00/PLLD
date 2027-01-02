@@ -443,8 +443,8 @@ function buildSummarySection(jobs, project) {
   return out
 }
 
-function buildHeaderXml(isDraft = false) {
-  const prefix = isDraft ? 'BẢN NHÁP (CHƯA PHÁT HÀNH CHÍNH THỨC) — ' : ''
+function buildHeaderXml(isDraft, scope) {
+  const prefix = isDraft ? 'BẢN NHÁP (CHƯA PHÁT HÀNH CHÍNH THỨC) — ' : scope
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
@@ -489,6 +489,17 @@ function buildFooterXml(agency) {
 
 export async function buildBaoChauWordZip(data) {
   const { project: current = {}, meta = {}, devices = [] } = data || {}
+  let scope = ''
+  if (data?.approvedOnly) {
+    const { total, approved } = data.validation?.counts || {}
+    if (!Number.isSafeInteger(total) || !approved || total < approved || approved !== data.jobs?.length ||
+        data.jobs.some(({job}) => job.state !== 'approved') ||
+        new Set(data.jobs.map(({job}) => job.id)).size !== approved ||
+        (total === approved && data.validation.readyForRelease !== true)) {
+      throw Error('Danh sách phát hành không khớp kết quả kiểm tra. Hãy tải lại dự án.')
+    }
+    if (approved < total) scope = `TRÍCH XUẤT ${approved}/${total} HỒ SƠ ĐÃ DUYỆT — `
+  }
   const jobs = (data?.jobs || []).map(item => {
     verifySummary(item.check, item.job.state)
     const saved = item.job.state === 'approved' && (item.job.result?.identity || item.identity)
@@ -532,7 +543,7 @@ export async function buildBaoChauWordZip(data) {
   )
   const isDraft = !data?.approvedOnly || jobs.some(item => item.job.state !== 'approved')
   z.file('word/styles.xml', buildStylesXml())
-  z.file('word/header1.xml', buildHeaderXml(isDraft))
+  z.file('word/header1.xml', buildHeaderXml(isDraft, scope))
   z.file('word/footer1.xml', buildFooterXml(agency))
 
   let body = buildIntroSection(project, project === current ? meta : {}, devices)
@@ -569,6 +580,7 @@ export async function downloadBaoChauWord(data) {
   const company = String(data?.project?.company || 'DU-AN')
     .replace(/[\\/:*?"<>|]+/g, ' ')
     .trim()
-  const suffix = data?.approvedOnly ? '-DA-DUYET' : ''
+  const suffix = !data?.approvedOnly ? '-NHAP' :
+    data.jobs.length < data.validation.counts.total ? '-TRICH-XUAT-DA-DUYET' : '-DA-DUYET'
   saveAs(blob, `BC-PLLD-${company}${suffix}.docx`)
 }

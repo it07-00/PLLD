@@ -22,6 +22,16 @@ use RuntimeException;
 
 trait RefreshesReferenceProject
 {
+    private function withSourceEvidence(array $sheets, string $filename): array
+    {
+        $data = json_decode((string) file_get_contents(substr($filename, 0, -5).'.evidence.json'), true, 512, JSON_THROW_ON_ERROR);
+        foreach ($sheets as &$sheet) {
+            $sheet['evidence'] = $data[$sheet['stt']] ?? throw new RuntimeException('Thiếu dữ liệu đối chiếu phiếu gốc.');
+        }
+
+        return $sheets;
+    }
+
     /**
      * Refresh an already-seeded reference project if it contains legacy data
      * (missing occ_reference snapshot or non-summary measures/surveys), while
@@ -72,7 +82,8 @@ trait RefreshesReferenceProject
             $missingRef = ! $existingRefs->has('occ_reference:job:'.$jid);
             $unlockedLegacy = ! in_array((string) $j->state, ['confirmed', 'approved'], true)
                 && ($missingRef || isset($legacyMeasuresByJob[$jid]) || isset($legacySurveysByJob[$jid]));
-            if ($missingRef || $unlockedLegacy) {
+            $missingEvidence = ! $missingRef && ! isset(unpackOcc($existingRefs->get('occ_reference:job:'.$jid))['evidence']);
+            if ($missingRef || $unlockedLegacy || ($missingEvidence && ! in_array($j->state, ['approved', 'confirmed'], true))) {
                 $needsWork = true;
                 break;
             }
@@ -140,6 +151,13 @@ trait RefreshesReferenceProject
                 }
 
                 if (! $missingRef && ! isset($legacyMeasuresByJob[$jid]) && ! isset($legacySurveysByJob[$jid])) {
+                    $key = 'occ_reference:job:'.$jid;
+                    $original = unpackOcc($existingRefs->get($key));
+                    if (! isset($original['evidence']) && ($original['sheet'] ?? null) === $sheet['stt']
+                        && ($original['rows'] ?? null) === ReferenceSheet::snapshot($sheet)['rows']) {
+                        $repo->saveSetting($key, $original + ['evidence' => $sheet['evidence']]);
+                    }
+
                     continue;
                 }
 

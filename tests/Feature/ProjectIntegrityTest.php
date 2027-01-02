@@ -780,6 +780,26 @@ final class ProjectIntegrityTest extends TestCase
             ->assertJsonPath('job.revision', 2)->assertJsonPath('job.result', $result);
     }
 
+    public function test_correction_keeps_the_locked_job_and_records_source_revision_and_basis(): void
+    {
+        $job = $this->createJob();
+        DB::table('occ_jobs')->where('id', $job)->update(['state' => 'approved', 'revision' => 7]);
+        $original = DB::table('occ_jobs')->find($job);
+        $request = ['job' => $job, 'site' => 'Hiệu chỉnh 01', 'correction' => true];
+        $this->requestProject('forkJob', $request)->assertUnprocessable();
+        $basis = 'BB-07 đối chiếu số đo cuối ca';
+        $copy = $this->requestProject('forkJob', $request + compact('basis'))->assertOk()->json('id');
+        $this->requestProject('open', ['job' => $copy])->assertOk()
+            ->assertJsonPath('job.state', 'draft')
+            ->assertJsonPath('check.origin.fromJob', $job)
+            ->assertJsonPath('check.origin.fromRevision', 7)
+            ->assertJsonPath('check.origin.basis', $basis)
+            ->assertJsonPath('check.origin.by', 'project_admin');
+        $this->assertEquals($original, DB::table('occ_jobs')->find($job));
+        $log = DB::table('occ_audit')->where('job', $copy)->where('op', 'forkJob')->value('payload');
+        $this->assertSame($basis, json_decode($log, true)['basis']);
+    }
+
     public function test_project_report_fields_and_full_project_word_payload_persist_and_filter(): void
     {
         $job = $this->createJob();

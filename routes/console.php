@@ -3,6 +3,7 @@
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('plld:admin {username=admin}', function () {
@@ -22,3 +23,13 @@ Artisan::command('plld:admin {username=admin}', function () {
     $this->info('Đã tạo tài khoản quản trị.');
 })->purpose('Tạo quản trị viên mới, giữ nguyên tài khoản hiện có');
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
+
+if (config('plld.backup.enabled')) {
+    Schedule::command('plld:backup')
+        ->timezone('Asia/Ho_Chi_Minh')
+        ->dailyAt('02:00')
+        ->withoutOverlapping(60)
+        ->onFailure(static function (): void {
+            Log::critical('Sao lưu MySQL PLLĐ thất bại. Kiểm tra lần sao lưu gần nhất và dung lượng ổ đĩa.');
+        });
+}

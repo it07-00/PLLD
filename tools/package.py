@@ -9,8 +9,8 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-OUTPUT = ROOT / 'release'
-OUTPUT.mkdir(exist_ok=True)
+OUTPUT = ROOT / 'release' / json.loads(Path('package.json').read_text(encoding='utf8'))['version']
+OUTPUT.mkdir(parents=True, exist_ok=True)
 ZIP = OUTPUT / 'PLLD-BC-Laravel-iNET.zip'
 if ZIP.exists():
     raise SystemExit(f'Đã có {ZIP}. Chuyển bản này sang nơi lưu trữ trước khi đóng gói lại.')
@@ -24,7 +24,7 @@ def prepare(dest):
     for f in Path('storage').rglob('.gitignore'):
         (dest / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(f, dest / f)
-    for d in ['app', 'config', 'lang', 'routes', 'database/migrations', 'database/seeders', 'resources/views']:
+    for d in ['app', 'config', 'lang', 'routes', 'database/migrations', 'resources/views']:
         shutil.copytree(d, dest / d)
     for name in ['.htaccess', 'index.php', 'favicon.ico', 'logo.png', 'robots.txt']:
         (dest / 'public').mkdir(exist_ok=True)
@@ -61,7 +61,7 @@ def package(dest, archive):
                 rel = path.relative_to(dest).as_posix()
                 if rel.startswith(('storage/', 'bootstrap/cache/')) and name != '.gitignore':
                     continue
-                if name in ('.env', 'auth.json', 'hot') or rel.endswith(('.log', '.sqlite')):
+                if rel.startswith('database/seeders/') or name in ('.env', 'auth.json', 'hot') or rel.endswith(('.log', '.sqlite', '.sql')):
                     raise ValueError(rel)
                 bundle.write(path, 'plld/' + rel)
     with ZipFile(archive) as bundle:

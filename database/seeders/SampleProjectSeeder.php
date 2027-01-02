@@ -279,6 +279,9 @@ class SampleProjectSeeder extends Seeder
                     } else {
                         $entry['minutes'] = $pRow['minutes'] ?? 450;
                     }
+                    if (! empty($pRow['supplementaryCodes'])) {
+                        $entry['supplementaryCodes'] = $pRow['supplementaryCodes'];
+                    }
                     if (! empty($pRow['limit'])) {
                         $entry['limit'] = $pRow['limit'];
                         $entry['reference'] = $pRow['reference'];
@@ -432,7 +435,7 @@ class SampleProjectSeeder extends Seeder
             '14.3' => ['value' => $p['cff'], 'note' => 'Đo bằng thiết bị CFF chuyên dụng; tỷ lệ % người giảm so với đầu ca', 'observations' => $obs],
             '14.4' => ['value' => $p['hrv'], 'note' => 'Theo dõi điện tâm đồ di động; tỷ lệ trội giao cảm cuối ca', 'observations' => $obs],
             '15.1' => ['value' => $p['mental'], 'note' => 'Phỏng vấn & mô tả quy trình tác nghiệp thực tế', 'observations' => $obs],
-            '15.2' => ['value' => 5, 'end' => $p['memEnd'], 'note' => 'Đo bằng bài kiểm tra trí nhớ hình ảnh 6 thẻ [TB-B03]', 'observations' => $obs],
+            '15.2' => ['value' => 5, 'end' => (int) round((float) $p['memEnd']), 'note' => 'Đo bằng bài kiểm tra trí nhớ hình ảnh 6 thẻ [TB-B03]', 'observations' => $obs],
             '16.1' => ['value' => $p['luxDeficit'], 'note' => 'Máy đo cường độ ánh sáng Hioki FT3424 [TB-A05]', 'observations' => $obs],
             '16.2' => ['value' => $p['detailMm'], 'note' => 'Kiểm tra kích thước chi tiết theo bản vẽ kỹ thuật', 'observations' => $obs],
             '16.3.1' => ['value' => $p['screenText'], 'note' => 'Quan sát thời lượng làm việc với màn hình chữ/số', 'observations' => $obs],
@@ -453,7 +456,7 @@ class SampleProjectSeeder extends Seeder
             '21.3' => ['value' => $p['posture'], 'note' => 'Quan sát tư thế làm việc thực tế tại vị trí', 'observations' => $obs],
             '21.4' => ['value' => $p['bend'], 'note' => 'Đánh giá tỷ lệ thời gian cúi khom trong ca', 'observations' => $obs],
             '21.5' => ['value' => $p['bendFreq'], 'note' => 'Đếm tần suất cúi gập thân mình mỗi ca', 'observations' => $obs],
-            '21.6' => ['value' => $p['walkKm'], 'note' => 'Đo quãng đường di chuyển trong ca có thao tác', 'observations' => $obs],
+            '21.6' => ['value' => $p['walkKm'], 'observedMinutes' => 180, 'note' => 'Đo quãng đường di chuyển trong ca có thao tác', 'observations' => $obs],
             '22.1' => ['value' => $nightShift ? 4 : 4, 'note' => 'Xưởng vận hành 3 ca luân phiên có ca đêm', 'observations' => $obs],
             '22.2' => ['value' => 8, 'note' => 'Ca làm việc tiêu chuẩn 8 giờ (480 phút)', 'observations' => $obs],
             '23.1' => ['value' => $p['decision'], 'note' => 'Đánh giá tính chất công việc và mức độ tự chủ', 'observations' => $obs],
@@ -492,7 +495,7 @@ class SampleProjectSeeder extends Seeder
                 'surveyProfile' => [
                     'kcal' => 1120, 'hr' => 77, 'bpInc' => 8, 'pulseInc' => 3, 'muscleDrop' => 60,
                     'visStart' => 235, 'visEnd' => 260, 'audStart' => 210, 'audEnd' => 230,
-                    'cff' => 8, 'hrv' => 8, 'mental' => 2, 'memEnd' => 4.5,
+                    'cff' => 8, 'hrv' => 8, 'mental' => 2, 'memEnd' => 5,
                     'luxDeficit' => 15, 'detailMm' => 1.5, 'screenText' => 0.5, 'screenGraph' => 0.5,
                     'watchCount' => 4, 'watchPct' => 20, 'attEnd' => 48, 'hearing' => 1, 'speaking' => 4,
                     'cycleSec' => 35, 'cycleOps' => 12, 'smallMoves' => 1600, 'largeMoves' => 180,
@@ -530,7 +533,7 @@ class SampleProjectSeeder extends Seeder
                 'surveyProfile' => [
                     'kcal' => 1560, 'hr' => 83, 'bpInc' => 14, 'pulseInc' => 5, 'muscleDrop' => 100,
                     'visStart' => 240, 'visEnd' => 278, 'audStart' => 215, 'audEnd' => 248,
-                    'cff' => 14, 'hrv' => 15, 'mental' => 2, 'memEnd' => 4.2,
+                    'cff' => 14, 'hrv' => 15, 'mental' => 2, 'memEnd' => 4,
                     'luxDeficit' => 40, 'detailMm' => 3.5, 'screenText' => 1.5, 'screenGraph' => 0.5,
                     'watchCount' => 6, 'watchPct' => 40, 'attEnd' => 52, 'hearing' => 2, 'speaking' => 6,
                     'cycleSec' => 25, 'cycleOps' => 8, 'smallMoves' => 2400, 'largeMoves' => 600,
@@ -569,7 +572,7 @@ class SampleProjectSeeder extends Seeder
                 'surveyProfile' => [
                     'kcal' => 1950, 'hr' => 88, 'bpInc' => 22, 'pulseInc' => 8, 'muscleDrop' => 145,
                     'visStart' => 245, 'visEnd' => 330, 'audStart' => 220, 'audEnd' => 295,
-                    'cff' => 24, 'hrv' => 26, 'mental' => 4, 'memEnd' => 3.5,
+                    'cff' => 24, 'hrv' => 26, 'mental' => 4, 'memEnd' => 4,
                     'luxDeficit' => 90, 'detailMm' => 0.8, 'screenText' => 3.5, 'screenGraph' => 2.5,
                     'watchCount' => 18, 'watchPct' => 68, 'attEnd' => 61, 'hearing' => 3, 'speaking' => 10,
                     'cycleSec' => 16, 'cycleOps' => 4, 'smallMoves' => 3300, 'largeMoves' => 850,
@@ -609,7 +612,7 @@ class SampleProjectSeeder extends Seeder
                 'surveyProfile' => [
                     'kcal' => 2280, 'hr' => 96, 'bpInc' => 36, 'pulseInc' => 14, 'muscleDrop' => 210,
                     'visStart' => 250, 'visEnd' => 375, 'audStart' => 225, 'audEnd' => 330,
-                    'cff' => 35, 'hrv' => 38, 'mental' => 4, 'memEnd' => 3.0,
+                    'cff' => 35, 'hrv' => 38, 'mental' => 4, 'memEnd' => 3,
                     'luxDeficit' => 160, 'detailMm' => 0.6, 'screenText' => 1.0, 'screenGraph' => 0.5,
                     'watchCount' => 15, 'watchPct' => 82, 'attEnd' => 67, 'hearing' => 4, 'speaking' => 6,
                     'cycleSec' => 14, 'cycleOps' => 4, 'smallMoves' => 3800, 'largeMoves' => 1250,
@@ -648,7 +651,7 @@ class SampleProjectSeeder extends Seeder
                 'surveyProfile' => [
                     'kcal' => 2120, 'hr' => 92, 'bpInc' => 28, 'pulseInc' => 10, 'muscleDrop' => 175,
                     'visStart' => 242, 'visEnd' => 338, 'audStart' => 218, 'audEnd' => 300,
-                    'cff' => 28, 'hrv' => 29, 'mental' => 3, 'memEnd' => 3.6,
+                    'cff' => 28, 'hrv' => 29, 'mental' => 3, 'memEnd' => 4,
                     'luxDeficit' => 110, 'detailMm' => 1.2, 'screenText' => 1.5, 'screenGraph' => 1.5,
                     'watchCount' => 14, 'watchPct' => 70, 'attEnd' => 62, 'hearing' => 3, 'speaking' => 8,
                     'cycleSec' => 20, 'cycleOps' => 6, 'smallMoves' => 2800, 'largeMoves' => 950,
@@ -656,8 +659,7 @@ class SampleProjectSeeder extends Seeder
                     'decision' => 4, 'resp' => 5,
                 ],
                 'plan' => [
-                    ['code' => '1.1.1a', 'reason' => 'Nhiệt độ khu vực quanh lò nung luôn cao.'],
-                    ['code' => '1.3', 'reason' => 'Bức xạ nhiệt khi quan sát và rót kim loại nóng chảy.'],
+                    ['code' => '1.1.1a', 'supplementaryCodes' => ['1.3'], 'reason' => 'Nhiệt độ khu vực quanh lò nung luôn cao; bức xạ nhiệt (1.3) ghi nhận tham khảo cùng yếu tố vi khí hậu.'],
                     ['code' => '5', 'reason' => 'Tiếng ồn hệ thống quạt làm mát và lò cao tần.'],
                     ['code' => '11', 'reason' => 'Vận chuyển khuôn và thao tác nặng nhọc gần lò.'],
                     ['code' => '13', 'reason' => 'Chịu tải cơ bắp khi thao tác dụng cụ gắp phôi.'],
@@ -685,7 +687,7 @@ class SampleProjectSeeder extends Seeder
                 'surveyProfile' => [
                     'kcal' => 980, 'hr' => 74, 'bpInc' => 7, 'pulseInc' => 2, 'muscleDrop' => 45,
                     'visStart' => 228, 'visEnd' => 255, 'audStart' => 205, 'audEnd' => 222,
-                    'cff' => 9, 'hrv' => 9, 'mental' => 3, 'memEnd' => 4.6,
+                    'cff' => 9, 'hrv' => 9, 'mental' => 3, 'memEnd' => 5,
                     'luxDeficit' => 10, 'detailMm' => 1.0, 'screenText' => 4.0, 'screenGraph' => 2.0,
                     'watchCount' => 7, 'watchPct' => 45, 'attEnd' => 49, 'hearing' => 1, 'speaking' => 6,
                     'cycleSec' => 42, 'cycleOps' => 14, 'smallMoves' => 1350, 'largeMoves' => 160,
